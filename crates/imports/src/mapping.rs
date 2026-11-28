@@ -4,7 +4,7 @@
 use std::collections::HashSet;
 
 use serde::{Deserialize, Serialize};
-use tradocraft_core::import::{is_known_field, ImportEntity};
+use tradocraft_core::import::{clean_filters, is_known_field, ImportEntity, RowFilter};
 use tradocraft_core::AppError;
 use utoipa::ToSchema;
 
@@ -128,6 +128,12 @@ pub fn validate(
         }
     }
     Ok(clean)
+}
+
+/// Checks the conditions that skip rows ([`clean_filters`]) and returns them with the file column
+/// names trimmed. Whether the file has the columns is checked when the job reads it.
+pub fn validate_filters(filters: &[RowFilter]) -> Result<Vec<RowFilter>, AppError> {
+    clean_filters(filters).map_err(AppError::Validation)
 }
 
 /// The name of a saved mapping, trimmed; blank or overlong names are refused.

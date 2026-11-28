@@ -14,7 +14,7 @@ use tradocraft_core::csv_io::{self, RowError};
 use tradocraft_core::files::clean_filename;
 use tradocraft_core::import::{
     download, read_raw, sheet_names, write, BinaryFile, ExportParams, Format, ImportDescription,
-    Limits,
+    Limits, OnDuplicate, RowFilter,
 };
 use tradocraft_core::{new_id, AppError, AppResult, AppState, CurrentUser, Permission};
 use utoipa::{IntoParams, ToSchema};
@@ -119,6 +119,14 @@ pub struct ImportMapping {
     pub name: String,
     #[sqlx(json)]
     pub columns: Vec<ColumnPair>,
+    /// Conditions that skip a row of the file (absent from older servers: none).
+    #[serde(default)]
+    #[sqlx(json)]
+    pub filters: Vec<RowFilter>,
+    /// What to do with rows that have the same key (absent from older servers: `error`).
+    #[serde(default)]
+    #[sqlx(try_from = "String")]
+    pub on_duplicate: OnDuplicate,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -135,6 +143,12 @@ pub struct MappingInput {
     /// Saving under an existing name replaces that mapping.
     pub name: String,
     pub columns: Vec<ColumnPair>,
+    /// Conditions that skip a row of the file; none when absent.
+    #[serde(default)]
+    pub filters: Vec<RowFilter>,
+    /// What to do with rows that have the same key; `error` when absent.
+    #[serde(default)]
+    pub on_duplicate: OnDuplicate,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -147,6 +161,13 @@ pub struct CreateJob {
     pub columns: Option<Vec<ColumnPair>>,
     /// Validate and count only.
     pub dry_run: bool,
+    /// Rows for which any of these conditions holds are skipped: not checked, not imported.
+    #[serde(default)]
+    pub filters: Vec<RowFilter>,
+    /// What to do with rows that have the same key: `error` (default) reports them, `first` or
+    /// `last` uses that row and skips the others.
+    #[serde(default)]
+    pub on_duplicate: OnDuplicate,
 }
 
 /// One import run.
@@ -167,6 +188,10 @@ pub struct ImportJob {
     pub created: i32,
     pub updated: i32,
     pub unchanged: i32,
+    /// Rows left out by the conditions of the run or by its duplicate rule (absent from older
+    /// servers: 0).
+    #[serde(default)]
+    pub skipped: i32,
     /// All errors found; `errors` holds the first 100 (the list endpoint none), the CSV all that
     /// were kept (at most 10 000).
     pub error_count: i32,
@@ -282,7 +307,8 @@ async fn file_bytes(
 const SELECT_JOB: &str =
     "SELECT j.id, j.entity, j.filename, j.format, j.sheet, j.dry_run, j.status,
         j.phase, j.total_rows, j.processed_rows, j.created_count AS created,
-        j.updated_count AS updated, j.unchanged_count AS unchanged, j.error_count,
+        j.updated_count AS updated, j.unchanged_count AS unchanged,
+        j.skipped_count AS skipped, j.error_count,
         {errors} AS errors, j.message, j.requested_by, u.display_name AS requested_by_name,
         j.created_at, j.started_at, j.finished_at
      FROM core.import_jobs j LEFT JOIN core.users u ON u.id = j.requested_by";
@@ -563,7 +589,8 @@ async fn list_mappings(
     admin(&user)?;
     Ok(Json(
         sqlx::query_as(
-            "SELECT id, entity, name, columns, created_at, updated_at FROM core.import_mappings
+            "SELECT id, entity, name, columns, filters, on_duplicate, created_at, updated_at
+             FROM core.import_mappings
              WHERE company_id = $1 AND ($2::text IS NULL OR entity = $2)
              ORDER BY entity, lower(name), name",
         )
@@ -591,6 +618,8 @@ async fn save_mapping(
     let key = entity.describe().key.clone();
     let name = mapping::clean_name(&input.name)?;
     let columns = mapping::validate(&entity, &input.columns)?;
+    let filters = mapping::validate_filters(&input.filters)?;
+    let on_duplicate = input.on_duplicate;
     let mut tx = state.db.begin().await?;
     let (saved, inserted): (ImportMapping, bool) = {
         #[derive(FromRow)]
@@ -600,11 +629,14 @@ async fn save_mapping(
             inserted: bool,
         }
         let row: Row = sqlx::query_as(
-            "INSERT INTO core.import_mappings (id, company_id, entity, name, columns, created_by)
-             VALUES ($1, $2, $3, $4, $5, $6)
+            "INSERT INTO core.import_mappings
+                (id, company_id, entity, name, columns, created_by, filters, on_duplicate)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
              ON CONFLICT (company_id, entity, name)
-             DO UPDATE SET columns = EXCLUDED.columns, updated_at = now()
-             RETURNING id, entity, name, columns, created_at, updated_at, (xmax = 0) AS inserted",
+             DO UPDATE SET columns = EXCLUDED.columns, filters = EXCLUDED.filters,
+                           on_duplicate = EXCLUDED.on_duplicate, updated_at = now()
+             RETURNING id, entity, name, columns, filters, on_duplicate, created_at, updated_at,
+                       (xmax = 0) AS inserted",
         )
         .bind(new_id())
         .bind(user.company_id)
@@ -612,6 +644,8 @@ async fn save_mapping(
         .bind(&name)
         .bind(sqlx::types::Json(&columns))
         .bind(user.user_id)
+        .bind(sqlx::types::Json(&filters))
+        .bind(on_duplicate.as_str())
         .fetch_one(&mut *tx)
         .await?;
         (row.mapping, row.inserted)
@@ -622,7 +656,13 @@ async fn save_mapping(
         "import_mapping",
         saved.id,
         if inserted { "created" } else { "updated" },
-        serde_json::json!({ "entity": key, "name": name, "columns": columns }),
+        serde_json::json!({
+            "entity": key,
+            "name": name,
+            "columns": columns,
+            "filters": filters,
+            "on_duplicate": on_duplicate,
+        }),
     )
     .await?;
     tx.commit().await?;
@@ -688,6 +728,8 @@ async fn create_job(
         None | Some([]) => None,
         Some(c) => Some(mapping::validate(&entity, c)?),
     };
+    let filters = mapping::validate_filters(&input.filters)?;
+    let on_duplicate = input.on_duplicate;
     let inline = if file.size_bytes as usize > Limits::request().file_bytes {
         false
     } else {
@@ -703,12 +745,13 @@ async fn create_job(
         sqlx::query(
             "INSERT INTO core.import_jobs
                 (id, company_id, entity, file_id, filename, format, sheet, columns, dry_run, status,
-                 requested_by, started_at, heartbeat_at, attempts, phase, inline, claim_token)
+                 requested_by, started_at, heartbeat_at, attempts, phase, inline, claim_token,
+                 filters, on_duplicate)
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9,
                      CASE WHEN $10 THEN 'running' ELSE 'queued' END, $11,
                      CASE WHEN $10 THEN now() END, CASE WHEN $10 THEN now() END,
                      CASE WHEN $10 THEN 1 ELSE 0 END, CASE WHEN $10 THEN 'reading' END,
-                     $10, CASE WHEN $10 THEN $12 END)",
+                     $10, CASE WHEN $10 THEN $12 END, $13, $14)",
         )
         .bind(id)
         .bind(user.company_id)
@@ -722,6 +765,8 @@ async fn create_job(
         .bind(inline)
         .bind(user.user_id)
         .bind(claim)
+        .bind(sqlx::types::Json(&filters))
+        .bind(on_duplicate.as_str())
         .execute(&pool)
         .await?;
         if inline {

@@ -787,6 +787,8 @@ impl Wizard {
             entity,
             name: name.clone(),
             columns,
+            filters: Vec::new(),
+            on_duplicate: Default::default(),
         };
         spawn_api(
             self.ctx,
@@ -847,6 +849,8 @@ impl Wizard {
             sheet: self.sheet.get_untracked(),
             columns: self.columns(),
             dry_run: dry,
+            filters: Vec::new(),
+            on_duplicate: Default::default(),
         };
         let gen = self.restart(dry);
         self.slot(dry).set(RunState {
@@ -2034,6 +2038,8 @@ mod tests {
                 .iter()
                 .map(|(c, f)| ColumnPair::column(c.to_string(), f.to_string()))
                 .collect(),
+            filters: Vec::new(),
+            on_duplicate: Default::default(),
             created_at: DateTime::UNIX_EPOCH,
             updated_at: DateTime::UNIX_EPOCH,
         }

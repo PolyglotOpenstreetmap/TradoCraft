@@ -41581,6 +41581,17 @@
             "type": "string",
             "format": "uuid"
           },
+          "filters": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RowFilter"
+            },
+            "description": "Rows for which any of these conditions holds are skipped: not checked, not imported."
+          },
+          "on_duplicate": {
+            "$ref": "#/components/schemas/OnDuplicate",
+            "description": "What to do with rows that have the same key: `error` (default) reports them, `first` or\n`last` uses that row and skips the others."
+          },
           "sheet": {
             "type": [
               "string",
@@ -44131,6 +44142,16 @@
           }
         }
       },
+      "FilterOp": {
+        "type": "string",
+        "description": "How a condition compares the cell of its column.",
+        "enum": [
+          "equals",
+          "not_equals",
+          "empty",
+          "not_empty"
+        ]
+      },
       "FinanceSettings": {
         "type": "object",
         "description": "The company's finance settings.",
@@ -45104,6 +45125,11 @@
               "null"
             ]
           },
+          "skipped": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Rows left out by the conditions of the run or by its duplicate rule (absent from older\nservers: 0)."
+          },
           "started_at": {
             "type": [
               "string",
@@ -45173,12 +45199,23 @@
           "entity": {
             "type": "string"
           },
+          "filters": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RowFilter"
+            },
+            "description": "Conditions that skip a row of the file (absent from older servers: none)."
+          },
           "id": {
             "type": "string",
             "format": "uuid"
           },
           "name": {
             "type": "string"
+          },
+          "on_duplicate": {
+            "$ref": "#/components/schemas/OnDuplicate",
+            "description": "What to do with rows that have the same key (absent from older servers: `error`)."
           },
           "updated_at": {
             "type": "string",
@@ -47877,9 +47914,20 @@
           "entity": {
             "type": "string"
           },
+          "filters": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RowFilter"
+            },
+            "description": "Conditions that skip a row of the file; none when absent."
+          },
           "name": {
             "type": "string",
             "description": "Saving under an existing name replaces that mapping."
+          },
+          "on_duplicate": {
+            "$ref": "#/components/schemas/OnDuplicate",
+            "description": "What to do with rows that have the same key; `error` when absent."
           }
         }
       },
@@ -49307,6 +49355,15 @@
             "description": "The `sub` the provider uses for this person; none clears the binding."
           }
         }
+      },
+      "OnDuplicate": {
+        "type": "string",
+        "description": "What an import does with rows that have the same key.",
+        "enum": [
+          "error",
+          "first",
+          "last"
+        ]
       },
       "Operator": {
         "type": "string",
@@ -58708,6 +58765,30 @@
             "type": "integer",
             "description": "Line in the file where the row starts (the header is line 1).",
             "minimum": 0
+          }
+        }
+      },
+      "RowFilter": {
+        "type": "object",
+        "description": "A condition on a file column: a row for which it holds is skipped. Cells are compared as text,\ntrimmed and case-insensitively; when both sides read as a boolean (`true`/`1`/`yes`,\n`false`/`0`/`no`) they are compared as booleans.",
+        "required": [
+          "column",
+          "op"
+        ],
+        "properties": {
+          "column": {
+            "type": "string",
+            "description": "The column as the file names it (compared trimmed and case-insensitively)."
+          },
+          "op": {
+            "$ref": "#/components/schemas/FilterOp"
+          },
+          "value": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The value to compare with: required for `equals` and `not_equals`, absent otherwise."
           }
         }
       },
