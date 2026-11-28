@@ -11,7 +11,6 @@ use uuid::Uuid;
 
 use super::phase2 as ui;
 use crate::components::async_ops::{spawn_api, RequestGuard};
-use crate::components::shell::app_href;
 use crate::state::AppContext;
 
 fn values(value: &Value) -> &[Value] {
@@ -233,7 +232,7 @@ fn Runner(revision: Revision, saved: Option<Configuration>) -> impl IntoView {
                 original.set(saved.inputs);
                 saved_metadata.set((saved.name, saved.customer_id));
                 if id.is_none() {
-                    navigate.with_value(|go| go(&app_href(&format!("/configurator/configurations/{}", saved.id)), Default::default()));
+                    navigate.with_value(|go| go(&format!("/configurator/configurations/{}", saved.id), Default::default()));
                 } else {
                     mutation.saved("Configuration saved.");
                 }

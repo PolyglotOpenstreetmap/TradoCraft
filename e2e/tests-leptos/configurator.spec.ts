@@ -52,7 +52,7 @@ test('activate a configurator draft, evaluate inputs, save and quote', async ({ 
   await page.getByRole('combobox', { name: 'Customer' }).fill(customer.name);
   await page.getByRole('option', { name: new RegExp(customer.code) }).click();
   await page.getByRole('button', { name: 'Save configuration' }).click();
-  await expect(page).toHaveURL(/\/app\/configurator\/configurations\/[a-f0-9-]+$/);
+  await expect.poll(() => new URL(page.url()).pathname).toMatch(/^\/app\/configurator\/configurations\/[a-f0-9-]+$/);
   await expect(page.getByRole('spinbutton', { name: 'Units' })).toHaveValue('3');
   await page.getByRole('button', { name: 'Convert to quotation' }).click();
   await page.getByRole('dialog', { name: 'Convert to quotation' }).getByRole('button', {

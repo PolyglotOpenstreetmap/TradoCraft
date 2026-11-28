@@ -6,7 +6,6 @@ use uuid::Uuid;
 
 use super::{display, ui, values};
 use crate::components::files::{begin_file_read, save_file};
-use crate::components::shell::app_href;
 
 fn model_link(id: Uuid) -> String {
     format!("/configurator/builder/models/{id}")
@@ -39,8 +38,7 @@ pub fn ConfiguratorBuilder() -> impl IntoView {
             mutation.run(
                 move |api| async move { api.create_configurator_model(&ui::decode(body)?).await },
                 move |model| {
-                    navigate
-                        .with_value(|go| go(&app_href(&model_link(model.id)), Default::default()));
+                    navigate.with_value(|go| go(&model_link(model.id), Default::default()));
                     Ok(())
                 },
             );
@@ -58,7 +56,7 @@ pub fn ConfiguratorBuilder() -> impl IntoView {
                         match result {
                             Ok(input) => mutation.run(move |api| async move { api.import_configurator_model(&input).await },
                                 move |revision| {
-                                    navigate.with_value(|go| go(&app_href(&revision_link(revision.id)), Default::default()));
+                                    navigate.with_value(|go| go(&revision_link(revision.id), Default::default()));
                                     Ok(())
                                 }),
                             Err(error) if !error.is_empty() => { let _ = mutation.message.try_set(Some(Err(error))); }
@@ -117,7 +115,7 @@ fn ModelDetails(id: Uuid) -> impl IntoView {
             ], json!({}), mutation, move |input, _| {
                 mutation.run(move |api| async move { api.create_configurator_revision(id, &ui::decode(input)?).await },
                     move |revision| {
-                        navigate.with_value(|go| go(&app_href(&revision_link(revision.id)), Default::default()));
+                        navigate.with_value(|go| go(&revision_link(revision.id), Default::default()));
                         Ok(())
                     });
             }));
