@@ -11,6 +11,7 @@ use sqlx::{FromRow, PgConnection};
 use std::sync::Arc;
 use tradocraft_core::company::get_company;
 use tradocraft_core::csv_io;
+use tradocraft_core::import::{self, CellValue, Format};
 use tradocraft_core::{audit, new_id, AppError, AppResult, AppState, CurrentUser, Permission};
 use utoipa::{IntoParams, ToSchema};
 use utoipa_axum::router::OpenApiRouter;
@@ -112,7 +113,7 @@ pub struct PageParams {
 
 #[derive(Debug, Deserialize, IntoParams)]
 pub struct ExportParams {
-    /// `csv` (default) or `pdf`.
+    /// `csv` (default), `pdf`, or `ods`.
     pub format: Option<String>,
     /// Resolve relative dates as of this day (`YYYY-MM-DD`), same bounds as for running.
     /// Default today.
@@ -561,9 +562,42 @@ pub(crate) fn csv_of(result: &ReportRunResult) -> String {
     csv_io::write_csv(&header, rows)
 }
 
+fn ods_of(result: &ReportRunResult) -> AppResult<Vec<u8>> {
+    let headers: Vec<&str> = result.columns.iter().map(|c| c.label.as_str()).collect();
+    let rows = result.rows.iter().chain(result.totals.iter()).map(|row| {
+        row.iter()
+            .zip(&result.columns)
+            .map(|(value, column)| {
+                use serde_json::Value;
+
+                match value {
+                    Value::Null => CellValue::Empty,
+                    Value::Bool(value) => CellValue::Bool(*value),
+                    Value::Number(value) => {
+                        rust_decimal::Decimal::from_str_exact(&value.to_string())
+                            .map(CellValue::Number)
+                            .unwrap_or_else(|_| CellValue::text(value.to_string()))
+                    }
+                    Value::String(value) if column.ty == ReportFieldType::Date => value
+                        .parse::<NaiveDate>()
+                        .map(CellValue::Date)
+                        .unwrap_or_else(|_| CellValue::text(value)),
+                    Value::String(value) if column.ty == ReportFieldType::Datetime => {
+                        DateTime::parse_from_rfc3339(value)
+                            .map(|value| CellValue::DateTime(value.naive_utc()))
+                            .unwrap_or_else(|_| CellValue::text(value))
+                    }
+                    value => CellValue::text(cell(value)),
+                }
+            })
+            .collect()
+    });
+    import::write(Format::Ods, "Report", &headers, rows)
+}
+
 #[utoipa::path(get, path = "/custom-reports/{id}/export", tag = "reports", operation_id = "reports_export",
     params(("id" = Uuid, Path), ExportParams),
-    responses((status = 200, description = "The report as a CSV or PDF file"),
+    responses((status = 200, description = "The report as a CSV, PDF, or ODS file"),
               (status = 403, body = ErrorBody), (status = 404, body = ErrorBody), (status = 422, body = ErrorBody)))]
 async fn export_report(
     State(state): State<AppState>,
@@ -584,6 +618,11 @@ async fn export_report(
             let result = engine::run_all(&mut conn, user.company_id, &plan).await?;
             let file = format!("report-{}-{}.csv", slug(&report.name), today);
             Ok(csv_io::download(&file, csv_of(&result)).into_response())
+        }
+        "ods" => {
+            let result = engine::run_all(&mut conn, user.company_id, &plan).await?;
+            let stem = format!("report-{}-{}", slug(&report.name), today);
+            Ok(import::download(Format::Ods, &stem, ods_of(&result)?).into_response())
         }
         "pdf" => {
             let result =

@@ -1,0 +1,44 @@
+import { expect, test } from '@playwright/test';
+import { attachErrorCollector, openModule, signInAsAdmin, unique } from './support';
+
+test('preview, save and export a report, then manage its schedule', async ({ page }) => {
+  const errors = attachErrorCollector(page);
+  const name = unique('Customer report');
+  const scheduleName = unique('Customer schedule');
+  await signInAsAdmin(page);
+  await openModule(page, 'nav-reports', /\/app\/reports$/);
+  await page.getByRole('link', { name: 'New report' }).click();
+  await page.getByRole('textbox', { name: 'Name', exact: true }).fill(name);
+  await page.getByRole('combobox', { name: 'Object', exact: true }).selectOption('customer');
+  const columns = page.getByRole('group', { name: 'Columns', exact: true });
+  await columns.getByRole('button', { name: 'Add row' }).click();
+  await columns.getByRole('combobox', { name: 'Field', exact: true }).selectOption('customer.name');
+  await columns.getByRole('textbox', { name: 'Heading', exact: true }).fill('Customer name');
+  await page.getByRole('button', { name: 'Run preview' }).click();
+  await expect(page.getByRole('columnheader', { name: 'Customer name', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Save report' }).click();
+  await expect(page).toHaveURL(/\/app\/reports\/[a-f0-9-]+$/);
+  await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export ODS' }).click();
+  expect((await download).suggestedFilename()).toBe('report.ods');
+
+  await page.getByRole('link', { name: 'Reports', exact: true }).last().click();
+  await page.getByRole('link', { name: 'Schedules', exact: true }).click();
+  await expect(page).toHaveURL(/\/app\/reports\/schedules$/);
+  await page.getByRole('button', { name: 'New schedule' }).click();
+  const create = page.getByRole('dialog', { name: 'New schedule' });
+  await create.getByRole('textbox', { name: 'Name', exact: true }).fill(scheduleName);
+  await create.getByRole('combobox', { name: 'Saved report' }).selectOption({ label: name });
+  await create.getByRole('textbox', { name: 'Email addresses (comma separated)' }).fill('report-test@example.com');
+  await create.getByRole('button', { name: 'Save', exact: true }).click();
+  const row = page.getByRole('row').filter({ hasText: scheduleName });
+  await expect(row).toBeVisible();
+  await row.getByRole('button', { name: 'Test send' }).click();
+  await page.getByRole('dialog', { name: 'Test send' }).getByRole('button', { name: 'Queue report' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Queued 1 email' })).toBeVisible();
+  await row.getByRole('button', { name: 'Delete', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Delete' }).getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(row).toHaveCount(0);
+  errors.assertClean();
+});

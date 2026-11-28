@@ -455,11 +455,23 @@ pub fn App() -> impl IntoView {
                         </AppShell>
                     }
                 />
+                <Route path=path!("/reports/new") view=|| view! {
+                    <AppShell><pages::reports::NewReport /></AppShell>
+                } />
+                <Route path=path!("/reports/:id") view=|| view! {
+                    <AppShell><pages::reports::ReportDetail /></AppShell>
+                } />
+                <Route path=path!("/reports/:id/edit") view=|| view! {
+                    <AppShell><pages::reports::EditReport /></AppShell>
+                } />
+                <Route path=path!("/reports/schedules") view=|| view! {
+                    <AppShell><pages::reports::ReportSchedules /></AppShell>
+                } />
                 <Route
                     path=path!("/reports")
                     view=|| view! {
                         <AppShell>
-                            <PlaceholderPage title="Reports" route="/reports" />
+                            <pages::reports::ReportsPage />
                         </AppShell>
                     }
                 />

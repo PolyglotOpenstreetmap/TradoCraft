@@ -291,7 +291,7 @@ const NAV_GROUPS: &[NavGroup] = &[
                 id: "nav-reports",
                 path: "/reports",
                 label: "Reports",
-                live: false,
+                live: true,
                 permission: Some("reports.read"),
                 also_for: &[],
                 module: Some("reports"),

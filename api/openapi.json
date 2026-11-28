@@ -5245,7 +5245,7 @@
           {
             "name": "format",
             "in": "query",
-            "description": "`csv` (default) or `pdf`.",
+            "description": "`csv` (default), `pdf`, or `ods`.",
             "required": false,
             "schema": {
               "type": [
@@ -5269,7 +5269,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The report as a CSV or PDF file"
+            "description": "The report as a CSV, PDF, or ODS file"
           },
           "403": {
             "description": "",
