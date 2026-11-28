@@ -14,6 +14,7 @@ pub mod customers;
 pub mod delivery;
 pub mod engineering;
 pub mod error;
+pub mod field;
 pub mod finance;
 pub mod helpdesk;
 pub mod identity;
@@ -22,11 +23,13 @@ pub mod inventory;
 pub mod kb;
 pub mod mrp;
 pub mod opportunities;
+pub mod planning;
 pub mod portal;
 pub mod price_lists;
 pub mod price_zones;
 pub mod production;
 pub mod products;
+pub mod repairs;
 pub mod sales;
 pub mod setup;
 pub mod suppliers;
@@ -72,6 +75,14 @@ pub use delivery::{
     SerialUnitParams, ShipDeliveryInput, UpdateDeliveryInput,
 };
 pub use error::{ApiError, ErrorBody};
+pub use field::{
+    CompleteInput, ContractDetail, ContractInput, ContractSummary, CustomerEquipment,
+    DeclinedInput, DoneInput, EquipmentInput, EquipmentJob, FieldTechnician, Job, JobDetail,
+    JobEquipment, JobInput, JobPart, JobPhoto, JobPhotoUploadParams, JobReportParams, JobSignature,
+    JobTask, ListContractsParams, ListFieldJobsParams, PartInput, ReasonInput,
+    SignatureUploadParams, SitePhone, TaskInput, TemplateInput, UpcomingVisit,
+    UpcomingVisitsParams, VisitTemplate, WorkLog, WorkLogInput,
+};
 pub use finance::{
     ApproveInvoiceInput, DisputeInvoiceInput, FinanceSettings, InvoiceDetail, InvoiceLine,
     InvoiceLineInput, InvoicePage, InvoiceSummary, LineMatch, LineStatus,
@@ -101,6 +112,12 @@ pub use inventory::{
     ReceiptInput, ReservationRow, ReserveInput, ReverseInput, StockMove, StockRow, StockRowPage,
     TransferInput, Uom, UomInput, Warehouse, WarehouseInput,
 };
+pub use planning::{
+    Absence, AbsenceInput, AbsenceParams, Board, BoardJob, BoardParams, BoardTechnician, Conflict,
+    ConflictKind, HoursParams, HoursSlotInput, JobSkillsInput, PlanningSettings, ScheduleInput,
+    ScheduleParams, ScheduleResult, Severity, Skill, SkillInput, SuggestParams, SuggestionOut,
+    TechnicianHours, UserSkill, UserSkillInput, UserSkillsInput, WorkingHoursInput,
+};
 pub use portal::{
     ConfirmPortalOrder, FileInfo, KbLanguageParams, ListPublicKbEntriesParams, LoginLinkInput,
     MessageInput, NewTicket, PortalMessage, PortalOrder, PortalOrderDetail, PortalOrderLine,
@@ -117,6 +134,15 @@ pub use price_zones::{PriceZone, PriceZoneInput};
 pub use products::{
     CreateProductRequest, ListProductsParams, Product, ProductInput, ProductPage,
     UpdateProductRequest,
+};
+pub use repairs::{
+    Department, DepartmentInput, DepartmentMember, FindingsInput, ListPackagesParams,
+    ListRepairsParams, NewRepairInput, Package, PackageCloseInput, PackageDetail, PackageEvent,
+    PackageInput, PackageNewRepairInput, PackageOpenInput, PackagePage, PackageRepairLinkInput,
+    PackageRepairRef, PackageRepairSuggestions, PhotoUploadParams, Repair, RepairDetail,
+    RepairEvent, RepairInput, RepairNoteInput, RepairPage, RepairPhoto, RepairRouteInput,
+    RepairStatusInput, RepairSuggestion, RepairSuggestionsParams, RepairWarranty, SerialUnitInput,
+    SerialUnitRef, WarrantyOverrideInput,
 };
 pub use sales::{
     ConfirmOrderInput, ConfirmOrderRequest, ConvertInput, ConvertQuotationRequest,
