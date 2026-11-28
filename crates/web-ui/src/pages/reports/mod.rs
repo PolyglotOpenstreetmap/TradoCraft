@@ -11,7 +11,6 @@ use uuid::Uuid;
 
 use super::phase2::{self as ui, Field, FieldType};
 use crate::components::files::save_file;
-use crate::components::shell::app_href;
 use crate::state::AppContext;
 
 const PAGE_SIZE: i64 = 100;
@@ -131,7 +130,7 @@ fn ReportResult(report: SavedReport) -> impl IntoView {
                 <button type="button" class="tc-btn" disabled=move || mutation.pending.get()
                     on:click=move |_| mutation.run(move |api| async move { api.delete_report(id).await },
                         move |()| {
-                            navigate.with_value(|go| go(&app_href("/reports"), Default::default()));
+                            navigate.with_value(|go| go("/reports", Default::default()));
                             Ok(())
                         })>"Delete"</button>
                 <button type="button" class="tc-btn" disabled=move || mutation.pending.get()
@@ -387,7 +386,7 @@ fn ReportEditor(catalog: ReportCatalog, report: Option<SavedReport>) -> impl Int
             mutation.run(move |api| async move {
                 match id { Some(id) => api.update_report(id, &input).await, None => api.create_report(&input).await }
             }, move |report| {
-                navigate.with_value(|go| go(&app_href(&report_path(report.id)), Default::default()));
+                navigate.with_value(|go| go(&report_path(report.id), Default::default()));
                 Ok(())
             });
         }>

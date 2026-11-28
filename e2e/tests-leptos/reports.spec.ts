@@ -17,7 +17,7 @@ test('preview, save and export a report, then manage its schedule', async ({ pag
   await page.getByRole('button', { name: 'Run preview' }).click();
   await expect(page.getByRole('columnheader', { name: 'Customer name', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Save report' }).click();
-  await expect(page).toHaveURL(/\/app\/reports\/[a-f0-9-]+$/);
+  await expect.poll(() => new URL(page.url()).pathname).toMatch(/^\/app\/reports\/[a-f0-9-]+$/);
   await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Export ODS' }).click();
