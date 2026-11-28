@@ -1035,18 +1035,15 @@ fn reader_view(
                                 "Publishing needs the kb.admin permission."
                             </p>
                         })}
-                        <Show when=move || can_write.get()>
-                            <crate::pages::kb_extras::KbEntryExtras
-                                entry_id=id
-                                on_restored=Callback::new(move |e: KbEntry| {
-                                    ui.active.set(Some(e));
-                                    ui.reload.update(|n| *n += 1);
-                                })
-                            />
-                        </Show>
                     </div>
                 }
             })}
+            <Show when=move || can_write.get() && ui.active.with(Option::is_some)>
+                <crate::pages::kb_extras::KbEntryExtras
+                    active=ui.active
+                    reload=ui.reload
+                />
+            </Show>
         </aside>
     }
 }

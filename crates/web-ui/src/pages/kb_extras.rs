@@ -409,7 +409,7 @@ pub fn KbCategoriesPage() -> impl IntoView {
 
 /// Entry images + version history/restore panel for the staff KB detail view.
 #[component]
-pub fn KbEntryExtras(entry_id: Uuid, on_restored: Callback<KbEntry>) -> impl IntoView {
+pub fn KbEntryExtras(active: RwSignal<Option<KbEntry>>, reload: RwSignal<u64>) -> impl IntoView {
     let ctx = expect_context::<AppContext>();
     let fb = Feedback::new();
     let busy = RwSignal::new(0_u32);
@@ -419,10 +419,14 @@ pub fn KbEntryExtras(entry_id: Uuid, on_restored: Callback<KbEntry>) -> impl Int
 
     Effect::new(move |_| {
         nonce.get();
+        let Some(eid) = active.get().map(|e| e.id) else {
+            versions.set(Vec::new());
+            return;
+        };
         let token = guard.bump();
         spawn_api(
             ctx,
-            move |c| async move { c.list_kb_entry_versions(entry_id).await },
+            move |c| async move { c.list_kb_entry_versions(eid).await },
             move |res| {
                 if !guard.is_current(token) {
                     return;
@@ -459,10 +463,13 @@ pub fn KbEntryExtras(entry_id: Uuid, on_restored: Callback<KbEntry>) -> impl Int
                                         "image/jpeg"
                                     };
                                     let bytes = picked.bytes;
+                                    let Some(eid) = active.get_untracked().map(|e| e.id) else {
+                                        return;
+                                    };
                                     busy.update(|b| *b += 1);
                                     spawn_api(
                                         ctx,
-                                        move |c| async move { c.upload_kb_entry_image(entry_id, &name, ctype, bytes).await },
+                                        move |c| async move { c.upload_kb_entry_image(eid, &name, ctype, bytes).await },
                                         move |r| {
                                             busy.try_update(|b| *b = b.saturating_sub(1));
                                             match r {
@@ -486,7 +493,7 @@ pub fn KbEntryExtras(entry_id: Uuid, on_restored: Callback<KbEntry>) -> impl Int
                 <table class="tc-table">
                     <thead><tr><th>"Version"</th><th>"Edited"</th><th>"Editor"</th><th>"Actions"</th></tr></thead>
                     <tbody>
-                        {move || versions.get().into_iter().map(|v| {
+                        {move || versions.try_get().unwrap_or_default().into_iter().map(|v| {
                             let ver = v.version;
                             view! {
                                 <tr>
@@ -496,24 +503,27 @@ pub fn KbEntryExtras(entry_id: Uuid, on_restored: Callback<KbEntry>) -> impl Int
                                     <td>
                                         <button type="button" class="tc-btn tc-btn-sm"
                                             data-target=format!("kb-restore-v{ver}")
-                                            disabled=move || busy.get() > 0
+                                            disabled=move || { busy.try_get().unwrap_or(0) > 0 }
                                             on:click=move |_| {
-                                                busy.update(|b| *b += 1);
-                                                spawn_api(
-                                                    ctx,
-                                                    move |c| async move { c.restore_kb_entry_version(entry_id, ver).await },
-                                                    move |res| {
-                                                        busy.try_update(|b| *b = b.saturating_sub(1));
-                                                        match res {
-                                                            Ok(e) => {
-                                                                fb.ok(format!("Restored version v{ver}."));
-                                                                nonce.try_update(|n| *n = n.wrapping_add(1));
-                                                                on_restored.run(e);
+                                                if let Some(eid) = active.get_untracked().map(|e| e.id) {
+                                                    busy.update(|b| *b += 1);
+                                                    spawn_api(
+                                                        ctx,
+                                                        move |c| async move { c.restore_kb_entry_version(eid, ver).await },
+                                                        move |res| {
+                                                            busy.try_update(|b| *b = b.saturating_sub(1));
+                                                            match res {
+                                                                Ok(e) => {
+                                                                    fb.ok(format!("Restored version v{ver}."));
+                                                                    nonce.try_update(|n| *n = n.wrapping_add(1));
+                                                                    set_alive(active, Some(e));
+                                                                    reload.try_update(|n| *n = n.wrapping_add(1));
+                                                                }
+                                                                Err(e) => { fb.fail(e.user_message()); }
                                                             }
-                                                            Err(e) => { fb.fail(e.user_message()); }
-                                                        }
-                                                    },
-                                                );
+                                                        },
+                                                    );
+                                                }
                                             }>"Restore"</button>
                                     </td>
                                 </tr>
