@@ -29,8 +29,18 @@ bool isEntityField(ImportDescription entity, String field) =>
 /// family the member the header names.
 List<String> columnFieldOptions(ImportDescription entity, String header) => [
   for (final c in entity.columns)
-    if (!c.perLanguage) c.name else ?familyField(c, header),
+    if (!c.perLanguage) c.name else ?familyOption(c, header),
 ];
+
+/// The member of the per-language family [column] that a file column offers: the member it names
+/// exactly (`name_fr`), or else the member of the language its name ends in, whatever comes
+/// before (`product_name_fr`, `title_fr` offer `name_fr`), as files of other systems name them.
+String? familyOption(ImportColumn column, String header) {
+  final exact = familyField(column, header);
+  if (exact != null || !column.perLanguage) return exact;
+  final m = RegExp(r'_([a-z]{2})$').firstMatch(normalizeName(header));
+  return m == null ? null : '${column.name}_${m.group(1)}';
+}
 
 /// The fields a fixed value can be given: every column that is not a per-language family.
 List<ImportColumn> fixableColumns(ImportDescription entity) => [

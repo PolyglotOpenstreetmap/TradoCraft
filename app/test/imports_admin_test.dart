@@ -1634,6 +1634,14 @@ void main() {
         'name',
       ]);
       expect(isEntityField(products, 'name_nl'), isTrue);
+      // A column of another system that ends in a language offers that member, without
+      // becoming a field itself.
+      expect(familyOption(family, 'product_name_FR'), 'name_fr');
+      expect(familyOption(family, 'title_pricelist_nl'), 'name_nl');
+      expect(familyOption(family, 'product_name'), isNull);
+      expect(familyOption(family, 'name_fra'), isNull);
+      expect(isEntityField(products, 'product_name_fr'), isFalse);
+      expect(columnFieldOptions(products, 'product_name_de').last, 'name_de');
       expect(fixableColumns(products).map((c) => c.name), [
         'code',
         'name',
