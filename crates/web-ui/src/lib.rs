@@ -19,6 +19,10 @@ use crate::pages::customers::CustomersPage;
 use crate::pages::delivery::detail::DeliveryDetailPage;
 use crate::pages::delivery::settings::DeliverySettingsPage;
 use crate::pages::delivery::DeliveriesPage;
+use crate::pages::field::contracts::{FieldContractDetailPage, FieldContractsPage};
+use crate::pages::field::equipment::CustomerEquipmentPage;
+use crate::pages::field::job_detail::FieldJobDetailPage;
+use crate::pages::field::FieldJobsPage;
 use crate::pages::finance::supplier_invoice_detail::SupplierInvoiceDetailPage;
 use crate::pages::finance::FinancePage;
 use crate::pages::helpdesk::HelpdeskPage;
@@ -324,7 +328,39 @@ pub fn App() -> impl IntoView {
                     path=path!("/jobs")
                     view=|| view! {
                         <AppShell>
-                            <PlaceholderPage title="Field jobs" route="/jobs" />
+                            <FieldJobsPage />
+                        </AppShell>
+                    }
+                />
+                <Route
+                    path=path!("/jobs/contracts")
+                    view=|| view! {
+                        <AppShell>
+                            <FieldContractsPage />
+                        </AppShell>
+                    }
+                />
+                <Route
+                    path=path!("/jobs/contracts/:id")
+                    view=|| view! {
+                        <AppShell>
+                            <FieldContractDetailPage />
+                        </AppShell>
+                    }
+                />
+                <Route
+                    path=path!("/jobs/equipment/:customerId")
+                    view=|| view! {
+                        <AppShell>
+                            <CustomerEquipmentPage />
+                        </AppShell>
+                    }
+                />
+                <Route
+                    path=path!("/jobs/:id")
+                    view=|| view! {
+                        <AppShell>
+                            <FieldJobDetailPage />
                         </AppShell>
                     }
                 />

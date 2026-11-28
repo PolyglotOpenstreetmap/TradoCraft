@@ -2,6 +2,7 @@ pub mod admin;
 pub mod answers;
 pub mod customers;
 pub mod delivery;
+pub mod field;
 pub mod finance;
 pub mod helpdesk;
 pub mod home;

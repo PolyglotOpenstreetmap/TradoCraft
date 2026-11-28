@@ -14,6 +14,7 @@ pub mod customers;
 pub mod delivery;
 pub mod engineering;
 pub mod error;
+pub mod field;
 pub mod finance;
 pub mod helpdesk;
 pub mod identity;
@@ -73,6 +74,14 @@ pub use delivery::{
     SerialUnitParams, ShipDeliveryInput, UpdateDeliveryInput,
 };
 pub use error::{ApiError, ErrorBody};
+pub use field::{
+    CompleteInput, ContractDetail, ContractInput, ContractSummary, CustomerEquipment,
+    DeclinedInput, DoneInput, EquipmentInput, EquipmentJob, FieldTechnician, Job, JobDetail,
+    JobEquipment, JobInput, JobPart, JobPhoto, JobPhotoUploadParams, JobReportParams, JobSignature,
+    JobTask, ListContractsParams, ListFieldJobsParams, PartInput, ReasonInput,
+    SignatureUploadParams, SitePhone, TaskInput, TemplateInput, UpcomingVisit,
+    UpcomingVisitsParams, VisitTemplate, WorkLog, WorkLogInput,
+};
 pub use finance::{
     ApproveInvoiceInput, DisputeInvoiceInput, FinanceSettings, InvoiceDetail, InvoiceLine,
     InvoiceLineInput, InvoicePage, InvoiceSummary, LineMatch, LineStatus,
