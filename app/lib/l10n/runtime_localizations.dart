@@ -8598,6 +8598,23 @@ class RuntimeAppLocalizations extends AppLocalizations {
       _m('impRemoveFixed', {'field': field}) ?? this.base.impRemoveFixed(field);
 
   @override
+  String impWaitStep(int step) =>
+      _m('impWaitStep', {'step': step}) ?? this.base.impWaitStep(step);
+
+  @override
+  String impWaitKeys(String fields) =>
+      _m('impWaitKeys', {'fields': fields}) ?? this.base.impWaitKeys(fields);
+
+  @override
+  String get impWaitCheck => _m('impWaitCheck', const {}) ?? this.base.impWaitCheck;
+
+  @override
+  String get impFixedDateHint => _m('impFixedDateHint', const {}) ?? this.base.impFixedDateHint;
+
+  @override
+  String get impPickDate => _m('impPickDate', const {}) ?? this.base.impPickDate;
+
+  @override
   String get impMappingsMenu => _m('impMappingsMenu', const {}) ?? this.base.impMappingsMenu;
 
   @override
@@ -13840,6 +13857,11 @@ const runtimeMessageKeys = <String>[
   'impAddFixed',
   'impFixedValue',
   'impRemoveFixed',
+  'impWaitStep',
+  'impWaitKeys',
+  'impWaitCheck',
+  'impFixedDateHint',
+  'impPickDate',
   'impMappingsMenu',
   'impNoMappings',
   'impSaveMapping',

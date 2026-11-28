@@ -9356,7 +9356,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String impKeyMissing(String field) {
-    return 'Choisissez une colonne pour le champ clé $field : les lignes sont rapprochées par ce champ.';
+    return 'Champ clé sans colonne ni valeur fixe : $field. Les lignes sont rapprochées par ce champ : choisissez une colonne du fichier ou ajoutez une valeur fixe ci-dessous.';
   }
 
   @override
@@ -9394,6 +9394,25 @@ class AppLocalizationsFr extends AppLocalizations {
   String impRemoveFixed(String field) {
     return 'Supprimer la valeur fixe de $field';
   }
+
+  @override
+  String impWaitStep(int step) {
+    return 'Terminez d\'abord l\'étape $step.';
+  }
+
+  @override
+  String impWaitKeys(String fields) {
+    return 'Manquant pour la clé : $fields (choisissez une colonne ou ajoutez une valeur fixe).';
+  }
+
+  @override
+  String get impWaitCheck => 'Lancez d\'abord la vérification de l\'étape 4.';
+
+  @override
+  String get impFixedDateHint => 'Choisir une date';
+
+  @override
+  String get impPickDate => 'Choisir une date';
 
   @override
   String get impMappingsMenu => 'Correspondances enregistrées';

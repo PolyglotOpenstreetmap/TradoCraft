@@ -33,6 +33,8 @@ pub enum ColumnKind {
     Integer,
     /// `true`/`false` (also `1`/`0`, `yes`/`no`).
     Boolean,
+    /// A calendar date, written `YYYY-MM-DD` (a date cell of a spreadsheet is read as such).
+    Date,
 }
 
 /// One column of an entity's import file and export, in export order.

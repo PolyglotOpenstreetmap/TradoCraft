@@ -39711,7 +39711,8 @@
           "code",
           "decimal",
           "integer",
-          "boolean"
+          "boolean",
+          "date"
         ]
       },
       "ColumnPair": {

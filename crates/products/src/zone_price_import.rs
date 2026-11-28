@@ -23,7 +23,7 @@ use uuid::Uuid;
 const COLUMNS: [Column; 4] = [
     Column::new("product_code", ColumnKind::Code, true),
     Column::new("zone", ColumnKind::Code, true),
-    Column::new("valid_from", ColumnKind::Code, true),
+    Column::new("valid_from", ColumnKind::Date, true),
     Column::new("unit_price", ColumnKind::Decimal, true),
 ];
 

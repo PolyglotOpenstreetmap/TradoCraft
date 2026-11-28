@@ -5176,7 +5176,7 @@
   "impIgnore": "Ignore",
   "impRequiredNew": "Required for new records",
   "impKeyBadge": "Key",
-  "impKeyMissing": "Choose a file column for the key field {field}: rows are matched on it.",
+  "impKeyMissing": "Key field without a column or fixed value: {field}. Rows are matched on it: choose a file column, or add a fixed value below.",
   "@impKeyMissing": {
     "placeholders": {
       "field": {
@@ -5219,6 +5219,13 @@
       "field": {"type": "String"}
     }
   },
+  "impWaitStep": "Finish step {step} first.",
+  "@impWaitStep": {"placeholders": {"step": {"type": "int"}}},
+  "impWaitKeys": "Missing for the key: {fields} (choose a column or add a fixed value).",
+  "@impWaitKeys": {"placeholders": {"fields": {"type": "String"}}},
+  "impWaitCheck": "Run the check in step 4 first.",
+  "impFixedDateHint": "Pick a date",
+  "impPickDate": "Pick a date",
   "impMappingsMenu": "Saved mappings",
   "impNoMappings": "No saved mappings for this entity yet.",
   "impSaveMapping": "Save mapping",

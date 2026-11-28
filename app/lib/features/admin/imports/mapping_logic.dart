@@ -137,14 +137,17 @@ List<String?> fieldsFromMapping(
 /// What is wrong with, or missing from, a mapping.
 class MappingCheck {
   const MappingCheck({
-    required this.keyMissing,
+    required this.missingKeys,
     required this.duplicates,
     required this.unmapped,
     required this.unmappedRequired,
   });
 
-  /// A key column has neither a file column nor a fixed value.
-  final bool keyMissing;
+  /// The key fields that have neither a file column nor a fixed value.
+  final List<String> missingKeys;
+
+  /// A key field has neither a file column nor a fixed value.
+  bool get keyMissing => missingKeys.isNotEmpty;
 
   /// Fields chosen for more than one file column, or for a file column and a fixed value.
   final Set<String> duplicates;
@@ -176,7 +179,10 @@ MappingCheck checkMapping(
       if (!c.perLanguage && !seen.contains(c.name)) c.name,
   ];
   return MappingCheck(
-    keyMissing: keyColumns(entity).any((k) => !seen.contains(k)),
+    missingKeys: [
+      for (final k in keyColumns(entity))
+        if (!seen.contains(k)) k,
+    ],
     duplicates: dup,
     unmapped: unmapped,
     unmappedRequired: [

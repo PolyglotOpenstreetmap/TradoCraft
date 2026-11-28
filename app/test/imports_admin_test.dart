@@ -451,18 +451,101 @@ void main() {
       await toColumns(tester);
       expect(
         find.text(
-          'Choose a file column for the key field code: rows are matched on it.',
+          'Key field without a column or fixed value: code. Rows are matched '
+          'on it: choose a file column, or add a fixed value below.',
         ),
         findsOneWidget,
       );
       expect(find.text('4. Check'), findsOneWidget);
       expect(checkButton(), findsNothing);
+      // The closed steps say what blocks them.
+      const blocked =
+          'Finish step 3 first. Missing for the key: code (choose a column or '
+          'add a fixed value).';
+      for (final step in [4, 5]) {
+        expect(
+          tester.widget<Text>(find.byKey(ValueKey('imp-wait-$step'))).data,
+          blocked,
+        );
+      }
       // Choosing it unblocks.
       await setField(tester, 0, null, 'code (Key) *');
+      expect(find.textContaining('Key field without a column'), findsNothing);
+      expect(enabled(tester, checkButton()), isTrue);
+      expect(find.byKey(const ValueKey('imp-wait-4')), findsNothing);
       expect(
-        find.textContaining('Choose a file column for the key'),
-        findsNothing,
+        tester.widget<Text>(find.byKey(const ValueKey('imp-wait-5'))).data,
+        'Run the check in step 4 first.',
       );
+    });
+
+    testWidgets('steps before the file say which step comes first', (
+      tester,
+    ) async {
+      await pump(tester, ImportsServer(), picked: _xlsx);
+      for (final step in [2, 3, 4, 5]) {
+        expect(
+          tester.widget<Text>(find.byKey(ValueKey('imp-wait-$step'))).data,
+          'Finish step 1 first.',
+        );
+      }
+    });
+
+    testWidgets('a fixed date value is picked from a calendar', (tester) async {
+      final s = ImportsServer(
+        entities: [
+          {
+            ..._entityJson,
+            'key_columns': ['code', 'valid_from'],
+            'columns': [
+              ...(_entityJson['columns'] as List),
+              {
+                'kind': 'date',
+                'name': 'valid_from',
+                'required': true,
+                'per_language': false,
+              },
+            ],
+          },
+        ],
+      );
+      await pump(tester, s, picked: _xlsx);
+      await toColumns(tester);
+      expect(checkButton(), findsNothing);
+      expect(
+        find.textContaining('Missing for the key: valid_from'),
+        findsWidgets,
+      );
+
+      await tester.tap(find.byKey(const ValueKey('imp-add-fixed')));
+      await tester.pumpAndSettle();
+      // A text field does not get a date picker.
+      expect(find.byKey(const ValueKey('imp-fixed-pick-date')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('imp-fixed-field')));
+      await tester.pumpAndSettle();
+      await tapText(tester, 'valid_from');
+      final value = find.byKey(const ValueKey('imp-fixed-value'));
+      expect(
+        tester.widget<TextField>(value).readOnly,
+        isTrue,
+        reason: 'a date is picked, not typed',
+      );
+      await tester.tap(find.byKey(const ValueKey('imp-fixed-pick-date')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+      final now = DateTime.now();
+      String two(int n) => n.toString().padLeft(2, '0');
+      final today = '${now.year}-${two(now.month)}-${two(now.day)}';
+      expect(tester.widget<TextField>(value).controller!.text, today);
+      await tester.tap(find.byKey(const ValueKey('imp-fixed-ok')));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const ValueKey('imp-fixed-valid_from')),
+        findsOneWidget,
+      );
+      expect(find.text(today), findsOneWidget);
       expect(enabled(tester, checkButton()), isTrue);
     });
 
@@ -1489,6 +1572,7 @@ void main() {
     test('the check finds a missing key and doubled fields', () {
       final c = checkMapping(['name', 'name'], entity);
       expect(c.keyMissing, isTrue);
+      expect(c.missingKeys, ['code']);
       expect(c.duplicates, {'name'});
       expect(c.blocked, isTrue);
       expect(c.unmappedRequired, ['code']);

@@ -9366,7 +9366,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String impKeyMissing(String field) {
-    return 'Wählen Sie eine Spalte für das Schlüsselfeld $field: Zeilen werden darüber zugeordnet.';
+    return 'Schlüsselfeld ohne Spalte oder festen Wert: $field. Zeilen werden darüber zugeordnet: Wählen Sie eine Spalte der Datei oder fügen Sie unten einen festen Wert hinzu.';
   }
 
   @override
@@ -9404,6 +9404,25 @@ class AppLocalizationsDe extends AppLocalizations {
   String impRemoveFixed(String field) {
     return 'Festen Wert von $field entfernen';
   }
+
+  @override
+  String impWaitStep(int step) {
+    return 'Schließen Sie zuerst Schritt $step ab.';
+  }
+
+  @override
+  String impWaitKeys(String fields) {
+    return 'Fehlt für den Schlüssel: $fields (Spalte wählen oder festen Wert hinzufügen).';
+  }
+
+  @override
+  String get impWaitCheck => 'Führen Sie zuerst die Prüfung in Schritt 4 aus.';
+
+  @override
+  String get impFixedDateHint => 'Datum wählen';
+
+  @override
+  String get impPickDate => 'Datum wählen';
 
   @override
   String get impMappingsMenu => 'Gespeicherte Zuordnungen';

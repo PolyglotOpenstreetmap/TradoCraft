@@ -9345,7 +9345,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String impKeyMissing(String field) {
-    return 'Elija una columna para el campo clave $field: las filas se emparejan por él.';
+    return 'Campo clave sin columna ni valor fijo: $field. Las filas se emparejan por él: elija una columna del archivo o añada un valor fijo abajo.';
   }
 
   @override
@@ -9383,6 +9383,25 @@ class AppLocalizationsEs extends AppLocalizations {
   String impRemoveFixed(String field) {
     return 'Quitar el valor fijo de $field';
   }
+
+  @override
+  String impWaitStep(int step) {
+    return 'Termine primero el paso $step.';
+  }
+
+  @override
+  String impWaitKeys(String fields) {
+    return 'Falta para la clave: $fields (elija una columna o añada un valor fijo).';
+  }
+
+  @override
+  String get impWaitCheck => 'Ejecute primero la comprobación del paso 4.';
+
+  @override
+  String get impFixedDateHint => 'Elegir una fecha';
+
+  @override
+  String get impPickDate => 'Elegir una fecha';
 
   @override
   String get impMappingsMenu => 'Asignaciones guardadas';

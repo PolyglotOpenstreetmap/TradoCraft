@@ -9301,7 +9301,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String impKeyMissing(String field) {
-    return 'Choose a file column for the key field $field: rows are matched on it.';
+    return 'Key field without a column or fixed value: $field. Rows are matched on it: choose a file column, or add a fixed value below.';
   }
 
   @override
@@ -9339,6 +9339,25 @@ class AppLocalizationsEn extends AppLocalizations {
   String impRemoveFixed(String field) {
     return 'Remove the fixed value of $field';
   }
+
+  @override
+  String impWaitStep(int step) {
+    return 'Finish step $step first.';
+  }
+
+  @override
+  String impWaitKeys(String fields) {
+    return 'Missing for the key: $fields (choose a column or add a fixed value).';
+  }
+
+  @override
+  String get impWaitCheck => 'Run the check in step 4 first.';
+
+  @override
+  String get impFixedDateHint => 'Pick a date';
+
+  @override
+  String get impPickDate => 'Pick a date';
 
   @override
   String get impMappingsMenu => 'Saved mappings';

@@ -17,6 +17,7 @@ pub enum ColumnKind {
     Decimal,
     Integer,
     Boolean,
+    Date,
 }
 
 /// One column of an entity's import file (OpenAPI schema `ImportColumn`).

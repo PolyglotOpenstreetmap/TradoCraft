@@ -229,7 +229,7 @@ class MappingEditor extends ConsumerWidget {
           _Note(
             icon: AppIcons.error,
             color: scheme.error,
-            text: l.impKeyMissing(keys.join(', ')),
+            text: l.impKeyMissing(check.missingKeys.join(', ')),
           ),
         for (final f in check.duplicates)
           _Note(
@@ -272,7 +272,7 @@ class _FixedValues extends ConsumerWidget {
       builder: (_) => _FixedValueDialog(
         fields: [
           for (final c in fixableColumns(entity))
-            if (!fixed.containsKey(c.name)) c.name,
+            if (!fixed.containsKey(c.name)) c,
         ],
       ),
     );
@@ -321,17 +321,18 @@ class _FixedValues extends ConsumerWidget {
   }
 }
 
-/// Asks for a field and the value it gets in every row.
+/// Asks for a field and the value it gets in every row. A date field gets a date picker, so the
+/// value is always written as the server reads it (`YYYY-MM-DD`).
 class _FixedValueDialog extends StatefulWidget {
   const _FixedValueDialog({required this.fields});
-  final List<String> fields;
+  final List<ImportColumn> fields;
 
   @override
   State<_FixedValueDialog> createState() => _FixedValueDialogState();
 }
 
 class _FixedValueDialogState extends State<_FixedValueDialog> {
-  late String? _field = widget.fields.firstOrNull;
+  late ImportColumn? _field = widget.fields.firstOrNull;
   final _value = TextEditingController();
 
   @override
@@ -340,7 +341,23 @@ class _FixedValueDialogState extends State<_FixedValueDialog> {
     super.dispose();
   }
 
+  bool get _isDate => _field?.kind == ColumnKind.date;
+
   bool get _ok => _field != null && _value.text.trim().isNotEmpty;
+
+  Future<void> _pickDate() async {
+    final current = DateTime.tryParse(_value.text.trim());
+    final now = DateTime.now();
+    final d = await showDatePicker(
+      context: context,
+      initialDate: current ?? DateTime(now.year, now.month, now.day),
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+    );
+    if (d == null) return;
+    String two(int n) => n.toString().padLeft(2, '0');
+    setState(() => _value.text = '${d.year}-${two(d.month)}-${two(d.day)}');
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -353,19 +370,37 @@ class _FixedValueDialogState extends State<_FixedValueDialog> {
           DropdownButtonFormField<String>(
             key: const ValueKey('imp-fixed-field'),
             isExpanded: true,
-            initialValue: _field,
+            initialValue: _field?.name,
             decoration: InputDecoration(labelText: l.impColField),
             items: [
               for (final f in widget.fields)
-                DropdownMenuItem(value: f, child: Text(f)),
+                DropdownMenuItem(value: f.name, child: Text(f.name)),
             ],
-            onChanged: (v) => setState(() => _field = v),
+            onChanged: (v) => setState(() {
+              final next = widget.fields.firstWhere((f) => f.name == v);
+              // A typed value does not carry over between a date and another kind of field.
+              if ((next.kind == ColumnKind.date) != _isDate) _value.clear();
+              _field = next;
+            }),
           ),
           const SizedBox(height: 12),
           TextField(
             key: const ValueKey('imp-fixed-value'),
             controller: _value,
-            decoration: InputDecoration(labelText: l.impFixedValue),
+            readOnly: _isDate,
+            onTap: _isDate ? _pickDate : null,
+            decoration: InputDecoration(
+              labelText: l.impFixedValue,
+              hintText: _isDate ? l.impFixedDateHint : null,
+              suffixIcon: _isDate
+                  ? IconButton(
+                      key: const ValueKey('imp-fixed-pick-date'),
+                      tooltip: l.impPickDate,
+                      icon: const Icon(AppIcons.event),
+                      onPressed: _pickDate,
+                    )
+                  : null,
+            ),
             onChanged: (_) => setState(() {}),
           ),
         ],
@@ -378,7 +413,7 @@ class _FixedValueDialogState extends State<_FixedValueDialog> {
         FilledButton(
           key: const ValueKey('imp-fixed-ok'),
           onPressed: _ok
-              ? () => Navigator.pop(context, (_field!, _value.text))
+              ? () => Navigator.pop(context, (_field!.name, _value.text.trim()))
               : null,
           child: Text(l.save),
         ),

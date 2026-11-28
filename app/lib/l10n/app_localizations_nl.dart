@@ -9343,7 +9343,7 @@ class AppLocalizationsNl extends AppLocalizations {
 
   @override
   String impKeyMissing(String field) {
-    return 'Kies een kolom voor het sleutelveld $field: rijen worden erop gekoppeld.';
+    return 'Sleutelveld zonder kolom of vaste waarde: $field. Rijen worden erop gekoppeld: kies een kolom uit het bestand of voeg hieronder een vaste waarde toe.';
   }
 
   @override
@@ -9381,6 +9381,25 @@ class AppLocalizationsNl extends AppLocalizations {
   String impRemoveFixed(String field) {
     return 'Vaste waarde van $field verwijderen';
   }
+
+  @override
+  String impWaitStep(int step) {
+    return 'Werk eerst stap $step af.';
+  }
+
+  @override
+  String impWaitKeys(String fields) {
+    return 'Ontbreekt voor de sleutel: $fields (kies een kolom of voeg een vaste waarde toe).';
+  }
+
+  @override
+  String get impWaitCheck => 'Voer eerst de controle van stap 4 uit.';
+
+  @override
+  String get impFixedDateHint => 'Kies een datum';
+
+  @override
+  String get impPickDate => 'Kies een datum';
 
   @override
   String get impMappingsMenu => 'Opgeslagen koppelingen';

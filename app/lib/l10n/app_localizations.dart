@@ -16551,7 +16551,7 @@ abstract class AppLocalizations {
   /// No description provided for @impKeyMissing.
   ///
   /// In en, this message translates to:
-  /// **'Choose a file column for the key field {field}: rows are matched on it.'**
+  /// **'Key field without a column or fixed value: {field}. Rows are matched on it: choose a file column, or add a fixed value below.'**
   String impKeyMissing(String field);
 
   /// No description provided for @impDuplicateField.
@@ -16607,6 +16607,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Remove the fixed value of {field}'**
   String impRemoveFixed(String field);
+
+  /// No description provided for @impWaitStep.
+  ///
+  /// In en, this message translates to:
+  /// **'Finish step {step} first.'**
+  String impWaitStep(int step);
+
+  /// No description provided for @impWaitKeys.
+  ///
+  /// In en, this message translates to:
+  /// **'Missing for the key: {fields} (choose a column or add a fixed value).'**
+  String impWaitKeys(String fields);
+
+  /// No description provided for @impWaitCheck.
+  ///
+  /// In en, this message translates to:
+  /// **'Run the check in step 4 first.'**
+  String get impWaitCheck;
+
+  /// No description provided for @impFixedDateHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick a date'**
+  String get impFixedDateHint;
+
+  /// No description provided for @impPickDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick a date'**
+  String get impPickDate;
 
   /// No description provided for @impMappingsMenu.
   ///
