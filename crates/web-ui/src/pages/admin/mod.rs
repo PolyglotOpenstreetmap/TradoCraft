@@ -1,6 +1,5 @@
 //! Administration: one destination with a section per area, each shown only with its permission.
-//! Mirrors `app/lib/features/admin/admin_page.dart` (without the
-//! configurator builder shortcut). Every section is deep-linkable as `/admin/<section>`.
+//! Mirrors `app/lib/features/admin/admin_page.dart`. Sections are deep-linkable as `/admin/<section>`.
 
 pub mod attributes;
 pub mod audit;
@@ -197,6 +196,11 @@ pub fn AdminPage() -> impl IntoView {
                     </p>
                 </div>
             </div>
+            <Show when=|| super::phase2::can("configurator.design")>
+                <A href=crate::components::shell::app_href("/configurator/builder") attr:class="tc-btn">
+                    "Configurator builder"
+                </A>
+            </Show>
             <Show
                 when=move || is_signed_in.get()
                 fallback=|| view! {

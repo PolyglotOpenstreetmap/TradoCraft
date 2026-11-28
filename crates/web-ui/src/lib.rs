@@ -163,11 +163,23 @@ pub fn App() -> impl IntoView {
                         </AppShell>
                     }
                 />
+                <Route path=path!("/configurator/configurations/:id") view=|| view! {
+                    <AppShell><pages::configurator::SavedConfiguration /></AppShell>
+                } />
+                <Route path=path!("/configurator/builder") view=|| view! {
+                    <AppShell><pages::configurator::ConfiguratorBuilder /></AppShell>
+                } />
+                <Route path=path!("/configurator/builder/models/:id") view=|| view! {
+                    <AppShell><pages::configurator::ConfiguratorModel /></AppShell>
+                } />
+                <Route path=path!("/configurator/builder/revisions/:id") view=|| view! {
+                    <AppShell><pages::configurator::ConfiguratorRevision /></AppShell>
+                } />
                 <Route
                     path=path!("/configurator")
                     view=|| view! {
                         <AppShell>
-                            <PlaceholderPage title="Configurator" route="/configurator" />
+                            <pages::configurator::ConfiguratorPage />
                         </AppShell>
                     }
                 />

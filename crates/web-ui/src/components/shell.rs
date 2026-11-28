@@ -111,7 +111,7 @@ const NAV_GROUPS: &[NavGroup] = &[
                 id: "nav-configurator",
                 path: "/configurator",
                 label: "Configurator",
-                live: false,
+                live: true,
                 permission: Some("configurator.use"),
                 also_for: &["configurator.design"],
                 module: Some("configurator"),
