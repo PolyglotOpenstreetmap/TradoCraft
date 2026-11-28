@@ -8,6 +8,7 @@ use std::future::Future;
 use leptos::ev::SubmitEvent;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
+use leptos_router::components::A;
 use tradocraft_api_client::kb::{
     KbCategory, KbEntry, KbEntryInput, KbEntrySummary, KbEntryText, ListKbEntriesParams,
     KB_LANGUAGES, KB_VISIBILITIES,
@@ -575,6 +576,8 @@ pub fn KbStaff() -> impl IntoView {
                         </p>
                     </div>
                     <div class="tc-header-actions">
+                        <A href=crate::components::shell::app_href("/kb/documents") attr:class="tc-btn tc-btn-sm" attr:data-target="kb-documents-link">"Document Library"</A>
+                        <A href=crate::components::shell::app_href("/kb/categories") attr:class="tc-btn tc-btn-sm" attr:data-target="kb-categories-link">"Categories"</A>
                         <Show when=move || can_write.get()>
                             <button
                                 type="button"
@@ -1032,6 +1035,15 @@ fn reader_view(
                                 "Publishing needs the kb.admin permission."
                             </p>
                         })}
+                        <Show when=move || can_write.get()>
+                            <crate::pages::kb_extras::KbEntryExtras
+                                entry_id=id
+                                on_restored=Callback::new(move |e: KbEntry| {
+                                    ui.active.set(Some(e));
+                                    ui.reload.update(|n| *n += 1);
+                                })
+                            />
+                        </Show>
                     </div>
                 }
             })}

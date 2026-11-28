@@ -221,6 +221,30 @@ impl Client {
         self.send_json(req).await
     }
 
+    /// Sends an authenticated binary `PUT` with query parameters and explicit content type,
+    /// expecting an empty 2xx answer.
+    pub(crate) async fn put_bytes_with_query_empty<Q>(
+        &self,
+        path: &str,
+        query: &Q,
+        content_type: &str,
+        body: Vec<u8>,
+    ) -> Result<(), ApiError>
+    where
+        Q: Serialize + ?Sized,
+    {
+        let url = self.url(path)?;
+        let req = self.apply_headers(
+            self.http
+                .put(url)
+                .query(query)
+                .header("content-type", content_type)
+                .body(body),
+        )?;
+        self.send_checked(req).await?;
+        Ok(())
+    }
+
     /// Sends an authenticated `POST` without a body, expecting an empty 2xx answer (`204`).
     pub(crate) async fn post_empty(&self, path: &str) -> Result<(), ApiError> {
         let url = self.url(path)?;

@@ -604,6 +604,7 @@ pub fn HelpdeskPage() -> impl IntoView {
         }
     };
 
+    let board_view = RwSignal::new(false);
     view! {
             <div data-target="helpdesk-page">
                 <div class="tc-page-header">
@@ -613,7 +614,19 @@ pub fn HelpdeskPage() -> impl IntoView {
                             {move || format!("Support tickets ({} total)", total.get())}
                         </p>
                     </div>
-                    <div class="tc-header-actions">
+                    <div class="tc-header-actions" style="flex-wrap: wrap;">
+                        <A href=crate::components::shell::app_href("/helpdesk/settings") attr:class="tc-btn tc-btn-sm">"Settings"</A>
+                        <A href=crate::components::shell::app_href("/helpdesk/calendar") attr:class="tc-btn tc-btn-sm">"Calendar"</A>
+                        <A href=crate::components::shell::app_href("/helpdesk/automation") attr:class="tc-btn tc-btn-sm">"Automation"</A>
+                        <A href=crate::components::shell::app_href("/helpdesk/reports") attr:class="tc-btn tc-btn-sm">"Reports"</A>
+                        <button
+                            type="button"
+                            data-target="helpdesk-board-toggle"
+                            class="tc-btn tc-btn-sm"
+                            on:click=move |_| board_view.update(|v| *v = !*v)
+                        >
+                            {move || if board_view.get() { "Table view" } else { "Board view" }}
+                        </button>
                         <button
                             type="button"
                             data-target="helpdesk-create"
@@ -688,6 +701,16 @@ pub fn HelpdeskPage() -> impl IntoView {
                                 </div>
                             })}
 
+                            <Show
+                                when=move || !board_view.get()
+                                fallback=move || view! {
+                                    <crate::pages::helpdesk_extras::HelpdeskBoard
+                                        tickets=Signal::derive(move || items.get())
+                                        on_open=Callback::new(move |s: TicketSummary| open_ticket_row(s))
+                                        on_moved=Callback::new(move |_| reload_nonce.update(|n| *n += 1))
+                                    />
+                                }
+                            >
                             <div class="tc-table-wrap">
                                 <table class="tc-table" data-target="helpdesk-table">
                                     <thead>
@@ -785,6 +808,7 @@ pub fn HelpdeskPage() -> impl IntoView {
                                     </tbody>
                                 </table>
                             </div>
+                            </Show>
                         </div>
 
                         {move || active_tab_id.get().map(|current_tab_id| {
@@ -2580,6 +2604,37 @@ pub fn HelpdeskPage() -> impl IntoView {
                                                                 }.into_any()
                                                             }
                                                         }
+                                                    }}
+                                                    {move || {
+                                                        let tid_deep = tab_id_sv.get_value();
+                                                        let detail_sig = Signal::derive(move || {
+                                                            read_ticket_tab(&open_tabs, &tid_deep, |t| t.detail.clone()).flatten()
+                                                        });
+                                                        let ticket_id_opt = detail_sig.with_untracked(|d| d.as_ref().map(|x| x.ticket.id));
+                                                        let tid_u = tab_id_sv.get_value();
+                                                        let tid_ins = tab_id_sv.get_value();
+                                                        ticket_id_opt.map(|tk_id| view! {
+                                                            <crate::pages::helpdesk_extras::TicketDeepExtras
+                                                                ticket_id=tk_id
+                                                                detail=detail_sig
+                                                                on_updated=Callback::new(move |fresh: TicketDetail| {
+                                                                    update_ticket_tab(&open_tabs, &tid_u, |tab| {
+                                                                        tab.apply_detail(&fresh, None);
+                                                                    });
+                                                                    reload_nonce.update(|n| *n += 1);
+                                                                })
+                                                                on_insert_text=Callback::new(move |txt: String| {
+                                                                    update_ticket_tab(&open_tabs, &tid_ins, |tab| {
+                                                                        if tab.reply_body.trim().is_empty() {
+                                                                            tab.reply_body = txt;
+                                                                        } else {
+                                                                            tab.reply_body.push_str("\n\n");
+                                                                            tab.reply_body.push_str(&txt);
+                                                                        }
+                                                                    });
+                                                                })
+                                                            />
+                                                        })
                                                     }}
                                                 </div>
                                             }

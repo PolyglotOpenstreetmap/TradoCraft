@@ -267,6 +267,22 @@ pub fn App() -> impl IntoView {
                     }
                 />
                 <Route
+                    path=path!("/kb/documents")
+                    view=|| view! {
+                        <AppShell>
+                            <crate::pages::kb_extras::KbDocumentsPage />
+                        </AppShell>
+                    }
+                />
+                <Route
+                    path=path!("/kb/categories")
+                    view=|| view! {
+                        <AppShell>
+                            <crate::pages::kb_extras::KbCategoriesPage />
+                        </AppShell>
+                    }
+                />
+                <Route
                     path=path!("/kb/:id")
                     view=|| view! {
                         <AppShell>
@@ -295,6 +311,38 @@ pub fn App() -> impl IntoView {
                     view=|| view! {
                         <AppShell>
                             <AnswersPage />
+                        </AppShell>
+                    }
+                />
+                <Route
+                    path=path!("/helpdesk/settings")
+                    view=|| view! {
+                        <AppShell>
+                            <crate::pages::helpdesk_admin::HelpdeskSettingsPage />
+                        </AppShell>
+                    }
+                />
+                <Route
+                    path=path!("/helpdesk/calendar")
+                    view=|| view! {
+                        <AppShell>
+                            <crate::pages::helpdesk_admin::HelpdeskCalendarPage />
+                        </AppShell>
+                    }
+                />
+                <Route
+                    path=path!("/helpdesk/automation")
+                    view=|| view! {
+                        <AppShell>
+                            <crate::pages::helpdesk_admin::HelpdeskAutomationPage />
+                        </AppShell>
+                    }
+                />
+                <Route
+                    path=path!("/helpdesk/reports")
+                    view=|| view! {
+                        <AppShell>
+                            <crate::pages::helpdesk_admin::HelpdeskReportsPage />
                         </AppShell>
                     }
                 />

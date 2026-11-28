@@ -20,10 +20,12 @@ pub mod favorites;
 pub mod field;
 pub mod finance;
 pub mod helpdesk;
+pub mod helpdesk_admin;
 pub mod identity;
 pub mod imports;
 pub mod inventory;
 pub mod kb;
+pub mod kb_admin;
 pub mod mrp;
 pub mod opportunities;
 pub mod planning;
@@ -109,6 +111,18 @@ pub use helpdesk::{
     ListTicketsParams, NoteInput, PreparedAnswer, ReplyInput, TagInput, TargetState, TicketArticle,
     TicketDetail, TicketPage, TicketReader, TicketSla, TicketStatusInput, TicketSummary,
     TicketTimeEntries, TicketTimeEntry, TicketWatcher, TimeEntryInput, UpdateTicketInput,
+};
+pub use helpdesk_admin::{
+    AddChecklistItemInput, ApplyTemplateInput, AutomationDryRun, AutomationRule,
+    AutomationRuleInput, BusinessCalendar, CalendarInput, CallInput, ChecklistItem,
+    ChecklistTemplate, ChecklistTemplateInput, ChecklistTemplateItem, ChecklistTemplateItemInput,
+    CsatStats, DelegateInput, DryRunInput, DurationStats, HelpdeskCountRow, HelpdeskReport,
+    HelpdeskReportParams, HelpdeskSettings, HelpdeskWorkingHours, Holiday, HolidayInput, LeadInput,
+    LinkInput, LinkedTicket, Mailbox, MailboxInput, MassUpdateInput, MassUpdateItem,
+    MassUpdateResult, MergeInput, PresenceEntry, PresenceInput, RenderedKbEntry, RuleAction,
+    RuleConditions, RuleOrder, RuleOutcome, SlaNoticeRule, SlaNoticeSettings, SlaPoliciesInput,
+    SlaPolicy, SlaStats, SplitInput, SuggestedAnswer, TagCount, TeamBreaches, TicketLinks, TimeRow,
+    TimelineItem, UpdateChecklistItemInput, VolumePoint, WatcherInput,
 };
 pub use identity::{
     BindingResult, IdentityProviderInfo, IdentityProviderInput, IdentityProviderTest,
