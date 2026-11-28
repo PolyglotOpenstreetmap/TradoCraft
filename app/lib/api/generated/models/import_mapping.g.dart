@@ -16,6 +16,15 @@ ImportMapping _$ImportMappingFromJson(Map<String, dynamic> json) =>
       id: json['id'] as String,
       name: json['name'] as String,
       updatedAt: DateTime.parse(json['updated_at'] as String),
+      filters: (json['filters'] as List<dynamic>?)
+          ?.map((e) => RowFilter.fromJson(e as Map<String, dynamic>))
+          .toList(),
+      matchOn: json['match_on'] == null
+          ? null
+          : MatchOn.fromJson(json['match_on'] as String),
+      onDuplicate: json['on_duplicate'] == null
+          ? null
+          : OnDuplicate.fromJson(json['on_duplicate'] as String),
     );
 
 Map<String, dynamic> _$ImportMappingToJson(ImportMapping instance) =>
@@ -23,7 +32,10 @@ Map<String, dynamic> _$ImportMappingToJson(ImportMapping instance) =>
       'columns': instance.columns,
       'created_at': instance.createdAt.toIso8601String(),
       'entity': instance.entity,
+      'filters': ?instance.filters,
       'id': instance.id,
+      'match_on': ?instance.matchOn,
       'name': instance.name,
+      'on_duplicate': ?instance.onDuplicate,
       'updated_at': instance.updatedAt.toIso8601String(),
     };

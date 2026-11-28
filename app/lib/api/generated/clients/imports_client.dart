@@ -7,7 +7,9 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:retrofit/retrofit.dart';
 
+import '../models/column_values.dart';
 import '../models/create_job.dart';
+import '../models/external_ref.dart';
 import '../models/format.dart';
 import '../models/import_description.dart';
 import '../models/import_file.dart';
@@ -22,6 +24,23 @@ part 'imports_client.g.dart';
 @RestApi()
 abstract class ImportsClient {
   factory ImportsClient(Dio dio, {String? baseUrl}) = _ImportsClient;
+
+  /// The external references of one record, by source and id.
+  ///
+  /// [entity] - The key of the entity (`products`, `customers`).
+  ///
+  /// [recordId] - The record whose references are listed.
+  @GET('/api/v1/external-refs')
+  Future<List<ExternalRef>> listExternalRefs({
+    @Query('entity') required String entity,
+    @Query('record_id') required String recordId,
+  });
+
+  /// Removes one external reference; a later import may store the id again, for any record.
+  @DELETE('/api/v1/external-refs/{id}')
+  Future<void> deleteExternalRef({
+    @Path('id') required String id,
+  });
 
   /// The entities the caller may import, with their columns.
   @GET('/api/v1/imports/entities')
@@ -56,6 +75,24 @@ abstract class ImportsClient {
   Future<ImportPreview> previewImportFile({
     @Path('id') required String id,
     @Query('sheet') String? sheet,
+  });
+
+  /// The distinct values of a column of an uploaded file, each with a label from another column:.
+  /// what a screen needs to offer creating the records a file refers to before importing it.
+  ///
+  /// [sheet] - The sheet to read; the first one when absent. Ignored for CSV.
+  ///
+  /// [column] - The file column whose distinct values are answered (header compared trimmed and.
+  /// case-insensitively).
+  ///
+  /// [label] - Another file column: each value gets the first non-empty cell of it on a row with that.
+  /// value, e.g. a name to propose for a code.
+  @GET('/api/v1/imports/files/{id}/values')
+  Future<ColumnValues> importFileColumnValues({
+    @Path('id') required String id,
+    @Query('column') required String column,
+    @Query('sheet') String? sheet,
+    @Query('label') String? label,
   });
 
   /// The runs of the company, newest first.

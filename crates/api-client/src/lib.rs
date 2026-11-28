@@ -102,8 +102,9 @@ pub use identity::{
     IdentityProviderTestResult, TokenTestResult,
 };
 pub use imports::{
-    ColumnKind, ColumnPair, CreateJob, ImportColumn, ImportDescription, ImportFile, ImportJob,
-    ImportJobPage, ImportMapping, ImportPreview, ListImportJobsParams, MappingInput, StoredError,
+    ColumnKind, ColumnPair, CreateJob, ExternalRef, FilterOp, ImportColumn, ImportDescription,
+    ImportFile, ImportJob, ImportJobPage, ImportMapping, ImportPreview, ListImportJobsParams,
+    MappingInput, MatchOn, OnDuplicate, RowFilter, StoredError,
 };
 pub use inventory::{
     AdjustmentInput, Allocation, BalanceDifference, Count, CountDetail, CountEntries, CountEntry,

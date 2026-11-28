@@ -117,6 +117,11 @@ async fn every_endpoint_needs_imports_admin(db: PgPool) {
     let calls: Vec<(Method, String, Option<Value>)> = vec![
         (Method::GET, "/imports/entities".into(), None),
         (Method::GET, format!("/imports/files/{id}/preview"), None),
+        (
+            Method::GET,
+            format!("/imports/files/{id}/values?column=zone"),
+            None,
+        ),
         (Method::GET, "/imports/mappings".into(), None),
         (
             Method::PUT,
@@ -329,6 +334,49 @@ async fn the_preview_shows_the_header_the_count_and_the_first_rows(db: PgPool) {
     )
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
+async fn column_values_are_distinct_with_the_first_label(db: PgPool) {
+    let app = setup(db).await;
+    let csv = "code,Zone,Zone name\n\
+               P1,1,North\n\
+               P2,2,\n\
+               P3, 1 ,Other\n\
+               P4,,Nowhere\n\
+               P5,2,South\n";
+    let file = upload_ok(&app, "z.csv", csv.as_bytes().to_vec()).await;
+    let uri = |q: &str| format!("/api/v1/imports/files/{file}/values?{q}");
+    let (status, v) = call(
+        &app,
+        ADMIN,
+        Method::GET,
+        &uri("column=zone&label=ZONE%20NAME"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{v}");
+    assert_eq!(
+        v,
+        json!({
+            "values": [
+                {"value": "1", "label": "North", "rows": 2},
+                {"value": "2", "label": "South", "rows": 2},
+            ],
+            "truncated": false,
+        })
+    );
+    // Without a label column every label is null.
+    let (_, v) = call(&app, ADMIN, Method::GET, &uri("column=code"), None).await;
+    assert_eq!(v["values"].as_array().unwrap().len(), 5);
+    assert_eq!(
+        v["values"][0],
+        json!({"value": "P1", "label": null, "rows": 1})
+    );
+    // An unknown column is a 422 that names it.
+    let (status, e) = call(&app, ADMIN, Method::GET, &uri("column=nope"), None).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(e["message"].as_str().unwrap().contains("nope"), "{e}");
 }
 
 #[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
@@ -1083,4 +1131,302 @@ async fn an_inline_run_finishes_when_the_client_goes_away(db: PgPool) {
     .expect("the job stayed running after disconnect");
     assert_eq!(status, ("done".to_string(), None, 0));
     assert_eq!(customers(&db).await, before + 100);
+}
+
+/// A CSV of customers with a column that is not imported but decides which rows are.
+fn status_file(rows: &[(&str, &str, &str)]) -> Vec<u8> {
+    write(
+        Format::Csv,
+        "customers",
+        &["code", "name", "status"],
+        rows.iter().map(|(c, n, s)| vec![t(c), t(n), t(s)]),
+    )
+    .unwrap()
+}
+
+fn status_mapping() -> Value {
+    json!([
+        {"column": "code", "field": "code"},
+        {"column": "name", "field": "name"},
+        {"value": "Z1", "field": "price_zone_code"}
+    ])
+}
+
+async fn customer_name(db: &PgPool, code: &str) -> Option<String> {
+    sqlx::query_scalar("SELECT name FROM crm.customers WHERE code = $1")
+        .bind(code)
+        .fetch_optional(db)
+        .await
+        .unwrap()
+}
+
+#[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
+async fn conditions_skip_rows_before_they_are_checked_inline_and_in_the_worker(db: PgPool) {
+    let (app, blobs) = common::setup_with_blobs(db.clone()).await;
+    let file = upload_ok(
+        &app,
+        "c.csv",
+        status_file(&[
+            ("FLT1", "Kept", "active"),
+            ("FLT2", "Gone", "archived"),
+            // No name: an error, were the row not skipped.
+            ("FLT3", "", "active"),
+            ("FLT4", "Gone too", " ARCHIVED "),
+        ]),
+    )
+    .await;
+    let filters = json!([
+        {"column": " Status ", "op": "equals", "value": "archived"},
+        {"column": "name", "op": "empty"}
+    ]);
+    let body = |dry: bool| {
+        json!({"file_id": file, "entity": "customers", "columns": status_mapping(),
+               "filters": filters, "dry_run": dry})
+    };
+    let before = customers(&db).await;
+
+    let (status, job) = start(&app, body(true)).await;
+    assert_eq!(status, StatusCode::OK, "{job}");
+    assert_eq!(job["error_count"], 0, "{job}");
+    assert_eq!(counts(&job), (1, 0, 0));
+    assert_eq!(job["skipped"], 3);
+    assert_eq!(job["total_rows"], 1);
+    assert_eq!(customers(&db).await, before);
+
+    let (status, job) = start(&app, body(false)).await;
+    assert_eq!(status, StatusCode::OK, "{job}");
+    assert_eq!(counts(&job), (1, 0, 0));
+    assert_eq!(job["skipped"], 3);
+    assert_eq!(customers(&db).await, before + 1);
+    assert_eq!(customer_name(&db, "FLT2").await, None);
+    let stored: (Value, String) =
+        sqlx::query_as("SELECT filters, on_duplicate FROM core.import_jobs WHERE id = $1")
+            .bind(uuid(job["id"].as_str().unwrap()))
+            .fetch_one(&db)
+            .await
+            .unwrap();
+    assert_eq!(stored.0[0]["column"], "Status");
+    assert_eq!(stored.1, "error");
+
+    // Without conditions the empty name is an error again and nothing is skipped.
+    let (_, job) = start(
+        &app,
+        json!({"file_id": file, "entity": "customers", "columns": status_mapping(), "dry_run": true}),
+    )
+    .await;
+    assert_eq!(job["skipped"], 0);
+    assert_eq!(job["error_count"], 1, "{job}");
+
+    // The worker reads the conditions from the job row.
+    let id = queued_job(&db, Some(&file), ADMIN_ID, "customers").await;
+    sqlx::query(
+        "UPDATE core.import_jobs SET columns = $2, filters = $3, dry_run = true WHERE id = $1",
+    )
+    .bind(id)
+    .bind(status_mapping())
+    .bind(json!([{"column": "status", "op": "not_equals", "value": "active"}]))
+    .execute(&db)
+    .await
+    .unwrap();
+    let claimed = tradocraft_imports::claim_next(&db).await.unwrap().unwrap();
+    assert_eq!(claimed.id, id);
+    tradocraft_imports::run_claimed(&db, &blobs, &claimed, &Limits::job())
+        .await
+        .unwrap();
+    let (_, job) = call(
+        &app,
+        ADMIN,
+        Method::GET,
+        &format!("/api/v1/imports/jobs/{id}"),
+        None,
+    )
+    .await;
+    assert_eq!(job["status"], "done", "{job}");
+    // FLT1 exists now; FLT3 has no name.
+    assert_eq!(job["skipped"], 2);
+    assert_eq!(counts(&job), (0, 0, 0));
+    assert_eq!(job["error_count"], 1, "{job}");
+}
+
+#[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
+async fn invalid_conditions_are_refused_and_an_unknown_column_is_named(db: PgPool) {
+    let (app, _blobs) = common::setup_with_blobs(db.clone()).await;
+    let file = upload_ok(&app, "c.csv", status_file(&[("FLT1", "One", "active")])).await;
+    let body = |filters: Value| {
+        json!({"file_id": file, "entity": "customers", "columns": status_mapping(),
+               "filters": filters, "dry_run": true})
+    };
+    for (filters, says) in [
+        (
+            json!([{"column": "status", "op": "equals"}]),
+            "needs a value",
+        ),
+        (
+            json!([{"column": "status", "op": "not_equals", "value": "  "}]),
+            "needs a value",
+        ),
+        (
+            json!([{"column": "status", "op": "empty", "value": "x"}]),
+            "takes no value",
+        ),
+        (json!([{"column": " ", "op": "not_empty"}]), "file column"),
+    ] {
+        let (status, err) = start(&app, body(filters)).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{err}");
+        assert!(err.to_string().contains(says), "{err}");
+    }
+    let (status, _) = start(
+        &app,
+        body(json!([{"column": "status", "op": "contains", "value": "x"}])),
+    )
+    .await;
+    assert!(status.is_client_error());
+    let jobs: i64 = sqlx::query_scalar("SELECT count(*) FROM core.import_jobs")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert_eq!(jobs, 0);
+
+    // A column the file does not have is found when the file is read: the run says which.
+    let (status, job) = start(
+        &app,
+        body(json!([{"column": "Archived", "op": "not_empty"}])),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{job}");
+    assert_eq!(job["error_count"], 1);
+    assert_eq!(job["errors"][0]["column"], "Archived");
+    assert!(job["errors"][0]["message"]
+        .as_str()
+        .unwrap()
+        .contains("\"Archived\""));
+}
+
+#[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
+async fn the_duplicate_rule_reports_or_keeps_the_first_or_the_last_row(db: PgPool) {
+    let (app, _blobs) = common::setup_with_blobs(db.clone()).await;
+    let file = upload_ok(
+        &app,
+        "c.csv",
+        status_file(&[
+            ("DUP1", "First", "archived"),
+            ("DUP2", "Other", "active"),
+            (" DUP1 ", "Second", "active"),
+            ("DUP1", "Third", "active"),
+        ]),
+    )
+    .await;
+    let body = |rule: Option<&str>, dry: bool| {
+        let mut b = json!({"file_id": file, "entity": "customers", "columns": status_mapping(),
+                           "dry_run": dry});
+        if let Some(rule) = rule {
+            b["on_duplicate"] = json!(rule);
+        }
+        b
+    };
+
+    // The default reports every repeated key.
+    for rule in [None, Some("error")] {
+        let (status, job) = start(&app, body(rule, true)).await;
+        assert_eq!(status, StatusCode::OK, "{job}");
+        assert_eq!(job["error_count"], 2, "{job}");
+        assert!(job["errors"][0]["message"]
+            .as_str()
+            .unwrap()
+            .contains("appears twice"));
+        assert_eq!(job["skipped"], 0);
+    }
+
+    let (_, job) = start(&app, body(Some("first"), true)).await;
+    assert_eq!(job["error_count"], 0, "{job}");
+    assert_eq!(counts(&job), (2, 0, 0));
+    assert_eq!(job["skipped"], 2);
+
+    let (_, job) = start(&app, body(Some("last"), false)).await;
+    assert_eq!(job["error_count"], 0, "{job}");
+    assert_eq!(counts(&job), (2, 0, 0));
+    assert_eq!(job["skipped"], 2);
+    assert_eq!(customer_name(&db, "DUP1").await.as_deref(), Some("Third"));
+
+    let (_, job) = start(&app, body(Some("first"), false)).await;
+    assert_eq!(counts(&job), (0, 1, 1));
+    assert_eq!(customer_name(&db, "DUP1").await.as_deref(), Some("First"));
+
+    // The rule applies after the conditions: the archived first row is gone before it counts.
+    let mut b = body(Some("first"), false);
+    b["filters"] = json!([{"column": "status", "op": "equals", "value": "archived"}]);
+    let (_, job) = start(&app, b).await;
+    assert_eq!(job["skipped"], 2);
+    assert_eq!(customer_name(&db, "DUP1").await.as_deref(), Some("Second"));
+
+    let (status, _) = start(&app, body(Some("newest"), true)).await;
+    assert!(status.is_client_error());
+}
+
+#[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
+async fn a_saved_mapping_keeps_its_conditions_and_duplicate_rule(db: PgPool) {
+    let (app, _blobs) = common::setup_with_blobs(db.clone()).await;
+    let put = |body: Value| {
+        let app = app.clone();
+        async move {
+            call(
+                &app,
+                ADMIN,
+                Method::PUT,
+                "/api/v1/imports/mappings",
+                Some(body),
+            )
+            .await
+        }
+    };
+    let filters = json!([
+        {"column": " status ", "op": "equals", "value": "archived"},
+        {"column": "name", "op": "empty"}
+    ]);
+    let (status, m) = put(json!({"entity": "customers", "name": "Filtered",
+        "columns": status_mapping(), "filters": filters, "on_duplicate": "last"}))
+    .await;
+    assert_eq!(status, StatusCode::OK, "{m}");
+    assert_eq!(
+        m["filters"],
+        json!([
+            {"column": "status", "op": "equals", "value": "archived"},
+            {"column": "name", "op": "empty"}
+        ])
+    );
+    assert_eq!(m["on_duplicate"], "last");
+    let (_, list) = call(
+        &app,
+        ADMIN,
+        Method::GET,
+        "/api/v1/imports/mappings?entity=customers",
+        None,
+    )
+    .await;
+    assert_eq!(list[0]["filters"], m["filters"]);
+    assert_eq!(list[0]["on_duplicate"], "last");
+
+    // A client that does not know them (the web UI) keeps them when it saves the columns.
+    let (_, m) = put(json!({"entity": "customers", "name": "Filtered",
+        "columns": status_mapping()}))
+    .await;
+    assert_eq!(m["filters"], list[0]["filters"]);
+    assert_eq!(m["on_duplicate"], "last");
+    // Sent explicitly, the defaults replace them.
+    let (_, m) = put(json!({"entity": "customers", "name": "Filtered",
+        "columns": status_mapping(), "filters": [], "on_duplicate": "error"}))
+    .await;
+    assert_eq!(m["filters"], json!([]));
+    assert_eq!(m["on_duplicate"], "error");
+    // A new mapping saved without them gets the defaults.
+    let (_, m) = put(json!({"entity": "customers", "name": "Plain",
+        "columns": status_mapping()}))
+    .await;
+    assert_eq!(m["filters"], json!([]));
+    assert_eq!(m["on_duplicate"], "error");
+
+    let (status, err) = put(json!({"entity": "customers", "name": "Bad",
+        "columns": status_mapping(), "filters": [{"column": "status", "op": "equals"}]}))
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{err}");
 }

@@ -229,6 +229,7 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
             bytes,
             dryRun: dryRun,
           ),
+          wizardEntity: 'products',
           onImported: () => _list.currentState?.reload(),
         ),
       ],

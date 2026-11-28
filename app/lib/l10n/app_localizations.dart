@@ -8730,6 +8730,60 @@ abstract class AppLocalizations {
   /// **'Import from file'**
   String get csvImport;
 
+  /// No description provided for @csvImportWizard.
+  ///
+  /// In en, this message translates to:
+  /// **'Import…'**
+  String get csvImportWizard;
+
+  /// No description provided for @csvImportWizardHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Any file: you match its columns to fields'**
+  String get csvImportWizardHint;
+
+  /// No description provided for @csvReimport.
+  ///
+  /// In en, this message translates to:
+  /// **'Re-import an exported file…'**
+  String get csvReimport;
+
+  /// No description provided for @csvReimportHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Only a file exported from here, columns unchanged'**
+  String get csvReimportHint;
+
+  /// No description provided for @csvHeaderMismatch.
+  ///
+  /// In en, this message translates to:
+  /// **'The columns of this file are not those of a file exported from here.'**
+  String get csvHeaderMismatch;
+
+  /// No description provided for @csvUnknownColumns.
+  ///
+  /// In en, this message translates to:
+  /// **'Unknown columns: {columns}.'**
+  String csvUnknownColumns(String columns);
+
+  /// No description provided for @csvUseWizard.
+  ///
+  /// In en, this message translates to:
+  /// **'To match your own columns to fields, use the import with column mapping.'**
+  String get csvUseWizard;
+
+  /// No description provided for @csvAskWizard.
+  ///
+  /// In en, this message translates to:
+  /// **'To match your own columns, ask an administrator to use Administration → Import.'**
+  String get csvAskWizard;
+
+  /// No description provided for @csvOpenWizard.
+  ///
+  /// In en, this message translates to:
+  /// **'Open import with column mapping'**
+  String get csvOpenWizard;
+
   /// No description provided for @csvExported.
   ///
   /// In en, this message translates to:
@@ -16551,7 +16605,7 @@ abstract class AppLocalizations {
   /// No description provided for @impKeyMissing.
   ///
   /// In en, this message translates to:
-  /// **'Choose a file column for the key field {field}: rows are matched on it.'**
+  /// **'Key field without a column or fixed value: {field}. Rows are matched on it: choose a file column, or add a fixed value below.'**
   String impKeyMissing(String field);
 
   /// No description provided for @impDuplicateField.
@@ -16607,6 +16661,282 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Remove the fixed value of {field}'**
   String impRemoveFixed(String field);
+
+  /// No description provided for @impWaitStep.
+  ///
+  /// In en, this message translates to:
+  /// **'Finish step {step} first.'**
+  String impWaitStep(int step);
+
+  /// No description provided for @impWaitKeys.
+  ///
+  /// In en, this message translates to:
+  /// **'Missing for the key: {fields} (choose a column or add a fixed value).'**
+  String impWaitKeys(String fields);
+
+  /// No description provided for @impWaitCheck.
+  ///
+  /// In en, this message translates to:
+  /// **'Run the check in step 4 first.'**
+  String get impWaitCheck;
+
+  /// No description provided for @impFixedDateHint.
+  ///
+  /// In en, this message translates to:
+  /// **'YYYY-MM-DD, or pick a date'**
+  String get impFixedDateHint;
+
+  /// No description provided for @impFixedDateInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a date as YYYY-MM-DD.'**
+  String get impFixedDateInvalid;
+
+  /// No description provided for @impPickDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick a date'**
+  String get impPickDate;
+
+  /// No description provided for @impSkipRows.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip rows'**
+  String get impSkipRows;
+
+  /// No description provided for @impSkipHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Rows where any condition holds are left out of the check and the import.'**
+  String get impSkipHelp;
+
+  /// No description provided for @impAddCondition.
+  ///
+  /// In en, this message translates to:
+  /// **'Add condition'**
+  String get impAddCondition;
+
+  /// No description provided for @impConditionColumn.
+  ///
+  /// In en, this message translates to:
+  /// **'File column'**
+  String get impConditionColumn;
+
+  /// No description provided for @impConditionOp.
+  ///
+  /// In en, this message translates to:
+  /// **'Condition'**
+  String get impConditionOp;
+
+  /// No description provided for @impOpEquals.
+  ///
+  /// In en, this message translates to:
+  /// **'is'**
+  String get impOpEquals;
+
+  /// No description provided for @impOpNotEquals.
+  ///
+  /// In en, this message translates to:
+  /// **'is not'**
+  String get impOpNotEquals;
+
+  /// No description provided for @impOpEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'is empty'**
+  String get impOpEmpty;
+
+  /// No description provided for @impOpNotEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'is not empty'**
+  String get impOpNotEmpty;
+
+  /// No description provided for @impRemoveCondition.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove the condition on {column}'**
+  String impRemoveCondition(String column);
+
+  /// No description provided for @impConditionColumnMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'The file has no column {column} here: remove this condition before the check.'**
+  String impConditionColumnMissing(String column);
+
+  /// No description provided for @impDuplicateKeys.
+  ///
+  /// In en, this message translates to:
+  /// **'Duplicate keys'**
+  String get impDuplicateKeys;
+
+  /// No description provided for @impDuplicateKeysHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'What to do when several rows have the same key.'**
+  String get impDuplicateKeysHelp;
+
+  /// No description provided for @impDupError.
+  ///
+  /// In en, this message translates to:
+  /// **'Report as error'**
+  String get impDupError;
+
+  /// No description provided for @impDupFirst.
+  ///
+  /// In en, this message translates to:
+  /// **'Use the first row'**
+  String get impDupFirst;
+
+  /// No description provided for @impDupLast.
+  ///
+  /// In en, this message translates to:
+  /// **'Use the last row'**
+  String get impDupLast;
+
+  /// No description provided for @impSkippedRows.
+  ///
+  /// In en, this message translates to:
+  /// **'Rows skipped'**
+  String get impSkippedRows;
+
+  /// No description provided for @impNeedOneOf.
+  ///
+  /// In en, this message translates to:
+  /// **'Needed to create new records: one of {fields} (a column or a fixed value)'**
+  String impNeedOneOf(String fields);
+
+  /// No description provided for @impZonesTruncated.
+  ///
+  /// In en, this message translates to:
+  /// **'The file has more than 500 different zone codes: only the first 500 were compared, and the check reports any others that do not exist.'**
+  String get impZonesTruncated;
+
+  /// No description provided for @impEntityZonePrices.
+  ///
+  /// In en, this message translates to:
+  /// **'Prices per zone'**
+  String get impEntityZonePrices;
+
+  /// No description provided for @impEntityPriceListItems.
+  ///
+  /// In en, this message translates to:
+  /// **'Price list items (positions and group titles)'**
+  String get impEntityPriceListItems;
+
+  /// No description provided for @impExtRefsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'This kind of record keeps the ids of another system: map the old id to external_id and give external_source a fixed value that names the system (for example legacy). Later imports find the records by these ids only when Match rows on is set to External id.'**
+  String get impExtRefsHint;
+
+  /// No description provided for @impExtSourceMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'external_id needs external_source: map a column to it or give it a fixed value.'**
+  String get impExtSourceMissing;
+
+  /// No description provided for @impMatchOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Match rows on'**
+  String get impMatchOn;
+
+  /// No description provided for @impMatchOnKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Key'**
+  String get impMatchOnKey;
+
+  /// No description provided for @impMatchOnExternalId.
+  ///
+  /// In en, this message translates to:
+  /// **'External id'**
+  String get impMatchOnExternalId;
+
+  /// No description provided for @impMatchOnHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'A row whose external id is already known updates that record, even when its code in the file differs (the record keeps its own code). Other rows are matched on the key and get the id.'**
+  String get impMatchOnHelp;
+
+  /// No description provided for @extRefsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'External references'**
+  String get extRefsTitle;
+
+  /// No description provided for @extRefsDelete.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove reference {id}'**
+  String extRefsDelete(String id);
+
+  /// No description provided for @extRefsDeleteConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove the reference {id} ({source})? Imports will no longer find this record by it.'**
+  String extRefsDeleteConfirm(String id, String source);
+
+  /// No description provided for @extRefsDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Reference removed'**
+  String get extRefsDeleted;
+
+  /// No description provided for @impQueuedNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for the background worker: files over 5 MB or 20,000 rows are checked and imported there, smaller ones right away.'**
+  String get impQueuedNote;
+
+  /// No description provided for @impNoWorker.
+  ///
+  /// In en, this message translates to:
+  /// **'No background worker is running, so this job will not start until one does.'**
+  String get impNoWorker;
+
+  /// No description provided for @impZonesMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'Price zones in the file that do not exist yet: {codes}. Rows with them fail the check.'**
+  String impZonesMissing(String codes);
+
+  /// No description provided for @impZonesCreate.
+  ///
+  /// In en, this message translates to:
+  /// **'Create price zones…'**
+  String get impZonesCreate;
+
+  /// No description provided for @impZonesNoPermission.
+  ///
+  /// In en, this message translates to:
+  /// **'Someone with the right to change prices can create them under Administration → Price zones.'**
+  String get impZonesNoPermission;
+
+  /// No description provided for @impZonesDialogTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Create price zones'**
+  String get impZonesDialogTitle;
+
+  /// No description provided for @impZonesNameColumn.
+  ///
+  /// In en, this message translates to:
+  /// **'Names from column'**
+  String get impZonesNameColumn;
+
+  /// No description provided for @impZonesNoNameColumn.
+  ///
+  /// In en, this message translates to:
+  /// **'None: type the names'**
+  String get impZonesNoNameColumn;
+
+  /// No description provided for @impZonesCreated.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 price zone created} other{{count} price zones created}}'**
+  String impZonesCreated(int count);
 
   /// No description provided for @impMappingsMenu.
   ///

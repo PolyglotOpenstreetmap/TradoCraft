@@ -4817,6 +4817,40 @@ class AppLocalizationsNl extends AppLocalizations {
   String get csvImport => 'Importeren uit bestand';
 
   @override
+  String get csvImportWizard => 'Importeren…';
+
+  @override
+  String get csvImportWizardHint =>
+      'Elk bestand: u koppelt de kolommen aan velden';
+
+  @override
+  String get csvReimport => 'Geëxporteerd bestand opnieuw importeren…';
+
+  @override
+  String get csvReimportHint =>
+      'Alleen een bestand dat hier is geëxporteerd, met ongewijzigde kolommen';
+
+  @override
+  String get csvHeaderMismatch =>
+      'De kolommen van dit bestand zijn niet die van een bestand dat hier is geëxporteerd.';
+
+  @override
+  String csvUnknownColumns(String columns) {
+    return 'Onbekende kolommen: $columns.';
+  }
+
+  @override
+  String get csvUseWizard =>
+      'Gebruik de import met kolomkoppeling om uw eigen kolommen aan velden te koppelen.';
+
+  @override
+  String get csvAskWizard =>
+      'Vraag een beheerder om uw eigen kolommen te koppelen via Beheer → Import.';
+
+  @override
+  String get csvOpenWizard => 'Import met kolomkoppeling openen';
+
+  @override
   String csvExported(String name) {
     return '$name opgeslagen';
   }
@@ -9343,7 +9377,7 @@ class AppLocalizationsNl extends AppLocalizations {
 
   @override
   String impKeyMissing(String field) {
-    return 'Kies een kolom voor het sleutelveld $field: rijen worden erop gekoppeld.';
+    return 'Sleutelveld zonder kolom of vaste waarde: $field. Rijen worden erop gekoppeld: kies een kolom uit het bestand of voeg hieronder een vaste waarde toe.';
   }
 
   @override
@@ -9380,6 +9414,178 @@ class AppLocalizationsNl extends AppLocalizations {
   @override
   String impRemoveFixed(String field) {
     return 'Vaste waarde van $field verwijderen';
+  }
+
+  @override
+  String impWaitStep(int step) {
+    return 'Werk eerst stap $step af.';
+  }
+
+  @override
+  String impWaitKeys(String fields) {
+    return 'Ontbreekt voor de sleutel: $fields (kies een kolom of voeg een vaste waarde toe).';
+  }
+
+  @override
+  String get impWaitCheck => 'Voer eerst de controle van stap 4 uit.';
+
+  @override
+  String get impFixedDateHint => 'JJJJ-MM-DD, of kies een datum';
+
+  @override
+  String get impFixedDateInvalid => 'Geef een datum in als JJJJ-MM-DD.';
+
+  @override
+  String get impPickDate => 'Kies een datum';
+
+  @override
+  String get impSkipRows => 'Rijen overslaan';
+
+  @override
+  String get impSkipHelp =>
+      'Rijen waarvoor een van de voorwaarden geldt, blijven buiten de controle en de import.';
+
+  @override
+  String get impAddCondition => 'Voorwaarde toevoegen';
+
+  @override
+  String get impConditionColumn => 'Kolom van het bestand';
+
+  @override
+  String get impConditionOp => 'Voorwaarde';
+
+  @override
+  String get impOpEquals => 'is';
+
+  @override
+  String get impOpNotEquals => 'is niet';
+
+  @override
+  String get impOpEmpty => 'is leeg';
+
+  @override
+  String get impOpNotEmpty => 'is niet leeg';
+
+  @override
+  String impRemoveCondition(String column) {
+    return 'Voorwaarde op $column verwijderen';
+  }
+
+  @override
+  String impConditionColumnMissing(String column) {
+    return 'Het bestand heeft hier geen kolom $column: verwijder deze voorwaarde voor de controle.';
+  }
+
+  @override
+  String get impDuplicateKeys => 'Dubbele sleutels';
+
+  @override
+  String get impDuplicateKeysHelp =>
+      'Wat te doen als meerdere rijen dezelfde sleutel hebben.';
+
+  @override
+  String get impDupError => 'Als fout melden';
+
+  @override
+  String get impDupFirst => 'De eerste rij gebruiken';
+
+  @override
+  String get impDupLast => 'De laatste rij gebruiken';
+
+  @override
+  String get impSkippedRows => 'Rijen overgeslagen';
+
+  @override
+  String impNeedOneOf(String fields) {
+    return 'Nodig om nieuwe records te maken: één van $fields (een kolom of een vaste waarde)';
+  }
+
+  @override
+  String get impZonesTruncated =>
+      'Het bestand heeft meer dan 500 verschillende zonecodes: alleen de eerste 500 zijn vergeleken, en de controle meldt de andere die niet bestaan.';
+
+  @override
+  String get impEntityZonePrices => 'Prijzen per zone';
+
+  @override
+  String get impEntityPriceListItems =>
+      'Prijslijstregels (posities en groepstitels)';
+
+  @override
+  String get impExtRefsHint =>
+      'Dit soort record bewaart de id\'s van een ander systeem: koppel de oude id aan external_id en geef external_source een vaste waarde die het systeem benoemt (bijvoorbeeld legacy). Latere imports vinden de records alleen via deze id\'s terug als bij Rijen koppelen op voor Externe id gekozen is.';
+
+  @override
+  String get impExtSourceMissing =>
+      'external_id heeft external_source nodig: koppel er een kolom aan of geef het een vaste waarde.';
+
+  @override
+  String get impMatchOn => 'Rijen koppelen op';
+
+  @override
+  String get impMatchOnKey => 'Sleutel';
+
+  @override
+  String get impMatchOnExternalId => 'Externe id';
+
+  @override
+  String get impMatchOnHelp =>
+      'Een rij waarvan de externe id al gekend is, werkt dat record bij, ook als de code in het bestand verschilt (het record houdt zijn eigen code). Andere rijen worden op de sleutel gekoppeld en krijgen de id.';
+
+  @override
+  String get extRefsTitle => 'Externe referenties';
+
+  @override
+  String extRefsDelete(String id) {
+    return 'Referentie $id verwijderen';
+  }
+
+  @override
+  String extRefsDeleteConfirm(String id, String source) {
+    return 'De referentie $id ($source) verwijderen? Imports vinden dit record er dan niet meer mee terug.';
+  }
+
+  @override
+  String get extRefsDeleted => 'Referentie verwijderd';
+
+  @override
+  String get impQueuedNote =>
+      'Wacht op de achtergrondverwerking: bestanden boven 5 MB of 20.000 rijen worden daar gecontroleerd en geïmporteerd, kleinere meteen.';
+
+  @override
+  String get impNoWorker =>
+      'Er draait geen achtergrondverwerking, dus deze taak start pas wanneer die draait.';
+
+  @override
+  String impZonesMissing(String codes) {
+    return 'Prijszones in het bestand die nog niet bestaan: $codes. Rijen met die zones vallen bij de controle uit.';
+  }
+
+  @override
+  String get impZonesCreate => 'Prijszones aanmaken…';
+
+  @override
+  String get impZonesNoPermission =>
+      'Iemand met het recht om prijzen te wijzigen kan ze aanmaken onder Beheer → Prijszones.';
+
+  @override
+  String get impZonesDialogTitle => 'Prijszones aanmaken';
+
+  @override
+  String get impZonesNameColumn => 'Namen uit kolom';
+
+  @override
+  String get impZonesNoNameColumn => 'Geen: typ de namen';
+
+  @override
+  String impZonesCreated(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count prijszones aangemaakt',
+      one: '1 prijszone aangemaakt',
+    );
+    return '$_temp0';
   }
 
   @override

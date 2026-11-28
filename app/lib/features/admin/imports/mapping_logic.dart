@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../../../app/api.dart';
+import '../../../l10n/language_names.dart';
 
 /// Pure rules of the column mapping step (no widgets), kept apart so they can be tested alone.
 
@@ -18,24 +19,99 @@ String? familyField(ImportColumn column, String header) {
   return RegExp(r'^[a-z]{2}$').hasMatch(code) ? h : null;
 }
 
-/// Whether [field] is a field of [entity]: a column name or a member of a per-language family.
+/// The reserved field of the id a record had in another system (ADR 0103).
+const externalIdField = 'external_id';
+
+/// The reserved field of the label of that other system (ADR 0103).
+const externalSourceField = 'external_source';
+
+/// How a run finds the stored record of a row (ADR 0103).
+const matchOnKey = 'key';
+const matchOnExternalId = 'external_id';
+
+/// Whether [entity] keeps external references: its mapping knows [externalIdField] and
+/// [externalSourceField].
+bool keepsExternalRefs(ImportDescription entity) =>
+    entity.externalRefs ?? false;
+
+/// The reserved fields of [entity]: both external reference fields, or none.
+List<String> reservedFields(ImportDescription entity) =>
+    keepsExternalRefs(entity)
+    ? const [externalIdField, externalSourceField]
+    : const [];
+
+/// Whether [field] is a field of [entity]: a column name, a member of a per-language family or
+/// one of its reserved fields.
 bool isEntityField(ImportDescription entity, String field) =>
+    reservedFields(entity).contains(field) ||
     entity.columns.any(
       (c) =>
           (!c.perLanguage && c.name == field) || familyField(c, field) != null,
     );
 
+/// The way a run matches rows as it is sent: [matchOnExternalId] only while [externalIdField] has
+/// a file column or a fixed value, [matchOnKey] otherwise.
+String effectiveMatchOn(
+  String matchOn,
+  List<String?> fields, {
+  Map<String, String> fixed = const {},
+}) =>
+    matchOn == matchOnExternalId &&
+        (fields.contains(externalIdField) || fixed.containsKey(externalIdField))
+    ? matchOnExternalId
+    : matchOnKey;
+
 /// The fields offered for the file column [header]: the plain columns, and of a per-language
 /// family the member the header names.
 List<String> columnFieldOptions(ImportDescription entity, String header) => [
   for (final c in entity.columns)
-    if (!c.perLanguage) c.name else ?familyField(c, header),
+    if (!c.perLanguage) c.name else ?familyOption(c, header),
+  ...reservedFields(entity),
 ];
 
-/// The fields a fixed value can be given: every column that is not a per-language family.
+/// The member of the per-language family [column] that a file column offers: the member it names
+/// exactly (`name_fr`), or else the member of the language its name ends in, whatever comes
+/// before (`product_name_fr`, `title_fr` offer `name_fr`), as files of other systems name them.
+String? familyOption(ImportColumn column, String header) {
+  final exact = familyField(column, header);
+  if (exact != null || !column.perLanguage) return exact;
+  final m = RegExp(r'_([a-z]{2})$').firstMatch(normalizeName(header));
+  final code = m?.group(1);
+  // Only a real ISO 639-1 code names a language (`_nl`, not `_xx`), as the server checks.
+  if (code == null || !languageNames.containsKey(code)) return null;
+  return '${column.name}_$code';
+}
+
+/// [text] as a date the importer reads (`YYYY-MM-DD`, any year), or null when it is not one; a
+/// day that does not exist (`2025-02-30`) is not one either.
+DateTime? parseIsoDate(String text) {
+  final m = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$').firstMatch(text.trim());
+  if (m == null) return null;
+  final y = int.parse(m.group(1)!);
+  final mo = int.parse(m.group(2)!);
+  final d = int.parse(m.group(3)!);
+  final date = DateTime(y, mo, d);
+  return date.year == y && date.month == mo && date.day == d ? date : null;
+}
+
+/// [d] as the importer reads a date: `YYYY-MM-DD`.
+String isoDate(DateTime d) {
+  String pad(int n, int w) => n.toString().padLeft(w, '0');
+  return '${pad(d.year, 4)}-${pad(d.month, 2)}-${pad(d.day, 2)}';
+}
+
+/// The fields a fixed value can be given: every column that is not a per-language family, and
+/// the reserved fields.
 List<ImportColumn> fixableColumns(ImportDescription entity) => [
   for (final c in entity.columns)
     if (!c.perLanguage) c,
+  for (final f in reservedFields(entity))
+    ImportColumn(
+      name: f,
+      kind: ColumnKind.text,
+      requiredValue: false,
+      perLanguage: false,
+    ),
 ];
 
 /// The columns that together identify a record.
@@ -89,6 +165,7 @@ List<String?> sameNameFields(List<String> header, ImportDescription entity) {
   final byName = {
     for (final c in entity.columns)
       if (!c.perLanguage) normalizeName(c.name): c.name,
+    for (final f in reservedFields(entity)) f: f,
   };
   String? field(String h) =>
       byName[normalizeName(h)] ??
@@ -137,14 +214,19 @@ List<String?> fieldsFromMapping(
 /// What is wrong with, or missing from, a mapping.
 class MappingCheck {
   const MappingCheck({
-    required this.keyMissing,
+    required this.missingKeys,
     required this.duplicates,
     required this.unmapped,
     required this.unmappedRequired,
+    this.unmetGroups = const [],
+    this.externalSourceMissing = false,
   });
 
-  /// A key column has neither a file column nor a fixed value.
-  final bool keyMissing;
+  /// The key fields that have neither a file column nor a fixed value.
+  final List<String> missingKeys;
+
+  /// A key field has neither a file column nor a fixed value.
+  bool get keyMissing => missingKeys.isNotEmpty;
 
   /// Fields chosen for more than one file column, or for a file column and a fixed value.
   final Set<String> duplicates;
@@ -155,7 +237,14 @@ class MappingCheck {
   /// Fields without a file column that a new record needs.
   final List<String> unmappedRequired;
 
-  bool get blocked => keyMissing || duplicates.isNotEmpty;
+  /// Groups of fields of which a new record needs one, with none mapped or fixed.
+  final List<List<String>> unmetGroups;
+
+  /// [externalIdField] is mapped but [externalSourceField] is neither mapped nor fixed.
+  final bool externalSourceMissing;
+
+  bool get blocked =>
+      keyMissing || duplicates.isNotEmpty || externalSourceMissing;
 }
 
 MappingCheck checkMapping(
@@ -176,13 +265,22 @@ MappingCheck checkMapping(
       if (!c.perLanguage && !seen.contains(c.name)) c.name,
   ];
   return MappingCheck(
-    keyMissing: keyColumns(entity).any((k) => !seen.contains(k)),
+    missingKeys: [
+      for (final k in keyColumns(entity))
+        if (!seen.contains(k)) k,
+    ],
     duplicates: dup,
     unmapped: unmapped,
     unmappedRequired: [
       for (final c in entity.columns)
         if (c.requiredValue && !seen.contains(c.name)) c.name,
     ],
+    unmetGroups: [
+      for (final g in entity.requiredAny)
+        if (!g.any(seen.contains)) g,
+    ],
+    externalSourceMissing:
+        seen.contains(externalIdField) && !seen.contains(externalSourceField),
   );
 }
 
@@ -213,6 +311,9 @@ String runSignature({
   required String entity,
   required String? sheet,
   required List<ColumnPair>? columns,
+  List<RowFilter> filters = const [],
+  OnDuplicate onDuplicate = OnDuplicate.error,
+  String matchOn = matchOnKey,
 }) => jsonEncode([
   fileId,
   entity,
@@ -222,4 +323,52 @@ String runSignature({
       : [
           for (final p in columns) [p.column, p.value, p.field],
         ],
+  filtersKey(filters),
+  onDuplicate.json,
+  if (matchOn != matchOnKey) matchOn,
 ]);
+
+/// Whether a condition compares the cell with a value (`is`, `is not`).
+bool filterTakesValue(FilterOp op) =>
+    op == FilterOp.equals || op == FilterOp.notEquals;
+
+/// A condition as the server takes it: the column trimmed, a value only where one is compared.
+RowFilter rowFilter(String column, FilterOp op, [String? value]) => RowFilter(
+  column: column.trim(),
+  op: op,
+  value: filterTakesValue(op) ? value : null,
+);
+
+/// The conditions as comparable text: two lists with the same conditions give the same text.
+String filtersKey(List<RowFilter> filters) => jsonEncode([
+  for (final f in filters) [normalizeName(f.column), f.op.json, f.value],
+]);
+
+/// The conditions of a saved mapping that still make sense for a file with [header]: those on a
+/// column the file does not have are left out (the server would refuse them).
+List<RowFilter> filtersFromMapping(ImportMapping m, List<String> header) {
+  final present = {for (final h in header) normalizeName(h)};
+  return [
+    for (final f in m.filters ?? const <RowFilter>[])
+      if (f.op != FilterOp.$unknown &&
+          present.contains(normalizeName(f.column)))
+        f,
+  ];
+}
+
+/// The duplicate rule of a saved mapping; `error` for an old mapping or an unknown rule.
+OnDuplicate onDuplicateFromMapping(ImportMapping m) {
+  final rule = m.onDuplicate;
+  return rule == null || rule == OnDuplicate.$unknown
+      ? OnDuplicate.error
+      : rule;
+}
+
+/// How a saved mapping matches rows: [matchOnKey] unless it says [matchOnExternalId].
+String matchOnOf(ImportMapping m) =>
+    m.matchOn == MatchOn.externalId ? matchOnExternalId : matchOnKey;
+
+/// The value to send for [matchOn]: null (the server's default, `key`) unless it is
+/// [matchOnExternalId].
+MatchOn? matchOnValue(String matchOn) =>
+    matchOn == matchOnExternalId ? MatchOn.externalId : null;

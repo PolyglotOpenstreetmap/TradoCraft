@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/api.dart';
+import '../../../app/worker_ui.dart';
 import '../../../l10n/l10n.dart';
 import '../../../shared/app_icons.dart';
 import '../../../shared/csv_transfer.dart';
@@ -26,6 +27,8 @@ String jobStatusLabel(AppLocalizations l, ImportJob j) => switch (j.status) {
 String entityLabel(AppLocalizations l, String key) => switch (key) {
   'customers' => l.customers,
   'products' => l.products,
+  'zone_prices' => l.impEntityZonePrices,
+  'price_list_items' => l.impEntityPriceListItems,
   _ => key,
 };
 
@@ -139,6 +142,8 @@ class JobCounts extends StatelessWidget {
         row(planned ? l.csvToCreate : l.csvCreated, job.created),
         row(planned ? l.csvToUpdate : l.csvUpdated, job.updated),
         row(l.csvUnchanged, job.unchanged),
+        // Left out by the conditions or the duplicate rule of the run.
+        if ((job.skipped ?? 0) > 0) row(l.impSkippedRows, job.skipped!),
       ],
     );
   }
@@ -260,6 +265,10 @@ class JobOutcome extends StatelessWidget {
         const SizedBox(height: 8),
         if (jobIsActive(job)) ...[
           JobProgress(job: job),
+          if (job.status == 'queued') ...[
+            const SizedBox(height: 8),
+            const QueuedNote(),
+          ],
           if (job.status == 'queued' && onCancel != null) ...[
             const SizedBox(height: 8),
             OutlinedButton.icon(
@@ -285,6 +294,41 @@ class JobOutcome extends StatelessWidget {
           JobCounts(job: job, planned: planned),
         ],
       ],
+    );
+  }
+}
+
+/// Under a queued job: what it waits for, and a warning when the worker is known not to run
+/// (only administrators can see the worker's state; for others the general note shows).
+class QueuedNote extends ConsumerWidget {
+  const QueuedNote({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = context.l10n;
+    final scheme = Theme.of(context).colorScheme;
+    final state = ref.watch(workerStatusProvider).value?.state;
+    final down = state == WorkerState.down || state == WorkerState.neverSeen;
+    return Semantics(
+      liveRegion: true,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            down ? AppIcons.warningAmber : AppIcons.info,
+            size: 18,
+            color: down ? scheme.error : scheme.onSurfaceVariant,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              key: const ValueKey('imp-queued-note'),
+              down ? '${l.impQueuedNote} ${l.impNoWorker}' : l.impQueuedNote,
+              style: TextStyle(color: down ? scheme.error : null),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

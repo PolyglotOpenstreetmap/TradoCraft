@@ -4826,6 +4826,40 @@ class AppLocalizationsDe extends AppLocalizations {
   String get csvImport => 'Aus Datei importieren';
 
   @override
+  String get csvImportWizard => 'Importieren…';
+
+  @override
+  String get csvImportWizardHint =>
+      'Jede Datei: Sie ordnen ihre Spalten den Feldern zu';
+
+  @override
+  String get csvReimport => 'Exportierte Datei erneut importieren…';
+
+  @override
+  String get csvReimportHint =>
+      'Nur eine hier exportierte Datei mit unveränderten Spalten';
+
+  @override
+  String get csvHeaderMismatch =>
+      'Die Spalten dieser Datei sind nicht die einer hier exportierten Datei.';
+
+  @override
+  String csvUnknownColumns(String columns) {
+    return 'Unbekannte Spalten: $columns.';
+  }
+
+  @override
+  String get csvUseWizard =>
+      'Um Ihre eigenen Spalten Feldern zuzuordnen, nutzen Sie den Import mit Spaltenzuordnung.';
+
+  @override
+  String get csvAskWizard =>
+      'Um Ihre eigenen Spalten zuzuordnen, bitten Sie einen Administrator, Verwaltung → Import zu nutzen.';
+
+  @override
+  String get csvOpenWizard => 'Import mit Spaltenzuordnung öffnen';
+
+  @override
   String csvExported(String name) {
     return '$name gespeichert';
   }
@@ -9366,7 +9400,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String impKeyMissing(String field) {
-    return 'Wählen Sie eine Spalte für das Schlüsselfeld $field: Zeilen werden darüber zugeordnet.';
+    return 'Schlüsselfeld ohne Spalte oder festen Wert: $field. Zeilen werden darüber zugeordnet: Wählen Sie eine Spalte der Datei oder fügen Sie unten einen festen Wert hinzu.';
   }
 
   @override
@@ -9403,6 +9437,178 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String impRemoveFixed(String field) {
     return 'Festen Wert von $field entfernen';
+  }
+
+  @override
+  String impWaitStep(int step) {
+    return 'Schließen Sie zuerst Schritt $step ab.';
+  }
+
+  @override
+  String impWaitKeys(String fields) {
+    return 'Fehlt für den Schlüssel: $fields (Spalte wählen oder festen Wert hinzufügen).';
+  }
+
+  @override
+  String get impWaitCheck => 'Führen Sie zuerst die Prüfung in Schritt 4 aus.';
+
+  @override
+  String get impFixedDateHint => 'JJJJ-MM-TT, oder Datum wählen';
+
+  @override
+  String get impFixedDateInvalid => 'Datum im Format JJJJ-MM-TT eingeben.';
+
+  @override
+  String get impPickDate => 'Datum wählen';
+
+  @override
+  String get impSkipRows => 'Zeilen überspringen';
+
+  @override
+  String get impSkipHelp =>
+      'Zeilen, für die eine der Bedingungen zutrifft, werden bei der Prüfung und beim Import ausgelassen.';
+
+  @override
+  String get impAddCondition => 'Bedingung hinzufügen';
+
+  @override
+  String get impConditionColumn => 'Spalte der Datei';
+
+  @override
+  String get impConditionOp => 'Bedingung';
+
+  @override
+  String get impOpEquals => 'ist';
+
+  @override
+  String get impOpNotEquals => 'ist nicht';
+
+  @override
+  String get impOpEmpty => 'ist leer';
+
+  @override
+  String get impOpNotEmpty => 'ist nicht leer';
+
+  @override
+  String impRemoveCondition(String column) {
+    return 'Bedingung für $column entfernen';
+  }
+
+  @override
+  String impConditionColumnMissing(String column) {
+    return 'Die Datei hat hier keine Spalte $column: Entfernen Sie diese Bedingung vor der Prüfung.';
+  }
+
+  @override
+  String get impDuplicateKeys => 'Doppelte Schlüssel';
+
+  @override
+  String get impDuplicateKeysHelp =>
+      'Was geschieht, wenn mehrere Zeilen denselben Schlüssel haben.';
+
+  @override
+  String get impDupError => 'Als Fehler melden';
+
+  @override
+  String get impDupFirst => 'Die erste Zeile verwenden';
+
+  @override
+  String get impDupLast => 'Die letzte Zeile verwenden';
+
+  @override
+  String get impSkippedRows => 'Übersprungene Zeilen';
+
+  @override
+  String impNeedOneOf(String fields) {
+    return 'Nötig für neue Datensätze: eines von $fields (eine Spalte oder ein fester Wert)';
+  }
+
+  @override
+  String get impZonesTruncated =>
+      'Die Datei hat mehr als 500 verschiedene Zonencodes: Nur die ersten 500 wurden verglichen, die Prüfung meldet weitere, die es nicht gibt.';
+
+  @override
+  String get impEntityZonePrices => 'Preise pro Zone';
+
+  @override
+  String get impEntityPriceListItems =>
+      'Preislisteneinträge (Positionen und Gruppentitel)';
+
+  @override
+  String get impExtRefsHint =>
+      'Diese Art von Datensatz speichert die IDs eines anderen Systems: Ordnen Sie die alte ID external_id zu und geben Sie external_source einen festen Wert, der das System benennt (zum Beispiel legacy). Spätere Importe finden die Datensätze nur dann über diese IDs, wenn Zeilen zuordnen über auf Externe ID steht.';
+
+  @override
+  String get impExtSourceMissing =>
+      'external_id braucht external_source: Ordnen Sie eine Spalte zu oder geben Sie einen festen Wert an.';
+
+  @override
+  String get impMatchOn => 'Zeilen zuordnen über';
+
+  @override
+  String get impMatchOnKey => 'Schlüssel';
+
+  @override
+  String get impMatchOnExternalId => 'Externe ID';
+
+  @override
+  String get impMatchOnHelp =>
+      'Eine Zeile, deren externe ID bereits bekannt ist, aktualisiert diesen Datensatz, auch wenn ihr Code in der Datei abweicht (der Datensatz behält seinen Code). Andere Zeilen werden über den Schlüssel zugeordnet und erhalten die ID.';
+
+  @override
+  String get extRefsTitle => 'Externe Referenzen';
+
+  @override
+  String extRefsDelete(String id) {
+    return 'Referenz $id entfernen';
+  }
+
+  @override
+  String extRefsDeleteConfirm(String id, String source) {
+    return 'Die Referenz $id ($source) entfernen? Importe finden diesen Datensatz dann nicht mehr darüber.';
+  }
+
+  @override
+  String get extRefsDeleted => 'Referenz entfernt';
+
+  @override
+  String get impQueuedNote =>
+      'Wartet auf die Hintergrundverarbeitung: Dateien über 5 MB oder 20.000 Zeilen werden dort geprüft und importiert, kleinere sofort.';
+
+  @override
+  String get impNoWorker =>
+      'Es läuft keine Hintergrundverarbeitung, daher startet diese Aufgabe erst, wenn eine läuft.';
+
+  @override
+  String impZonesMissing(String codes) {
+    return 'Preiszonen in der Datei, die es noch nicht gibt: $codes. Zeilen damit scheitern an der Prüfung.';
+  }
+
+  @override
+  String get impZonesCreate => 'Preiszonen anlegen…';
+
+  @override
+  String get impZonesNoPermission =>
+      'Jemand mit dem Recht, Preise zu ändern, kann sie unter Verwaltung → Preiszonen anlegen.';
+
+  @override
+  String get impZonesDialogTitle => 'Preiszonen anlegen';
+
+  @override
+  String get impZonesNameColumn => 'Namen aus Spalte';
+
+  @override
+  String get impZonesNoNameColumn => 'Keine: Namen eingeben';
+
+  @override
+  String impZonesCreated(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Preiszonen angelegt',
+      one: '1 Preiszone angelegt',
+    );
+    return '$_temp0';
   }
 
   @override

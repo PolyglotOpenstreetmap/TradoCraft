@@ -26,11 +26,15 @@ ImportJob _$ImportJobFromJson(Map<String, dynamic> json) => ImportJob(
   finishedAt: json['finished_at'] == null
       ? null
       : DateTime.parse(json['finished_at'] as String),
+  matchOn: json['match_on'] == null
+      ? null
+      : MatchOn.fromJson(json['match_on'] as String),
   message: json['message'] as String?,
   phase: json['phase'] as String?,
   requestedBy: json['requested_by'] as String?,
   requestedByName: json['requested_by_name'] as String?,
   sheet: json['sheet'] as String?,
+  skipped: (json['skipped'] as num?)?.toInt(),
   startedAt: json['started_at'] == null
       ? null
       : DateTime.parse(json['started_at'] as String),
@@ -47,12 +51,14 @@ Map<String, dynamic> _$ImportJobToJson(ImportJob instance) => <String, dynamic>{
   'finished_at': ?instance.finishedAt?.toIso8601String(),
   'format': instance.format,
   'id': instance.id,
+  'match_on': ?instance.matchOn,
   'message': ?instance.message,
   'phase': ?instance.phase,
   'processed_rows': instance.processedRows,
   'requested_by': ?instance.requestedBy,
   'requested_by_name': ?instance.requestedByName,
   'sheet': ?instance.sheet,
+  'skipped': ?instance.skipped,
   'started_at': ?instance.startedAt?.toIso8601String(),
   'status': instance.status,
   'total_rows': instance.totalRows,

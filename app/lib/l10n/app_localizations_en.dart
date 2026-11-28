@@ -4802,6 +4802,39 @@ class AppLocalizationsEn extends AppLocalizations {
   String get csvImport => 'Import from file';
 
   @override
+  String get csvImportWizard => 'Import…';
+
+  @override
+  String get csvImportWizardHint => 'Any file: you match its columns to fields';
+
+  @override
+  String get csvReimport => 'Re-import an exported file…';
+
+  @override
+  String get csvReimportHint =>
+      'Only a file exported from here, columns unchanged';
+
+  @override
+  String get csvHeaderMismatch =>
+      'The columns of this file are not those of a file exported from here.';
+
+  @override
+  String csvUnknownColumns(String columns) {
+    return 'Unknown columns: $columns.';
+  }
+
+  @override
+  String get csvUseWizard =>
+      'To match your own columns to fields, use the import with column mapping.';
+
+  @override
+  String get csvAskWizard =>
+      'To match your own columns, ask an administrator to use Administration → Import.';
+
+  @override
+  String get csvOpenWizard => 'Open import with column mapping';
+
+  @override
   String csvExported(String name) {
     return 'Saved $name';
   }
@@ -9301,7 +9334,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String impKeyMissing(String field) {
-    return 'Choose a file column for the key field $field: rows are matched on it.';
+    return 'Key field without a column or fixed value: $field. Rows are matched on it: choose a file column, or add a fixed value below.';
   }
 
   @override
@@ -9338,6 +9371,178 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String impRemoveFixed(String field) {
     return 'Remove the fixed value of $field';
+  }
+
+  @override
+  String impWaitStep(int step) {
+    return 'Finish step $step first.';
+  }
+
+  @override
+  String impWaitKeys(String fields) {
+    return 'Missing for the key: $fields (choose a column or add a fixed value).';
+  }
+
+  @override
+  String get impWaitCheck => 'Run the check in step 4 first.';
+
+  @override
+  String get impFixedDateHint => 'YYYY-MM-DD, or pick a date';
+
+  @override
+  String get impFixedDateInvalid => 'Enter a date as YYYY-MM-DD.';
+
+  @override
+  String get impPickDate => 'Pick a date';
+
+  @override
+  String get impSkipRows => 'Skip rows';
+
+  @override
+  String get impSkipHelp =>
+      'Rows where any condition holds are left out of the check and the import.';
+
+  @override
+  String get impAddCondition => 'Add condition';
+
+  @override
+  String get impConditionColumn => 'File column';
+
+  @override
+  String get impConditionOp => 'Condition';
+
+  @override
+  String get impOpEquals => 'is';
+
+  @override
+  String get impOpNotEquals => 'is not';
+
+  @override
+  String get impOpEmpty => 'is empty';
+
+  @override
+  String get impOpNotEmpty => 'is not empty';
+
+  @override
+  String impRemoveCondition(String column) {
+    return 'Remove the condition on $column';
+  }
+
+  @override
+  String impConditionColumnMissing(String column) {
+    return 'The file has no column $column here: remove this condition before the check.';
+  }
+
+  @override
+  String get impDuplicateKeys => 'Duplicate keys';
+
+  @override
+  String get impDuplicateKeysHelp =>
+      'What to do when several rows have the same key.';
+
+  @override
+  String get impDupError => 'Report as error';
+
+  @override
+  String get impDupFirst => 'Use the first row';
+
+  @override
+  String get impDupLast => 'Use the last row';
+
+  @override
+  String get impSkippedRows => 'Rows skipped';
+
+  @override
+  String impNeedOneOf(String fields) {
+    return 'Needed to create new records: one of $fields (a column or a fixed value)';
+  }
+
+  @override
+  String get impZonesTruncated =>
+      'The file has more than 500 different zone codes: only the first 500 were compared, and the check reports any others that do not exist.';
+
+  @override
+  String get impEntityZonePrices => 'Prices per zone';
+
+  @override
+  String get impEntityPriceListItems =>
+      'Price list items (positions and group titles)';
+
+  @override
+  String get impExtRefsHint =>
+      'This kind of record keeps the ids of another system: map the old id to external_id and give external_source a fixed value that names the system (for example legacy). Later imports find the records by these ids only when Match rows on is set to External id.';
+
+  @override
+  String get impExtSourceMissing =>
+      'external_id needs external_source: map a column to it or give it a fixed value.';
+
+  @override
+  String get impMatchOn => 'Match rows on';
+
+  @override
+  String get impMatchOnKey => 'Key';
+
+  @override
+  String get impMatchOnExternalId => 'External id';
+
+  @override
+  String get impMatchOnHelp =>
+      'A row whose external id is already known updates that record, even when its code in the file differs (the record keeps its own code). Other rows are matched on the key and get the id.';
+
+  @override
+  String get extRefsTitle => 'External references';
+
+  @override
+  String extRefsDelete(String id) {
+    return 'Remove reference $id';
+  }
+
+  @override
+  String extRefsDeleteConfirm(String id, String source) {
+    return 'Remove the reference $id ($source)? Imports will no longer find this record by it.';
+  }
+
+  @override
+  String get extRefsDeleted => 'Reference removed';
+
+  @override
+  String get impQueuedNote =>
+      'Waiting for the background worker: files over 5 MB or 20,000 rows are checked and imported there, smaller ones right away.';
+
+  @override
+  String get impNoWorker =>
+      'No background worker is running, so this job will not start until one does.';
+
+  @override
+  String impZonesMissing(String codes) {
+    return 'Price zones in the file that do not exist yet: $codes. Rows with them fail the check.';
+  }
+
+  @override
+  String get impZonesCreate => 'Create price zones…';
+
+  @override
+  String get impZonesNoPermission =>
+      'Someone with the right to change prices can create them under Administration → Price zones.';
+
+  @override
+  String get impZonesDialogTitle => 'Create price zones';
+
+  @override
+  String get impZonesNameColumn => 'Names from column';
+
+  @override
+  String get impZonesNoNameColumn => 'None: type the names';
+
+  @override
+  String impZonesCreated(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count price zones created',
+      one: '1 price zone created',
+    );
+    return '$_temp0';
   }
 
   @override

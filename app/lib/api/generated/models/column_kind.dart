@@ -19,6 +19,8 @@ enum ColumnKind {
   integer('integer'),
   @JsonValue('boolean')
   boolean('boolean'),
+  @JsonValue('date')
+  date('date'),
   /// Default value for all unparsed values, allows backward compatibility when adding new values on the backend.
   $unknown(null);
 

@@ -4820,6 +4820,40 @@ class AppLocalizationsFr extends AppLocalizations {
   String get csvImport => 'Importer depuis un fichier';
 
   @override
+  String get csvImportWizard => 'Importer…';
+
+  @override
+  String get csvImportWizardHint =>
+      'Tout fichier : vous associez ses colonnes aux champs';
+
+  @override
+  String get csvReimport => 'Réimporter un fichier exporté…';
+
+  @override
+  String get csvReimportHint =>
+      'Uniquement un fichier exporté d\'ici, colonnes inchangées';
+
+  @override
+  String get csvHeaderMismatch =>
+      'Les colonnes de ce fichier ne sont pas celles d\'un fichier exporté d\'ici.';
+
+  @override
+  String csvUnknownColumns(String columns) {
+    return 'Colonnes inconnues : $columns.';
+  }
+
+  @override
+  String get csvUseWizard =>
+      'Pour associer vos propres colonnes aux champs, utilisez l\'import avec association des colonnes.';
+
+  @override
+  String get csvAskWizard =>
+      'Pour associer vos propres colonnes, demandez à un administrateur d\'utiliser Administration → Import.';
+
+  @override
+  String get csvOpenWizard => 'Ouvrir l\'import avec association des colonnes';
+
+  @override
   String csvExported(String name) {
     return '$name enregistré';
   }
@@ -9356,7 +9390,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String impKeyMissing(String field) {
-    return 'Choisissez une colonne pour le champ clé $field : les lignes sont rapprochées par ce champ.';
+    return 'Champ clé sans colonne ni valeur fixe : $field. Les lignes sont rapprochées par ce champ : choisissez une colonne du fichier ou ajoutez une valeur fixe ci-dessous.';
   }
 
   @override
@@ -9393,6 +9427,178 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String impRemoveFixed(String field) {
     return 'Supprimer la valeur fixe de $field';
+  }
+
+  @override
+  String impWaitStep(int step) {
+    return 'Terminez d\'abord l\'étape $step.';
+  }
+
+  @override
+  String impWaitKeys(String fields) {
+    return 'Manquant pour la clé : $fields (choisissez une colonne ou ajoutez une valeur fixe).';
+  }
+
+  @override
+  String get impWaitCheck => 'Lancez d\'abord la vérification de l\'étape 4.';
+
+  @override
+  String get impFixedDateHint => 'AAAA-MM-JJ, ou choisissez une date';
+
+  @override
+  String get impFixedDateInvalid => 'Saisissez une date au format AAAA-MM-JJ.';
+
+  @override
+  String get impPickDate => 'Choisir une date';
+
+  @override
+  String get impSkipRows => 'Ignorer des lignes';
+
+  @override
+  String get impSkipHelp =>
+      'Les lignes pour lesquelles une des conditions est remplie sont exclues du contrôle et de l\'import.';
+
+  @override
+  String get impAddCondition => 'Ajouter une condition';
+
+  @override
+  String get impConditionColumn => 'Colonne du fichier';
+
+  @override
+  String get impConditionOp => 'Condition';
+
+  @override
+  String get impOpEquals => 'est';
+
+  @override
+  String get impOpNotEquals => 'n\'est pas';
+
+  @override
+  String get impOpEmpty => 'est vide';
+
+  @override
+  String get impOpNotEmpty => 'n\'est pas vide';
+
+  @override
+  String impRemoveCondition(String column) {
+    return 'Supprimer la condition sur $column';
+  }
+
+  @override
+  String impConditionColumnMissing(String column) {
+    return 'Le fichier n\'a pas de colonne $column ici : supprimez cette condition avant la vérification.';
+  }
+
+  @override
+  String get impDuplicateKeys => 'Clés en double';
+
+  @override
+  String get impDuplicateKeysHelp =>
+      'Que faire quand plusieurs lignes ont la même clé.';
+
+  @override
+  String get impDupError => 'Signaler comme erreur';
+
+  @override
+  String get impDupFirst => 'Utiliser la première ligne';
+
+  @override
+  String get impDupLast => 'Utiliser la dernière ligne';
+
+  @override
+  String get impSkippedRows => 'Lignes ignorées';
+
+  @override
+  String impNeedOneOf(String fields) {
+    return 'Nécessaire pour créer des enregistrements : l\'un de $fields (une colonne ou une valeur fixe)';
+  }
+
+  @override
+  String get impZonesTruncated =>
+      'Le fichier contient plus de 500 codes de zone différents : seuls les 500 premiers ont été comparés, et la vérification signale les autres qui n\'existent pas.';
+
+  @override
+  String get impEntityZonePrices => 'Prix par zone';
+
+  @override
+  String get impEntityPriceListItems =>
+      'Lignes de liste de prix (positions et titres de groupe)';
+
+  @override
+  String get impExtRefsHint =>
+      'Ce type d\'enregistrement conserve les identifiants d\'un autre système : associez l\'ancien identifiant à external_id et donnez à external_source une valeur fixe qui nomme le système (par exemple legacy). Les imports suivants ne retrouvent les enregistrements par ces identifiants que si Faire correspondre les lignes sur vaut Identifiant externe.';
+
+  @override
+  String get impExtSourceMissing =>
+      'external_id nécessite external_source : associez-lui une colonne ou donnez-lui une valeur fixe.';
+
+  @override
+  String get impMatchOn => 'Faire correspondre les lignes sur';
+
+  @override
+  String get impMatchOnKey => 'Clé';
+
+  @override
+  String get impMatchOnExternalId => 'Identifiant externe';
+
+  @override
+  String get impMatchOnHelp =>
+      'Une ligne dont l\'identifiant externe est déjà connu met à jour cet enregistrement, même si son code dans le fichier diffère (l\'enregistrement garde son propre code). Les autres lignes sont rapprochées par la clé et reçoivent l\'identifiant.';
+
+  @override
+  String get extRefsTitle => 'Références externes';
+
+  @override
+  String extRefsDelete(String id) {
+    return 'Supprimer la référence $id';
+  }
+
+  @override
+  String extRefsDeleteConfirm(String id, String source) {
+    return 'Supprimer la référence $id ($source) ? Les imports ne retrouveront plus cet enregistrement par elle.';
+  }
+
+  @override
+  String get extRefsDeleted => 'Référence supprimée';
+
+  @override
+  String get impQueuedNote =>
+      'En attente du traitement en arrière-plan : les fichiers de plus de 5 Mo ou 20 000 lignes y sont vérifiés et importés, les plus petits immédiatement.';
+
+  @override
+  String get impNoWorker =>
+      'Aucun traitement en arrière-plan ne tourne : cette tâche ne démarrera pas tant qu\'il n\'y en a pas.';
+
+  @override
+  String impZonesMissing(String codes) {
+    return 'Zones de prix du fichier qui n\'existent pas encore : $codes. Les lignes concernées échouent à la vérification.';
+  }
+
+  @override
+  String get impZonesCreate => 'Créer les zones de prix…';
+
+  @override
+  String get impZonesNoPermission =>
+      'Une personne autorisée à modifier les prix peut les créer sous Administration → Zones de prix.';
+
+  @override
+  String get impZonesDialogTitle => 'Créer les zones de prix';
+
+  @override
+  String get impZonesNameColumn => 'Noms depuis la colonne';
+
+  @override
+  String get impZonesNoNameColumn => 'Aucune : saisir les noms';
+
+  @override
+  String impZonesCreated(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count zones de prix créées',
+      one: '1 zone de prix créée',
+    );
+    return '$_temp0';
   }
 
   @override

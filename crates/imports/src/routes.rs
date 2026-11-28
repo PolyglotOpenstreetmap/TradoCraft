@@ -14,7 +14,7 @@ use tradocraft_core::csv_io::{self, RowError};
 use tradocraft_core::files::clean_filename;
 use tradocraft_core::import::{
     download, read_raw, sheet_names, write, BinaryFile, ExportParams, Format, ImportDescription,
-    Limits,
+    Limits, MatchOn, OnDuplicate, RowFilter, EXTERNAL_ID,
 };
 use tradocraft_core::{new_id, AppError, AppResult, AppState, CurrentUser, Permission};
 use utoipa::{IntoParams, ToSchema};
@@ -29,6 +29,8 @@ use crate::run::{self, StoredError};
 type ErrorBody = tradocraft_core::error::ErrorBody;
 
 const PREVIEW_ROWS: usize = 20;
+/// Most distinct values answered by [`column_values`].
+const MAX_VALUES: usize = 500;
 const JOB_ERRORS_SHOWN: i64 = 100;
 const STATUSES: [&str; 5] = ["queued", "running", "done", "failed", "cancelled"];
 
@@ -77,6 +79,38 @@ pub struct ImportPreview {
     pub rows: Vec<Vec<String>>,
 }
 
+#[derive(Debug, Deserialize, IntoParams)]
+pub struct ValuesParams {
+    /// The sheet to read; the first one when absent. Ignored for CSV.
+    pub sheet: Option<String>,
+    /// The file column whose distinct values are answered (header compared trimmed and
+    /// case-insensitively).
+    pub column: String,
+    /// Another file column: each value gets the first non-empty cell of it on a row with that
+    /// value, e.g. a name to propose for a code.
+    pub label: Option<String>,
+}
+
+/// One distinct value of a file column.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ColumnValue {
+    /// The cell as text, trimmed.
+    pub value: String,
+    /// The first non-empty label cell on a row with this value; null without a label column or
+    /// when every such cell is empty.
+    pub label: Option<String>,
+    /// Rows with this value.
+    pub rows: usize,
+}
+
+/// The distinct non-empty values of a file column, in order of first appearance.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ColumnValues {
+    pub values: Vec<ColumnValue>,
+    /// More than 500 distinct values: only the first 500 are listed.
+    pub truncated: bool,
+}
+
 /// A saved column mapping.
 #[derive(Debug, Serialize, FromRow, ToSchema)]
 pub struct ImportMapping {
@@ -85,8 +119,20 @@ pub struct ImportMapping {
     pub name: String,
     #[sqlx(json)]
     pub columns: Vec<ColumnPair>,
+    /// Conditions that skip a row of the file (absent from older servers: none).
+    #[serde(default)]
+    #[sqlx(json)]
+    pub filters: Vec<RowFilter>,
+    /// What to do with rows that have the same key (absent from older servers: `error`).
+    #[serde(default)]
+    #[sqlx(try_from = "String")]
+    pub on_duplicate: OnDuplicate,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
+    /// How a run with this mapping matches rows (ADR 0103).
+    #[serde(default)]
+    #[sqlx(try_from = "String")]
+    pub match_on: MatchOn,
 }
 
 #[derive(Debug, Deserialize, IntoParams)]
@@ -101,6 +147,15 @@ pub struct MappingInput {
     /// Saving under an existing name replaces that mapping.
     pub name: String,
     pub columns: Vec<ColumnPair>,
+    /// Conditions that skip a row; absent keeps those of an existing mapping, `[]` removes them.
+    #[serde(default)]
+    pub filters: Option<Vec<RowFilter>>,
+    /// The rule for duplicate keys; absent keeps that of an existing mapping (`error` if new).
+    #[serde(default)]
+    pub on_duplicate: Option<OnDuplicate>,
+    /// How runs match rows (ADR 0103); absent keeps it (`key` if new or `external_id` unmapped).
+    #[serde(default)]
+    pub match_on: Option<MatchOn>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -113,6 +168,17 @@ pub struct CreateJob {
     pub columns: Option<Vec<ColumnPair>>,
     /// Validate and count only.
     pub dry_run: bool,
+    /// Rows for which any of these conditions holds are skipped: not checked, not imported.
+    #[serde(default)]
+    pub filters: Vec<RowFilter>,
+    /// What to do with rows that have the same key: `error` (default) reports them, `first` or
+    /// `last` uses that row and skips the others.
+    #[serde(default)]
+    pub on_duplicate: OnDuplicate,
+    /// How rows find their stored record; `key` when absent. `external_id` needs the field
+    /// `external_id` in the mapping (ADR 0103).
+    #[serde(default)]
+    pub match_on: MatchOn,
 }
 
 /// One import run.
@@ -133,6 +199,10 @@ pub struct ImportJob {
     pub created: i32,
     pub updated: i32,
     pub unchanged: i32,
+    /// Rows left out by the conditions of the run or by its duplicate rule (absent from older
+    /// servers: 0).
+    #[serde(default)]
+    pub skipped: i32,
     /// All errors found; `errors` holds the first 100 (the list endpoint none), the CSV all that
     /// were kept (at most 10 000).
     pub error_count: i32,
@@ -145,6 +215,10 @@ pub struct ImportJob {
     pub created_at: DateTime<Utc>,
     pub started_at: Option<DateTime<Utc>>,
     pub finished_at: Option<DateTime<Utc>>,
+    /// How the rows found their stored record (ADR 0103).
+    #[serde(default)]
+    #[sqlx(try_from = "String")]
+    pub match_on: MatchOn,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -248,9 +322,10 @@ async fn file_bytes(
 const SELECT_JOB: &str =
     "SELECT j.id, j.entity, j.filename, j.format, j.sheet, j.dry_run, j.status,
         j.phase, j.total_rows, j.processed_rows, j.created_count AS created,
-        j.updated_count AS updated, j.unchanged_count AS unchanged, j.error_count,
+        j.updated_count AS updated, j.unchanged_count AS unchanged,
+        j.skipped_count AS skipped, j.error_count,
         {errors} AS errors, j.message, j.requested_by, u.display_name AS requested_by_name,
-        j.created_at, j.started_at, j.finished_at
+        j.created_at, j.started_at, j.finished_at, j.match_on
      FROM core.import_jobs j LEFT JOIN core.users u ON u.id = j.requested_by";
 
 fn select_job(with_errors: bool) -> String {
@@ -431,6 +506,88 @@ async fn preview_file(
     }))
 }
 
+/// Position of the header cell named `name`, compared trimmed and case-insensitively.
+fn header_index(header: &[String], name: &str) -> Option<usize> {
+    let wanted = name.trim().to_lowercase();
+    header
+        .iter()
+        .position(|h| h.trim().to_lowercase() == wanted)
+}
+
+/// The distinct values of one column of `rows`, each with the first non-empty cell of `label`.
+fn distinct_values(
+    rows: &[tradocraft_core::import::RawRow],
+    column: usize,
+    label: Option<usize>,
+) -> ColumnValues {
+    let text = |r: &tradocraft_core::import::RawRow, i: usize| {
+        r.cells
+            .get(i)
+            .and_then(|c| c.render())
+            .map(|t| t.trim().to_string())
+            .filter(|t| !t.is_empty())
+    };
+    let mut values: Vec<ColumnValue> = Vec::new();
+    let mut index = std::collections::HashMap::<String, usize>::new();
+    let mut truncated = false;
+    for r in rows {
+        let Some(value) = text(r, column) else {
+            continue;
+        };
+        let at = match index.get(&value) {
+            Some(&at) => at,
+            None if values.len() == MAX_VALUES => {
+                truncated = true;
+                continue;
+            }
+            None => {
+                index.insert(value.clone(), values.len());
+                values.push(ColumnValue {
+                    value,
+                    label: None,
+                    rows: 0,
+                });
+                values.len() - 1
+            }
+        };
+        let v = &mut values[at];
+        v.rows += 1;
+        if v.label.is_none() {
+            v.label = label.and_then(|l| text(r, l));
+        }
+    }
+    ColumnValues { values, truncated }
+}
+
+/// The distinct values of a column of an uploaded file, each with a label from another column:
+/// what a screen needs to offer creating the records a file refers to before importing it.
+#[utoipa::path(get, path = "/imports/files/{id}/values", tag = "imports", operation_id = "import_file_column_values",
+    params(("id" = Uuid, Path), ValuesParams),
+    responses((status = 200, body = ColumnValues), (status = 403, body = ErrorBody),
+              (status = 404, body = ErrorBody), (status = 422, body = ErrorBody)))]
+async fn column_values(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path(id): Path<Uuid>,
+    Query(q): Query<ValuesParams>,
+) -> AppResult<Json<ColumnValues>> {
+    admin(&user)?;
+    let bytes = file_bytes(&state.db, &state.blobs, user.company_id, id).await?;
+    let wanted = trim_sheet(q.sheet);
+    let (_, raw) =
+        tokio::task::spawn_blocking(move || read_raw(&bytes, wanted.as_deref(), &Limits::job()))
+            .await
+            .map_err(blocking_failed)?
+            .map_err(refused)?;
+    let unknown = |name: &str| AppError::Validation(format!("the file has no column {name:?}"));
+    let column = header_index(&raw.header, &q.column).ok_or_else(|| unknown(&q.column))?;
+    let label = match q.label.as_deref() {
+        None => None,
+        Some(l) => Some(header_index(&raw.header, l).ok_or_else(|| unknown(l))?),
+    };
+    Ok(Json(distinct_values(&raw.rows, column, label)))
+}
+
 // ---------------------------------------------------------------------------------------------
 // Mappings
 // ---------------------------------------------------------------------------------------------
@@ -447,7 +604,9 @@ async fn list_mappings(
     admin(&user)?;
     Ok(Json(
         sqlx::query_as(
-            "SELECT id, entity, name, columns, created_at, updated_at FROM core.import_mappings
+            "SELECT id, entity, name, columns, filters, on_duplicate, created_at, updated_at,
+                    match_on
+             FROM core.import_mappings
              WHERE company_id = $1 AND ($2::text IS NULL OR entity = $2)
              ORDER BY entity, lower(name), name",
         )
@@ -475,6 +634,17 @@ async fn save_mapping(
     let key = entity.describe().key.clone();
     let name = mapping::clean_name(&input.name)?;
     let columns = mapping::validate(&entity, &input.columns)?;
+    // Settings absent from the request keep the stored ones: clients that do not know a setting
+    // must not reset it by saving the columns.
+    let filters = input
+        .filters
+        .as_deref()
+        .map(mapping::validate_filters)
+        .transpose()?;
+    if let Some(match_on) = input.match_on {
+        mapping::validate_match_on(&entity, Some(&columns), match_on)?;
+    }
+    let maps_external_id = columns.iter().any(|c| c.field == EXTERNAL_ID);
     let mut tx = state.db.begin().await?;
     let (saved, inserted): (ImportMapping, bool) = {
         #[derive(FromRow)]
@@ -484,11 +654,21 @@ async fn save_mapping(
             inserted: bool,
         }
         let row: Row = sqlx::query_as(
-            "INSERT INTO core.import_mappings (id, company_id, entity, name, columns, created_by)
-             VALUES ($1, $2, $3, $4, $5, $6)
+            "INSERT INTO core.import_mappings
+                (id, company_id, entity, name, columns, created_by, filters, on_duplicate,
+                 match_on)
+             VALUES ($1, $2, $3, $4, $5, $6, COALESCE($7, '[]'::jsonb), COALESCE($8, 'error'),
+                     COALESCE($9, 'key'))
              ON CONFLICT (company_id, entity, name)
-             DO UPDATE SET columns = EXCLUDED.columns, updated_at = now()
-             RETURNING id, entity, name, columns, created_at, updated_at, (xmax = 0) AS inserted",
+             DO UPDATE SET columns = EXCLUDED.columns,
+                           filters = COALESCE($7, core.import_mappings.filters),
+                           on_duplicate = COALESCE($8, core.import_mappings.on_duplicate),
+                           match_on = COALESCE($9, CASE WHEN $10 THEN core.import_mappings.match_on
+                                                        ELSE 'key' END),
+                           updated_at = now()
+             RETURNING id, entity, name, columns, filters, on_duplicate, created_at, updated_at,
+                       match_on,
+                       (xmax = 0) AS inserted",
         )
         .bind(new_id())
         .bind(user.company_id)
@@ -496,6 +676,10 @@ async fn save_mapping(
         .bind(&name)
         .bind(sqlx::types::Json(&columns))
         .bind(user.user_id)
+        .bind(filters.as_ref().map(sqlx::types::Json))
+        .bind(input.on_duplicate.map(OnDuplicate::as_str))
+        .bind(input.match_on.map(MatchOn::as_str))
+        .bind(maps_external_id)
         .fetch_one(&mut *tx)
         .await?;
         (row.mapping, row.inserted)
@@ -506,7 +690,14 @@ async fn save_mapping(
         "import_mapping",
         saved.id,
         if inserted { "created" } else { "updated" },
-        serde_json::json!({ "entity": key, "name": name, "columns": columns }),
+        serde_json::json!({
+            "entity": key,
+            "name": name,
+            "columns": columns,
+            "filters": saved.filters,
+            "on_duplicate": saved.on_duplicate,
+            "match_on": saved.match_on,
+        }),
     )
     .await?;
     tx.commit().await?;
@@ -572,6 +763,9 @@ async fn create_job(
         None | Some([]) => None,
         Some(c) => Some(mapping::validate(&entity, c)?),
     };
+    let filters = mapping::validate_filters(&input.filters)?;
+    let on_duplicate = input.on_duplicate;
+    mapping::validate_match_on(&entity, columns.as_deref(), input.match_on)?;
     let inline = if file.size_bytes as usize > Limits::request().file_bytes {
         false
     } else {
@@ -587,12 +781,13 @@ async fn create_job(
         sqlx::query(
             "INSERT INTO core.import_jobs
                 (id, company_id, entity, file_id, filename, format, sheet, columns, dry_run, status,
-                 requested_by, started_at, heartbeat_at, attempts, phase, inline, claim_token)
+                 requested_by, started_at, heartbeat_at, attempts, phase, inline, claim_token,
+                 filters, on_duplicate, match_on)
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9,
                      CASE WHEN $10 THEN 'running' ELSE 'queued' END, $11,
                      CASE WHEN $10 THEN now() END, CASE WHEN $10 THEN now() END,
                      CASE WHEN $10 THEN 1 ELSE 0 END, CASE WHEN $10 THEN 'reading' END,
-                     $10, CASE WHEN $10 THEN $12 END)",
+                     $10, CASE WHEN $10 THEN $12 END, $13, $14, $15)",
         )
         .bind(id)
         .bind(user.company_id)
@@ -606,6 +801,9 @@ async fn create_job(
         .bind(inline)
         .bind(user.user_id)
         .bind(claim)
+        .bind(sqlx::types::Json(&filters))
+        .bind(on_duplicate.as_str())
+        .bind(input.match_on.as_str())
         .execute(&pool)
         .await?;
         if inline {
@@ -744,6 +942,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(list_entities))
         .routes(routes!(export_entity))
         .routes(routes!(preview_file))
+        .routes(routes!(column_values))
         .routes(routes!(list_mappings, save_mapping))
         .routes(routes!(delete_mapping))
         .routes(routes!(create_job, list_jobs))

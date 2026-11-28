@@ -19,6 +19,7 @@ import 'related_tab.dart';
 import 'serials_tab.dart';
 import '../../l10n/l10n.dart';
 import '../../shared/app_icons.dart';
+import '../../shared/external_refs_section.dart';
 
 final productProvider = FutureProvider.autoDispose.family<Product, String>(
   (ref, id) => ref.watch(apiProvider).products.getProduct(id: id),
@@ -101,9 +102,8 @@ class _ProductScreenState extends ConsumerState<ProductScreen> {
           return RecordFormView<Product>(
             controller: _form,
             title: '${p.code} · ${p.name}',
-            onBack: () => context.canPop()
-                ? context.pop(true)
-                : context.go('/products'),
+            onBack: () =>
+                context.canPop() ? context.pop(true) : context.go('/products'),
             smartButtons: [
               if (canSeeStock)
                 OutlinedButton.icon(
@@ -128,54 +128,64 @@ class _ProductScreenState extends ConsumerState<ProductScreen> {
                   },
                 ),
             ],
-            body: Wrap(
+            body: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                InfoItem(
-                  context.l10n.type,
-                  context.l10n.productType(p.productType),
-                ),
-                InfoItem(context.l10n.unit, p.unit),
-                InfoItem(context.l10n.vat, '${number(p.vatRate)} %'),
-                InfoItem(
-                  context.l10n.tracking,
-                  context.l10n.trackingLabel(p.tracking),
-                ),
-                InfoItem(context.l10n.family, p.familyCode ?? ''),
-                InfoItem(
-                  context.l10n.pricing,
-                  context.l10n.pricingFlags(
-                    nonDiscountable: p.nonDiscountable,
-                    priceOnRequest: p.priceOnRequest,
-                    priceIsIndicative: p.priceIsIndicative,
-                  ),
-                ),
-                InfoItem(
-                  context.l10n.status,
-                  p.active ? 'active' : 'inactive',
-                ),
-                if (p.packagingCategoryCode != null)
-                  InfoItem(
-                    context.l10n.packagingCategory,
-                    p.packagingCategoryCode!,
-                  ),
-                if (p.lengthMm != null &&
-                    p.widthMm != null &&
-                    p.heightMm != null)
-                  InfoItem(
-                    context.l10n.dimensions,
-                    context.l10n.dimensionsValue(
-                      p.lengthMm!,
-                      p.widthMm!,
-                      p.heightMm!,
+                Wrap(
+                  children: [
+                    InfoItem(
+                      context.l10n.type,
+                      context.l10n.productType(p.productType),
                     ),
-                  ),
-                if (p.weightG != null)
-                  InfoItem(
-                    context.l10n.weight,
-                    context.l10n.weightValue(p.weightG!),
-                  ),
-                if (p.description.isNotEmpty)
-                  InfoItem(context.l10n.description, p.description),
+                    InfoItem(context.l10n.unit, p.unit),
+                    InfoItem(context.l10n.vat, '${number(p.vatRate)} %'),
+                    InfoItem(
+                      context.l10n.tracking,
+                      context.l10n.trackingLabel(p.tracking),
+                    ),
+                    InfoItem(context.l10n.family, p.familyCode ?? ''),
+                    InfoItem(
+                      context.l10n.pricing,
+                      context.l10n.pricingFlags(
+                        nonDiscountable: p.nonDiscountable,
+                        priceOnRequest: p.priceOnRequest,
+                        priceIsIndicative: p.priceIsIndicative,
+                      ),
+                    ),
+                    InfoItem(
+                      context.l10n.status,
+                      p.active ? 'active' : 'inactive',
+                    ),
+                    if (p.packagingCategoryCode != null)
+                      InfoItem(
+                        context.l10n.packagingCategory,
+                        p.packagingCategoryCode!,
+                      ),
+                    if (p.lengthMm != null &&
+                        p.widthMm != null &&
+                        p.heightMm != null)
+                      InfoItem(
+                        context.l10n.dimensions,
+                        context.l10n.dimensionsValue(
+                          p.lengthMm!,
+                          p.widthMm!,
+                          p.heightMm!,
+                        ),
+                      ),
+                    if (p.weightG != null)
+                      InfoItem(
+                        context.l10n.weight,
+                        context.l10n.weightValue(p.weightG!),
+                      ),
+                    if (p.description.isNotEmpty)
+                      InfoItem(context.l10n.description, p.description),
+                  ],
+                ),
+                ExternalRefsSection(
+                  entity: 'products',
+                  recordId: p.id,
+                  canWrite: canWrite,
+                ),
               ],
             ),
             tabs: [

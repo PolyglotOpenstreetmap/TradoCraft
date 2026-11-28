@@ -8332,6 +8332,116 @@
         }
       }
     },
+    "/api/v1/external-refs": {
+      "get": {
+        "tags": [
+          "imports"
+        ],
+        "summary": "The external references of one record, by source and id.",
+        "operationId": "list_external_refs",
+        "parameters": [
+          {
+            "name": "entity",
+            "in": "query",
+            "description": "The key of the entity (`products`, `customers`).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "record_id",
+            "in": "query",
+            "description": "The record whose references are listed.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ExternalRef"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/external-refs/{id}": {
+      "delete": {
+        "tags": [
+          "imports"
+        ],
+        "summary": "Removes one external reference; a later import may store the id again, for any record.",
+        "operationId": "delete_external_ref",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/favorites": {
       "get": {
         "tags": [
@@ -12923,6 +13033,101 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ImportPreview"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/imports/files/{id}/values": {
+      "get": {
+        "tags": [
+          "imports"
+        ],
+        "summary": "The distinct values of a column of an uploaded file, each with a label from another column:\nwhat a screen needs to offer creating the records a file refers to before importing it.",
+        "operationId": "import_file_column_values",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "sheet",
+            "in": "query",
+            "description": "The sheet to read; the first one when absent. Ignored for CSV.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "column",
+            "in": "query",
+            "description": "The file column whose distinct values are answered (header compared trimmed and\ncase-insensitively).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "label",
+            "in": "query",
+            "description": "Another file column: each value gets the first non-empty cell of it on a row with that\nvalue, e.g. a name to propose for a code.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ColumnValues"
                 }
               }
             }
@@ -39711,7 +39916,8 @@
           "code",
           "decimal",
           "integer",
-          "boolean"
+          "boolean",
+          "date"
         ]
       },
       "ColumnPair": {
@@ -39738,6 +39944,52 @@
               "null"
             ],
             "description": "A fixed value for the field in every row, e.g. a date or the code of a list."
+          }
+        }
+      },
+      "ColumnValue": {
+        "type": "object",
+        "description": "One distinct value of a file column.",
+        "required": [
+          "value",
+          "rows"
+        ],
+        "properties": {
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The first non-empty label cell on a row with this value; null without a label column or\nwhen every such cell is empty."
+          },
+          "rows": {
+            "type": "integer",
+            "description": "Rows with this value.",
+            "minimum": 0
+          },
+          "value": {
+            "type": "string",
+            "description": "The cell as text, trimmed."
+          }
+        }
+      },
+      "ColumnValues": {
+        "type": "object",
+        "description": "The distinct non-empty values of a file column, in order of first appearance.",
+        "required": [
+          "values",
+          "truncated"
+        ],
+        "properties": {
+          "truncated": {
+            "type": "boolean",
+            "description": "More than 500 distinct values: only the first 500 are listed."
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ColumnValue"
+            }
           }
         }
       },
@@ -41438,6 +41690,21 @@
           "file_id": {
             "type": "string",
             "format": "uuid"
+          },
+          "filters": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RowFilter"
+            },
+            "description": "Rows for which any of these conditions holds are skipped: not checked, not imported."
+          },
+          "match_on": {
+            "$ref": "#/components/schemas/MatchOn",
+            "description": "How rows find their stored record; `key` when absent. `external_id` needs the field\n`external_id` in the mapping (ADR 0103)."
+          },
+          "on_duplicate": {
+            "$ref": "#/components/schemas/OnDuplicate",
+            "description": "What to do with rows that have the same key: `error` (default) reports them, `first` or\n`last` uses that row and skips the others."
           },
           "sheet": {
             "type": [
@@ -43633,6 +43900,44 @@
           }
         }
       },
+      "ExternalRef": {
+        "type": "object",
+        "description": "One stored reference.",
+        "required": [
+          "id",
+          "entity",
+          "record_id",
+          "source",
+          "external_id",
+          "created_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "entity": {
+            "type": "string",
+            "description": "The key of the entity (`products`, `customers`)."
+          },
+          "external_id": {
+            "type": "string",
+            "description": "The id the record had there."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "record_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "source": {
+            "type": "string",
+            "description": "The label of the other system."
+          }
+        }
+      },
       "Favorite": {
         "type": "object",
         "description": "A favorite with its items.",
@@ -43988,6 +44293,16 @@
             "type": "string"
           }
         }
+      },
+      "FilterOp": {
+        "type": "string",
+        "description": "How a condition compares the cell of its column.",
+        "enum": [
+          "equals",
+          "not_equals",
+          "empty",
+          "not_empty"
+        ]
       },
       "FinanceSettings": {
         "type": "object",
@@ -44783,7 +45098,8 @@
           "key_column",
           "key_columns",
           "file_stem",
-          "columns"
+          "columns",
+          "required_any"
         ],
         "properties": {
           "audit_entity": {
@@ -44795,6 +45111,10 @@
             "items": {
               "$ref": "#/components/schemas/ImportColumn"
             }
+          },
+          "external_refs": {
+            "type": "boolean",
+            "description": "The entity keeps external references (ADR 0103): a mapping may use the reserved fields\n`external_id` and `external_source`, and a run may match rows on `external_id`."
           },
           "file_stem": {
             "type": "string",
@@ -44814,6 +45134,16 @@
               "type": "string"
             },
             "description": "The columns that together identify a record, e.g. `product_code`, `zone`, `valid_from`."
+          },
+          "required_any": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "description": "Groups of fields of which a new record needs at least one (e.g. a VAT rate or a VAT\ncategory): no single field of a group is required on its own."
           }
         }
       },
@@ -44914,6 +45244,10 @@
             "type": "string",
             "format": "uuid"
           },
+          "match_on": {
+            "$ref": "#/components/schemas/MatchOn",
+            "description": "How the rows found their stored record (ADR 0103)."
+          },
           "message": {
             "type": [
               "string",
@@ -44950,6 +45284,11 @@
               "string",
               "null"
             ]
+          },
+          "skipped": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Rows left out by the conditions of the run or by its duplicate rule (absent from older\nservers: 0)."
           },
           "started_at": {
             "type": [
@@ -45020,12 +45359,27 @@
           "entity": {
             "type": "string"
           },
+          "filters": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RowFilter"
+            },
+            "description": "Conditions that skip a row of the file (absent from older servers: none)."
+          },
           "id": {
             "type": "string",
             "format": "uuid"
           },
+          "match_on": {
+            "$ref": "#/components/schemas/MatchOn",
+            "description": "How a run with this mapping matches rows (ADR 0103)."
+          },
           "name": {
             "type": "string"
+          },
+          "on_duplicate": {
+            "$ref": "#/components/schemas/OnDuplicate",
+            "description": "What to do with rows that have the same key (absent from older servers: `error`)."
           },
           "updated_at": {
             "type": "string",
@@ -47724,9 +48078,41 @@
           "entity": {
             "type": "string"
           },
+          "filters": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/RowFilter"
+            },
+            "description": "Conditions that skip a row; absent keeps those of an existing mapping, `[]` removes them."
+          },
+          "match_on": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MatchOn",
+                "description": "How runs match rows (ADR 0103); absent keeps it (`key` if new or `external_id` unmapped)."
+              }
+            ]
+          },
           "name": {
             "type": "string",
             "description": "Saving under an existing name replaces that mapping."
+          },
+          "on_duplicate": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/OnDuplicate",
+                "description": "The rule for duplicate keys; absent keeps that of an existing mapping (`error` if new)."
+              }
+            ]
           }
         }
       },
@@ -47890,6 +48276,14 @@
             "description": "How many tickets were (or would be) updated."
           }
         }
+      },
+      "MatchOn": {
+        "type": "string",
+        "description": "How an import finds the stored record of a row.",
+        "enum": [
+          "key",
+          "external_id"
+        ]
       },
       "MatchReport": {
         "type": "object",
@@ -49154,6 +49548,15 @@
             "description": "The `sub` the provider uses for this person; none clears the binding."
           }
         }
+      },
+      "OnDuplicate": {
+        "type": "string",
+        "description": "What an import does with rows that have the same key.",
+        "enum": [
+          "error",
+          "first",
+          "last"
+        ]
       },
       "Operator": {
         "type": "string",
@@ -58555,6 +58958,30 @@
             "type": "integer",
             "description": "Line in the file where the row starts (the header is line 1).",
             "minimum": 0
+          }
+        }
+      },
+      "RowFilter": {
+        "type": "object",
+        "description": "A condition on a file column: a row for which it holds is skipped. Cells are compared as text,\ntrimmed and case-insensitively; when both sides read as a boolean (`true`/`1`/`yes`,\n`false`/`0`/`no`) they are compared as booleans.",
+        "required": [
+          "column",
+          "op"
+        ],
+        "properties": {
+          "column": {
+            "type": "string",
+            "description": "The column as the file names it (compared trimmed and case-insensitively)."
+          },
+          "op": {
+            "$ref": "#/components/schemas/FilterOp"
+          },
+          "value": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The value to compare with: required for `equals` and `not_equals`, absent otherwise."
           }
         }
       },

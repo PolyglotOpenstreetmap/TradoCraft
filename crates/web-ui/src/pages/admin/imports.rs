@@ -8,8 +8,9 @@ use std::time::Duration;
 use leptos::ev::SubmitEvent;
 use leptos::prelude::*;
 use tradocraft_api_client::imports::{
-    ColumnPair, CreateJob, ImportColumn, ImportDescription, ImportFile, ImportJob, ImportMapping,
-    ImportPreview, ListImportJobsParams, MappingInput,
+    ColumnPair, CreateJob, FilterOp, ImportColumn, ImportDescription, ImportFile, ImportJob,
+    ImportMapping, ImportPreview, ListImportJobsParams, MappingInput, MatchOn, OnDuplicate,
+    RowFilter,
 };
 use uuid::Uuid;
 
@@ -167,6 +168,92 @@ pub(crate) fn fixed_from_mapping(entity: &ImportDescription, m: &ImportMapping) 
         .collect()
 }
 
+/// The rules for rows of a saved mapping (ADR 0102, 0103): its conditions, its duplicate rule and
+/// how it matches rows. This screen does not edit them; it keeps those of the mapping in use,
+/// sends them with a run and counts them in the run signature.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct RowRules {
+    pub filters: Vec<RowFilter>,
+    pub on_duplicate: OnDuplicate,
+    pub match_on: MatchOn,
+}
+
+/// The reserved field of the id a record had in another system (ADR 0103).
+const EXTERNAL_ID_FIELD: &str = "external_id";
+
+/// The rules of a saved mapping for a file with `header`: a condition on a column the file does
+/// not have is left out (the server would refuse it).
+pub(crate) fn rules_from_mapping(m: &ImportMapping, header: &[String]) -> RowRules {
+    let present: Vec<String> = header.iter().map(|h| normalize_name(h)).collect();
+    RowRules {
+        filters: m
+            .filters
+            .iter()
+            .filter(|f| present.contains(&normalize_name(&f.column)))
+            .cloned()
+            .collect(),
+        on_duplicate: m.on_duplicate,
+        match_on: m.match_on,
+    }
+}
+
+/// The rules as a run sends them: matching on external ids only while `external_id` has a file
+/// column or a fixed value (the server refuses it otherwise), on the key else.
+pub(crate) fn rules_to_send(
+    rules: &RowRules,
+    fields: &[Option<String>],
+    fixed: &[ColumnPair],
+) -> RowRules {
+    let has_external_id = fields.iter().flatten().any(|f| f == EXTERNAL_ID_FIELD)
+        || fixed.iter().any(|p| p.field == EXTERNAL_ID_FIELD);
+    RowRules {
+        match_on: if rules.match_on == MatchOn::ExternalId && has_external_id {
+            MatchOn::ExternalId
+        } else {
+            MatchOn::Key
+        },
+        ..rules.clone()
+    }
+}
+
+/// The rules for rows that are not the defaults, as a person reads them; None when all are.
+pub(crate) fn rules_text(rules: &RowRules) -> Option<String> {
+    let mut parts = Vec::new();
+    if !rules.filters.is_empty() {
+        let conditions: Vec<String> = rules
+            .filters
+            .iter()
+            .map(|f| {
+                let op = match f.op {
+                    FilterOp::Equals => "is",
+                    FilterOp::NotEquals => "is not",
+                    FilterOp::Empty => "is empty",
+                    FilterOp::NotEmpty => "is not empty",
+                };
+                match &f.value {
+                    Some(v) if matches!(f.op, FilterOp::Equals | FilterOp::NotEquals) => {
+                        format!("{} {op} {v}", f.column)
+                    }
+                    _ => format!("{} {op}", f.column),
+                }
+            })
+            .collect();
+        parts.push(format!(
+            "rows are skipped where {}",
+            conditions.join(" or ")
+        ));
+    }
+    match rules.on_duplicate {
+        OnDuplicate::Error => {}
+        OnDuplicate::First => parts.push("of rows with the same key the first is used".into()),
+        OnDuplicate::Last => parts.push("of rows with the same key the last is used".into()),
+    }
+    if rules.match_on == MatchOn::ExternalId {
+        parts.push("rows are matched on their external id".into());
+    }
+    (!parts.is_empty()).then(|| format!("From the saved mapping: {}.", parts.join("; ")))
+}
+
 /// What is wrong with, or missing from, a mapping.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct MappingCheck {
@@ -266,13 +353,28 @@ pub(crate) fn run_signature(
     entity: &str,
     sheet: Option<&str>,
     columns: Option<&[ColumnPair]>,
+    rules: &RowRules,
 ) -> String {
     let cols = columns.map(|c| {
         c.iter()
             .map(|p| vec![p.column.clone(), p.value.clone(), Some(p.field.clone())])
             .collect::<Vec<_>>()
     });
-    serde_json::json!([file_id, entity, sheet, cols]).to_string()
+    let filters: Vec<_> = rules
+        .filters
+        .iter()
+        .map(|f| serde_json::json!([normalize_name(&f.column), f.op, f.value]))
+        .collect();
+    serde_json::json!([
+        file_id,
+        entity,
+        sheet,
+        cols,
+        filters,
+        rules.on_duplicate,
+        rules.match_on
+    ])
+    .to_string()
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -394,6 +496,8 @@ struct Wizard {
     fields: RwSignal<Vec<Option<String>>>,
     /// Fixed values taken from a saved mapping (read-only here).
     fixed: RwSignal<Vec<ColumnPair>>,
+    /// The rules for rows taken from a saved mapping (read-only here).
+    rules: RwSignal<RowRules>,
     proposed_from: RwSignal<Option<String>>,
     proposed_fields: StoredValue<Option<Vec<Option<String>>>>,
     dry: RwSignal<RunState>,
@@ -428,6 +532,7 @@ impl Wizard {
             saved_error: RwSignal::new(None),
             fields: RwSignal::new(Vec::new()),
             fixed: RwSignal::new(Vec::new()),
+            rules: RwSignal::new(RowRules::default()),
             proposed_from: RwSignal::new(None),
             proposed_fields: StoredValue::new(None),
             dry: RwSignal::new(RunState::default()),
@@ -513,6 +618,14 @@ impl Wizard {
             .with(|f| self.fixed.with(|x| columns_to_send(&header, f, x)))
     }
 
+    /// The rules for rows a run started now sends.
+    fn sent_rules(self) -> RowRules {
+        self.rules.with(|r| {
+            self.fields
+                .with(|f| self.fixed.with(|x| rules_to_send(r, f, x)))
+        })
+    }
+
     /// What a run started now would be for.
     fn signature(self) -> Option<String> {
         if !self.mappable() {
@@ -526,6 +639,7 @@ impl Wizard {
             &entity,
             self.sheet.get().as_deref(),
             cols.as_deref(),
+            &self.sent_rules(),
         ))
     }
 
@@ -572,6 +686,7 @@ impl Wizard {
         self.preview_error.set(None);
         self.fields.set(Vec::new());
         self.fixed.set(Vec::new());
+        self.rules.set(RowRules::default());
         self.proposed_from.set(None);
         self.dry.set(RunState::default());
         self.apply.set(RunState::default());
@@ -655,16 +770,20 @@ impl Wizard {
         let (Some(e), Some(p)) = (self.entity.get_untracked(), self.preview.get_untracked()) else {
             return;
         };
-        let (fields, fixed, from) = self.saved.with_untracked(|s| {
+        let (fields, fixed, rules, from) = self.saved.with_untracked(|s| {
             let (fields, from) = propose_mapping(&p.columns, &e, s);
-            let fixed = best_saved_mapping(&p.columns, s)
-                .map(|m| fixed_from_mapping(&e, m))
+            let best = best_saved_mapping(&p.columns, s);
+            let fixed = best.map(|m| fixed_from_mapping(&e, m)).unwrap_or_default();
+            // Without a fitting mapping the defaults apply, not the rules of an earlier sheet.
+            let rules = best
+                .map(|m| rules_from_mapping(m, &p.columns))
                 .unwrap_or_default();
-            (fields, fixed, from)
+            (fields, fixed, rules, from)
         });
         self.proposed_fields.set_value(Some(fields.clone()));
         self.fields.set(fields);
         self.fixed.set(fixed);
+        self.rules.set(rules);
         self.proposed_from.set(from);
     }
 
@@ -691,6 +810,7 @@ impl Wizard {
         self.saved_error.set(None);
         self.fields.set(Vec::new());
         self.fixed.set(Vec::new());
+        self.rules.set(RowRules::default());
         self.proposed_from.set(None);
         self.dry.set(RunState::default());
         self.apply.set(RunState::default());
@@ -754,6 +874,7 @@ impl Wizard {
         };
         self.fields.set(fields_from_mapping(&p.columns, &e, m));
         self.fixed.set(fixed_from_mapping(&e, m));
+        self.rules.set(rules_from_mapping(m, &p.columns));
         self.proposed_from.set(Some(m.name.clone()));
     }
 
@@ -787,6 +908,10 @@ impl Wizard {
             entity,
             name: name.clone(),
             columns,
+            // This screen does not edit them: the server keeps what the mapping has.
+            filters: None,
+            on_duplicate: None,
+            match_on: None,
         };
         spawn_api(
             self.ctx,
@@ -841,12 +966,16 @@ impl Wizard {
         ) else {
             return;
         };
+        let rules = self.sent_rules();
         let body = CreateJob {
             file_id,
             entity,
             sheet: self.sheet.get_untracked(),
             columns: self.columns(),
             dry_run: dry,
+            filters: rules.filters,
+            on_duplicate: rules.on_duplicate,
+            match_on: rules.match_on,
         };
         let gen = self.restart(dry);
         self.slot(dry).set(RunState {
@@ -1474,6 +1603,9 @@ fn MappingStep(w: Wizard) -> impl IntoView {
                             {format!("Choose a file column for the key field(s) {keys}: rows are matched on them.")}
                         </p>
                     })}
+                    {rules_text(&w.rules.get()).map(|text| view! {
+                        <p data-target="admin-import-rules">{text}</p>
+                    })}
                     {(!fixed.is_empty()).then(|| view! {
                         <p data-target="admin-import-fixed">
                             {format!(
@@ -2021,6 +2153,8 @@ mod tests {
             key_columns: vec!["code".into()],
             file_stem: "customers".into(),
             columns: vec![col("code", true), col("name", true), col("city", false)],
+            required_any: vec![],
+            external_refs: false,
         }
     }
 
@@ -2033,8 +2167,11 @@ mod tests {
                 .iter()
                 .map(|(c, f)| ColumnPair::column(c.to_string(), f.to_string()))
                 .collect(),
+            filters: Vec::new(),
+            on_duplicate: Default::default(),
             created_at: DateTime::UNIX_EPOCH,
             updated_at: DateTime::UNIX_EPOCH,
+            match_on: Default::default(),
         }
     }
 
@@ -2107,12 +2244,90 @@ mod tests {
     #[test]
     fn signature_changes_with_every_setting() {
         let id = Uuid::nil();
-        let a = run_signature(id, "customers", None, None);
-        assert_ne!(a, run_signature(id, "products", None, None));
-        assert_ne!(a, run_signature(id, "customers", Some("Sheet1"), None));
+        let none = RowRules::default();
+        let a = run_signature(id, "customers", None, None, &none);
+        assert_ne!(a, run_signature(id, "products", None, None, &none));
+        assert_ne!(
+            a,
+            run_signature(id, "customers", Some("Sheet1"), None, &none)
+        );
         let pairs = [ColumnPair::column("A", "code")];
-        assert_ne!(a, run_signature(id, "customers", None, Some(&pairs)));
-        assert_eq!(a, run_signature(id, "customers", None, None));
+        assert_ne!(a, run_signature(id, "customers", None, Some(&pairs), &none));
+        assert_eq!(a, run_signature(id, "customers", None, None, &none));
+        // So do the rules for rows: a check for other ones does not allow the import.
+        let filtered = RowRules {
+            filters: vec![filter("city", FilterOp::Equals, Some("Gent"))],
+            ..RowRules::default()
+        };
+        assert_ne!(a, run_signature(id, "customers", None, None, &filtered));
+        let last = RowRules {
+            on_duplicate: OnDuplicate::Last,
+            ..RowRules::default()
+        };
+        assert_ne!(a, run_signature(id, "customers", None, None, &last));
+        let external = RowRules {
+            match_on: MatchOn::ExternalId,
+            ..RowRules::default()
+        };
+        assert_ne!(a, run_signature(id, "customers", None, None, &external));
+    }
+
+    fn filter(column: &str, op: FilterOp, value: Option<&str>) -> RowFilter {
+        RowFilter {
+            column: column.into(),
+            op,
+            value: value.map(Into::into),
+        }
+    }
+
+    #[test]
+    fn a_saved_mapping_brings_its_rules_for_rows() {
+        let mut m = mapping("rules", &[("code", "code")]);
+        m.filters = vec![
+            filter("City", FilterOp::Equals, Some("Gent")),
+            // The file has no such column: left out.
+            filter("gone", FilterOp::NotEmpty, None),
+        ];
+        m.on_duplicate = OnDuplicate::First;
+        m.match_on = MatchOn::ExternalId;
+        let rules = rules_from_mapping(&m, &header(&[" city ", "code"]));
+        assert_eq!(
+            rules,
+            RowRules {
+                filters: vec![filter("City", FilterOp::Equals, Some("Gent"))],
+                on_duplicate: OnDuplicate::First,
+                match_on: MatchOn::ExternalId,
+            }
+        );
+        assert_eq!(
+            rules_from_mapping(&mapping("plain", &[]), &[]),
+            RowRules::default()
+        );
+        // Matching on external ids is sent only while external_id has a column or a value.
+        let sent = rules_to_send(&rules, &[some("code")], &[]);
+        assert_eq!(sent.match_on, MatchOn::Key);
+        assert_eq!(sent.filters, rules.filters);
+        assert_eq!(sent.on_duplicate, OnDuplicate::First);
+        let sent = rules_to_send(&rules, &[some("code"), some("external_id")], &[]);
+        assert_eq!(sent.match_on, MatchOn::ExternalId);
+        let sent = rules_to_send(&rules, &[some("code")], &[value("X", "external_id")]);
+        assert_eq!(sent.match_on, MatchOn::ExternalId);
+        // They are shown, as they are not edited here.
+        assert_eq!(rules_text(&RowRules::default()), None);
+        assert_eq!(
+            rules_text(&RowRules {
+                filters: vec![
+                    filter("City", FilterOp::Equals, Some("Gent")),
+                    filter("name", FilterOp::Empty, None),
+                ],
+                ..rules.clone()
+            })
+            .as_deref(),
+            Some(
+                "From the saved mapping: rows are skipped where City is Gent or name is empty; \
+                 of rows with the same key the first is used; rows are matched on their external id."
+            )
+        );
     }
 
     fn job(n: u8) -> ImportJob {
@@ -2214,9 +2429,10 @@ mod tests {
             [ColumnPair::column("code", "code"), value("Gent", "city")]
         );
         let id = Uuid::nil();
+        let none = RowRules::default();
         assert_ne!(
-            run_signature(id, "customers", None, Some(&sent)),
-            run_signature(id, "customers", None, Some(&sent[..1]))
+            run_signature(id, "customers", None, Some(&sent), &none),
+            run_signature(id, "customers", None, Some(&sent[..1]), &none)
         );
         // A fixed key counts as mapped; a field with both a column and a value is doubled.
         let c = check_mapping(&[some("name")], &[value("C1", "code")], &e);

@@ -23,7 +23,8 @@ use tokio::sync::watch;
 use tokio::task::JoinHandle;
 use tradocraft_core::csv_io::{ImportReport, RowError};
 use tradocraft_core::import::{
-    bind_with_values, exceeds_limits, read_raw, Limits, Phase, Progress, RunOptions,
+    bind_with_values, exceeds_limits, keep_one_per_key, read_raw, skip_filtered, Limits, MatchOn,
+    OnDuplicate, Phase, Progress, RowFilter, RunOptions,
 };
 use tradocraft_core::{AppError, AppResult, CurrentUser, Permission};
 use utoipa::ToSchema;
@@ -131,6 +132,12 @@ struct JobToRun {
     columns: Option<Vec<ColumnPair>>,
     dry_run: bool,
     requested_by: Option<Uuid>,
+    #[sqlx(json)]
+    filters: Vec<RowFilter>,
+    #[sqlx(try_from = "String")]
+    on_duplicate: OnDuplicate,
+    #[sqlx(try_from = "String")]
+    match_on: MatchOn,
 }
 
 /// Why a job could not be carried out: the text stored as its `message`.
@@ -160,6 +167,8 @@ impl From<sqlx::Error> for Failure {
 
 struct Finished {
     total_rows: usize,
+    /// Rows left out by the conditions of the job or by its duplicate rule.
+    skipped: usize,
     report: ImportReport,
 }
 
@@ -180,7 +189,8 @@ pub async fn run_job(
     limits: &Limits,
 ) -> AppResult<()> {
     let job: JobToRun = sqlx::query_as(
-        "SELECT entity, file_id, sheet, columns, dry_run, requested_by
+        "SELECT entity, file_id, sheet, columns, dry_run, requested_by, filters, on_duplicate,
+                match_on
          FROM core.import_jobs
          WHERE id = $1 AND company_id = $2 AND status = 'running' AND claim_token = $3",
     )
@@ -255,10 +265,13 @@ async fn execute(
         None => (None, Vec::new()),
     };
     let sheet = job.sheet.clone();
+    let filters = job.filters.clone();
+    let on_duplicate = job.on_duplicate;
     let limits = *limits;
     let reader = entity.clone();
     let read = tokio::task::spawn_blocking(move || {
-        let known = reader.header();
+        // The reserved fields of external references (ADR 0103) too.
+        let known = reader.fields();
         let known: Vec<&str> = known.iter().map(String::as_str).collect();
         let required: Vec<&str> = reader
             .describe()
@@ -266,9 +279,12 @@ async fn execute(
             .iter()
             .map(String::as_str)
             .collect();
-        let (format, raw) = read_raw(&bytes, sheet.as_deref(), &limits)?;
-        bind_with_values(raw, &known, &required, pairs.as_deref(), &fixed)
-            .map(|table| (format, table))
+        let (format, mut raw) = read_raw(&bytes, sheet.as_deref(), &limits)?;
+        // Skipped rows are left out before binding: they are neither checked nor counted.
+        let filtered = skip_filtered(&mut raw, &filters)?;
+        let mut table = bind_with_values(raw, &known, &required, pairs.as_deref(), &fixed)?;
+        let duplicates = keep_one_per_key(&mut table, &required, on_duplicate);
+        Ok((format, table, filtered + duplicates))
     })
     .await
     .map_err(|e| {
@@ -276,11 +292,12 @@ async fn execute(
         Failure::Terminal("internal error while reading the file".into())
     })?;
     // Problems of the header or the file as a whole are the result of the run, not a failure.
-    let (format, table) = match read {
+    let (format, table, skipped) = match read {
         Ok(read) => read,
         Err(errors) => {
             return Ok(Finished {
                 total_rows: 0,
+                skipped: 0,
                 report: ImportReport::failed(errors),
             })
         }
@@ -301,12 +318,14 @@ async fn execute(
         .dry_run(job.dry_run)
         .import_job(job_id)
         .claim(claim)
+        .match_on(job.match_on)
         .progress(&sink);
     let result = entity.run(pool, user, &table, &options).await;
     // Nothing may write the row after the outcome has been written.
     writer.stop().await;
     Ok(Finished {
         total_rows,
+        skipped,
         report: result?,
     })
 }
@@ -396,7 +415,11 @@ async fn finish_done(
     claim: Uuid,
     finished: Finished,
 ) -> AppResult<()> {
-    let Finished { total_rows, report } = finished;
+    let Finished {
+        total_rows,
+        skipped,
+        report,
+    } = finished;
     let (error_count, errors) = cap_errors(&report.errors, MAX_STORED_ERRORS);
     // A run with errors wrote nothing, whatever the engine counted on the way.
     let (created, updated, unchanged) = if error_count > 0 {
@@ -408,7 +431,7 @@ async fn finish_done(
         "UPDATE core.import_jobs
          SET status = 'done', phase = NULL, total_rows = $2, processed_rows = $2,
              created_count = $3, updated_count = $4, unchanged_count = $5,
-             error_count = $6, errors = $7, message = NULL,
+             error_count = $6, errors = $7, message = NULL, skipped_count = $9,
              finished_at = now(), heartbeat_at = now()
          WHERE id = $1 AND status = 'running' AND claim_token = $8",
     )
@@ -420,6 +443,7 @@ async fn finish_done(
     .bind(clamp(error_count))
     .bind(sqlx::types::Json(errors))
     .bind(claim)
+    .bind(clamp(skipped))
     .execute(pool)
     .await?;
     lost_claim_notice(job_id, written.rows_affected());

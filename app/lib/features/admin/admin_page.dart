@@ -21,14 +21,20 @@ import 'vat_rates_page.dart';
 /// Administration: one destination with a switch between users, modules, price zones,
 /// attribute definitions, baseline types, identity providers, the audit trail and data import (each shown with its own permission).
 class AdminPage extends ConsumerStatefulWidget {
-  const AdminPage({super.key});
+  const AdminPage({super.key, this.initialTab, this.importEntity});
+
+  /// The tab to open (`import`, `zones`, …) when the user may see it.
+  final String? initialTab;
+
+  /// The entity the import tab starts with (`products`), from a link of a list.
+  final String? importEntity;
 
   @override
   ConsumerState<AdminPage> createState() => _AdminPageState();
 }
 
 class _AdminPageState extends ConsumerState<AdminPage> {
-  String? _tab;
+  late String? _tab = widget.initialTab;
 
   @override
   Widget build(BuildContext context) {
@@ -108,7 +114,7 @@ class _AdminPageState extends ConsumerState<AdminPage> {
             'baseline' => const BaselineTypesPage(),
             'identity' => const IdentityProvidersPage(),
             'audit' => const AuditTrailPage(),
-            'import' => const ImportsPage(),
+            'import' => ImportsPage(initialEntity: widget.importEntity),
             'users' => const UsersPage(),
             _ => const SizedBox.shrink(),
           },

@@ -118,6 +118,22 @@ impl Importable for Customers {
     const WRITE: Permission = Permission::CustomersWrite;
     const FILE_STEM: &'static str = "customers";
     const COLUMNS: &'static [Column] = &COLUMNS;
+    const EXTERNAL_REFS: bool = true;
+
+    async fn keys_of(
+        conn: &mut PgConnection,
+        _user: &CurrentUser,
+        ids: &[Uuid],
+    ) -> AppResult<Option<Vec<(Uuid, String)>>> {
+        // Customers are shared between the companies (their terms are not); the references are
+        // kept per company (ADR 0103).
+        Ok(Some(
+            sqlx::query_as("SELECT id, code FROM crm.customers WHERE id = ANY($1)")
+                .bind(ids)
+                .fetch_all(conn)
+                .await?,
+        ))
+    }
 
     async fn context(
         conn: &mut PgConnection,

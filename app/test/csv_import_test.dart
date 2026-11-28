@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:tradocraft_app/app/api.dart';
 import 'package:tradocraft_app/features/customers/customers_page.dart';
 import 'package:tradocraft_app/features/field/offline/kv_store.dart';
@@ -72,7 +73,10 @@ Future<void> pumpPage(
       ],
       child: MaterialApp(
         locale: const Locale('en'),
-        localizationsDelegates: [AppLocalizations.delegate, ...GlobalMaterialLocalizations.delegates],
+        localizationsDelegates: [
+          AppLocalizations.delegate,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
         supportedLocales: AppLocalizations.supportedLocales,
         home: const Scaffold(body: CustomersPage()),
       ),
@@ -84,7 +88,7 @@ Future<void> pumpPage(
 Future<void> openImport(WidgetTester tester) async {
   await tester.tap(find.byTooltip('Import and export'));
   await tester.pumpAndSettle();
-  await tester.tap(find.text('Import from file'));
+  await tester.tap(find.text('Re-import an exported file…'));
   await tester.pumpAndSettle();
 }
 
@@ -105,7 +109,7 @@ void main() {
     expect(find.text('Export as CSV'), findsOneWidget);
     expect(find.text('Export as Excel (XLSX)'), findsOneWidget);
     expect(find.text('Export as OpenDocument (ODS)'), findsOneWidget);
-    expect(find.text('Import from file'), findsOneWidget);
+    expect(find.text('Re-import an exported file…'), findsOneWidget);
   });
 
   testWidgets('without write permission only export is offered', (
@@ -118,7 +122,7 @@ void main() {
     await tester.tap(find.byTooltip('Import and export'));
     await tester.pumpAndSettle();
     expect(find.text('Export as CSV'), findsOneWidget);
-    expect(find.text('Import from file'), findsNothing);
+    expect(find.text('Re-import an exported file…'), findsNothing);
   });
 
   testWidgets('without any permission there is no menu', (tester) async {
@@ -238,6 +242,137 @@ void main() {
     expect(find.text('Duplicate code'), findsOneWidget);
     expect(find.text('Row 5'), findsOneWidget);
     expect(tester.widget<FilledButton>(importButton()).onPressed, isNull);
+  });
+
+  group('a file in another format', () {
+    Object? mismatch() => FakeStatus(
+      422,
+      report(
+        errors: [
+          {
+            'row': 1,
+            'column': 'customer_nr',
+            'message': 'unknown column; known columns are code, name',
+          },
+          {'row': 1, 'column': 'code', 'message': 'required column is missing'},
+        ],
+      ),
+    );
+
+    testWidgets('says so and points to Administration without the wizard', (
+      tester,
+    ) async {
+      await pumpPage(
+        tester,
+        http(dryRun: mismatch),
+        picked: csv('customer_nr;name\n1;A\n'),
+      );
+      await openImport(tester);
+      await choose(tester);
+      expect(find.byKey(const ValueKey('csv-header-mismatch')), findsOneWidget);
+      expect(
+        find.textContaining('Unknown columns: customer_nr.'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('ask an administrator to use Administration'),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('csv-open-wizard')), findsNothing);
+    });
+
+    testWidgets('ordinary row errors are not a format problem', (tester) async {
+      final h = http(
+        dryRun: () => FakeStatus(
+          422,
+          report(
+            errors: [
+              {'row': 3, 'column': 'vat_number', 'message': 'Invalid VAT'},
+            ],
+          ),
+        ),
+      );
+      await pumpPage(tester, h, picked: csv('code;name\nC1;A\n'));
+      await openImport(tester);
+      await choose(tester);
+      expect(find.byKey(const ValueKey('csv-header-mismatch')), findsNothing);
+    });
+
+    testWidgets('with imports.admin the menu and the dialog open the wizard', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1400, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final h = http(
+        perms: ['customers.read', 'customers.write', 'imports.admin'],
+        dryRun: mismatch,
+      );
+      final opened = <Uri>[];
+      final router = GoRouter(
+        routes: [
+          GoRoute(
+            path: '/',
+            builder: (_, _) => const Scaffold(body: CustomersPage()),
+          ),
+          GoRoute(
+            path: '/admin',
+            builder: (_, state) {
+              opened.add(state.uri);
+              return const Scaffold(body: Text('admin'));
+            },
+          ),
+        ],
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            dioProvider.overrideWithValue(fakeDio(h)),
+            importFilePickerProvider.overrideWithValue(
+              () async => csv('customer_nr;name\n1;A\n'),
+            ),
+          ],
+          child: MaterialApp.router(
+            routerConfig: router,
+            locale: const Locale('en'),
+            localizationsDelegates: [
+              AppLocalizations.delegate,
+              ...GlobalMaterialLocalizations.delegates,
+            ],
+            supportedLocales: AppLocalizations.supportedLocales,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // The menu offers both imports.
+      await tester.tap(find.byTooltip('Import and export'));
+      await tester.pumpAndSettle();
+      expect(find.text('Import…'), findsOneWidget);
+      expect(find.text('Re-import an exported file…'), findsOneWidget);
+
+      // The strict import of a foreign file offers the wizard.
+      await tester.tap(find.text('Re-import an exported file…'));
+      await tester.pumpAndSettle();
+      await choose(tester);
+      await tester.tap(find.byKey(const ValueKey('csv-open-wizard')));
+      await tester.pumpAndSettle();
+      expect(find.text('admin'), findsOneWidget);
+      expect(opened.single.queryParameters, {
+        'tab': 'import',
+        'entity': 'customers',
+      });
+
+      // The menu entry goes there directly.
+      router.go('/');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Import and export'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Import…'));
+      await tester.pumpAndSettle();
+      expect(opened, hasLength(2));
+      expect(opened.last.queryParameters['entity'], 'customers');
+    });
   });
 
   testWidgets('long error lists are capped', (tester) async {
@@ -382,7 +517,10 @@ void main() {
         ],
         child: MaterialApp(
           locale: const Locale('en'),
-          localizationsDelegates: [AppLocalizations.delegate, ...GlobalMaterialLocalizations.delegates],
+          localizationsDelegates: [
+            AppLocalizations.delegate,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
           supportedLocales: AppLocalizations.supportedLocales,
           home: Builder(
             builder: (context) => TextButton(
@@ -432,7 +570,10 @@ void main() {
         ],
         child: MaterialApp(
           locale: const Locale('en'),
-          localizationsDelegates: [AppLocalizations.delegate, ...GlobalMaterialLocalizations.delegates],
+          localizationsDelegates: [
+            AppLocalizations.delegate,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
           supportedLocales: AppLocalizations.supportedLocales,
           home: Scaffold(
             body: CsvImportDialog(
@@ -465,70 +606,78 @@ void main() {
   });
 
   group('pickFileWithRememberedDirectory', () {
-    test('remembers the chosen folder and reuses it on subsequent picks', () async {
-      final store = MemoryKvStore();
-      final seenInitialDirs = <String?>[];
-      var existingDirs = <String>{'/imports/2026'};
+    test(
+      'remembers the chosen folder and reuses it on subsequent picks',
+      () async {
+        final store = MemoryKvStore();
+        final seenInitialDirs = <String?>[];
+        var existingDirs = <String>{'/imports/2026'};
 
-      Future<PickedFile?> pick({String? returnPath}) =>
-          pickFileWithRememberedDirectory(
-            importFileTypes,
-            store: store,
-            dirExists: (path) async => existingDirs.contains(path),
-            opener: ({
-              List<XTypeGroup> acceptedTypeGroups = const [],
-              String? initialDirectory,
-            }) async {
-              seenInitialDirs.add(initialDirectory);
-              if (returnPath == null) return null;
-              return XFile.fromData(
+        Future<PickedFile?> pick({String? returnPath}) =>
+            pickFileWithRememberedDirectory(
+              importFileTypes,
+              store: store,
+              dirExists: (path) async => existingDirs.contains(path),
+              opener:
+                  ({
+                    List<XTypeGroup> acceptedTypeGroups = const [],
+                    String? initialDirectory,
+                  }) async {
+                    seenInitialDirs.add(initialDirectory);
+                    if (returnPath == null) return null;
+                    return XFile.fromData(
+                      Uint8List.fromList(utf8.encode('a;b\n1;2\n')),
+                      name: 'customers.csv',
+                      path: returnPath,
+                    );
+                  },
+            );
+
+        // First pick: no saved directory yet.
+        final first = await pick(returnPath: '/imports/2026/customers.csv');
+        expect(first?.name, 'customers.csv');
+        expect(seenInitialDirs.last, isNull);
+        expect(await store.get(lastImportDirectoryKey), '/imports/2026');
+
+        // Second pick: reuses the remembered directory, even if user cancels.
+        final cancelled = await pick();
+        expect(cancelled, isNull);
+        expect(seenInitialDirs.last, '/imports/2026');
+        expect(await store.get(lastImportDirectoryKey), '/imports/2026');
+
+        // Third pick: choosing from another folder updates the remembered directory.
+        existingDirs.add('/imports/archive');
+        await pick(returnPath: '/imports/archive/products.xlsx');
+        expect(seenInitialDirs.last, '/imports/2026');
+        expect(await store.get(lastImportDirectoryKey), '/imports/archive');
+
+        // Fourth pick: if the remembered folder no longer exists, falls back to null.
+        existingDirs.remove('/imports/archive');
+        await pick();
+        expect(seenInitialDirs.last, isNull);
+      },
+    );
+
+    test(
+      'still returns the selected file when saving the folder fails',
+      () async {
+        final failingStore = _FailingSetKvStore();
+        final picked = await pickFileWithRememberedDirectory(
+          importFileTypes,
+          store: failingStore,
+          opener:
+              ({
+                List<XTypeGroup> acceptedTypeGroups = const [],
+                String? initialDirectory,
+              }) async => XFile.fromData(
                 Uint8List.fromList(utf8.encode('a;b\n1;2\n')),
                 name: 'customers.csv',
-                path: returnPath,
-              );
-            },
-          );
-
-      // First pick: no saved directory yet.
-      final first = await pick(returnPath: '/imports/2026/customers.csv');
-      expect(first?.name, 'customers.csv');
-      expect(seenInitialDirs.last, isNull);
-      expect(await store.get(lastImportDirectoryKey), '/imports/2026');
-
-      // Second pick: reuses the remembered directory, even if user cancels.
-      final cancelled = await pick();
-      expect(cancelled, isNull);
-      expect(seenInitialDirs.last, '/imports/2026');
-      expect(await store.get(lastImportDirectoryKey), '/imports/2026');
-
-      // Third pick: choosing from another folder updates the remembered directory.
-      existingDirs.add('/imports/archive');
-      await pick(returnPath: '/imports/archive/products.xlsx');
-      expect(seenInitialDirs.last, '/imports/2026');
-      expect(await store.get(lastImportDirectoryKey), '/imports/archive');
-
-      // Fourth pick: if the remembered folder no longer exists, falls back to null.
-      existingDirs.remove('/imports/archive');
-      await pick();
-      expect(seenInitialDirs.last, isNull);
-    });
-
-    test('still returns the selected file when saving the folder fails', () async {
-      final failingStore = _FailingSetKvStore();
-      final picked = await pickFileWithRememberedDirectory(
-        importFileTypes,
-        store: failingStore,
-        opener: ({
-          List<XTypeGroup> acceptedTypeGroups = const [],
-          String? initialDirectory,
-        }) async => XFile.fromData(
-          Uint8List.fromList(utf8.encode('a;b\n1;2\n')),
-          name: 'customers.csv',
-          path: '/imports/2026/customers.csv',
-        ),
-      );
-      expect(picked?.name, 'customers.csv');
-    });
+                path: '/imports/2026/customers.csv',
+              ),
+        );
+        expect(picked?.name, 'customers.csv');
+      },
+    );
   });
 }
 
