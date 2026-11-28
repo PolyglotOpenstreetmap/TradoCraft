@@ -19,6 +19,8 @@ use crate::pages::customers::CustomersPage;
 use crate::pages::delivery::detail::DeliveryDetailPage;
 use crate::pages::delivery::settings::DeliverySettingsPage;
 use crate::pages::delivery::DeliveriesPage;
+use crate::pages::finance::supplier_invoice_detail::SupplierInvoiceDetailPage;
+use crate::pages::finance::FinancePage;
 use crate::pages::helpdesk::HelpdeskPage;
 use crate::pages::home::HomePage;
 use crate::pages::inventory::counts::{StockCountDetailPage, StockCountsPage};
@@ -441,7 +443,15 @@ pub fn App() -> impl IntoView {
                     path=path!("/finance")
                     view=|| view! {
                         <AppShell>
-                            <PlaceholderPage title="Finance" route="/finance" />
+                            <FinancePage />
+                        </AppShell>
+                    }
+                />
+                <Route
+                    path=path!("/supplier-invoices/:id")
+                    view=|| view! {
+                        <AppShell>
+                            <SupplierInvoiceDetailPage />
                         </AppShell>
                     }
                 />

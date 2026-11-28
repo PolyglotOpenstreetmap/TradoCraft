@@ -9,10 +9,12 @@ pub mod audit;
 pub mod auth;
 pub mod chatter;
 pub mod client;
+pub mod customer_billing;
 pub mod customers;
 pub mod delivery;
 pub mod engineering;
 pub mod error;
+pub mod finance;
 pub mod helpdesk;
 pub mod identity;
 pub mod imports;
@@ -51,6 +53,14 @@ pub use chatter::{
     ListThreadParams, RecordKind, ThreadItem, ThreadPage,
 };
 pub use client::Client;
+pub use customer_billing::{
+    BillingDocument, BillingLine, BillingParty, BillingSummary, CreditDraftInput,
+    CreditDraftLineInput, InvoiceDraftInput, InvoiceDraftLineInput, LegacyInvoiceInput,
+    LegacyInvoiceLineInput, ListCustomerInvoicesParams, RebateAssignment, RebateAssignmentInput,
+    RebateHistoricalInput, RebateHistoricalTotal, RebateProgress, RebateRateApprovalInput,
+    RebateRateReview, RebateSchedule, RebateScheduleInput, RebateSettings, RebateTier,
+    RebateWording,
+};
 pub use customers::{
     CreateCustomerRequest, Customer, CustomerInput, CustomerPage, ListCustomersParams,
     UpdateCustomerRequest,
@@ -62,6 +72,12 @@ pub use delivery::{
     SerialUnitParams, ShipDeliveryInput, UpdateDeliveryInput,
 };
 pub use error::{ApiError, ErrorBody};
+pub use finance::{
+    ApproveInvoiceInput, DisputeInvoiceInput, FinanceSettings, InvoiceDetail, InvoiceLine,
+    InvoiceLineInput, InvoicePage, InvoiceSummary, LineMatch, LineStatus,
+    ListSupplierInvoicesParams, MarkPaidInput, MatchReport, NewInvoiceInput,
+    UpdateFinanceSettingsInput, UpdateInvoiceInput,
+};
 pub use helpdesk::{
     AnswerText, CreateTicketInput, EscalateInput, LibraryPdf, ListPreparedAnswersParams,
     ListTicketsParams, NoteInput, PreparedAnswer, ReplyInput, TagInput, TargetState, TicketArticle,
