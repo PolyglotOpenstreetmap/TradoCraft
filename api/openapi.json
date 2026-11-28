@@ -48079,23 +48079,40 @@
             "type": "string"
           },
           "filters": {
-            "type": "array",
+            "type": [
+              "array",
+              "null"
+            ],
             "items": {
               "$ref": "#/components/schemas/RowFilter"
             },
-            "description": "Conditions that skip a row of the file; none when absent."
+            "description": "Conditions that skip a row; absent keeps those of an existing mapping, `[]` removes them."
           },
           "match_on": {
-            "$ref": "#/components/schemas/MatchOn",
-            "description": "How a run with this mapping matches rows; `key` when absent (ADR 0103)."
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MatchOn",
+                "description": "How runs match rows (ADR 0103); absent keeps it (`key` if new or `external_id` unmapped)."
+              }
+            ]
           },
           "name": {
             "type": "string",
             "description": "Saving under an existing name replaces that mapping."
           },
           "on_duplicate": {
-            "$ref": "#/components/schemas/OnDuplicate",
-            "description": "What to do with rows that have the same key; `error` when absent."
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/OnDuplicate",
+                "description": "The rule for duplicate keys; absent keeps that of an existing mapping (`error` if new)."
+              }
+            ]
           }
         }
       },

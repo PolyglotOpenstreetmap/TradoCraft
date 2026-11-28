@@ -1406,8 +1406,20 @@ async fn a_saved_mapping_keeps_its_conditions_and_duplicate_rule(db: PgPool) {
     assert_eq!(list[0]["filters"], m["filters"]);
     assert_eq!(list[0]["on_duplicate"], "last");
 
-    // An old client that does not know them saves the defaults.
+    // A client that does not know them (the web UI) keeps them when it saves the columns.
     let (_, m) = put(json!({"entity": "customers", "name": "Filtered",
+        "columns": status_mapping()}))
+    .await;
+    assert_eq!(m["filters"], list[0]["filters"]);
+    assert_eq!(m["on_duplicate"], "last");
+    // Sent explicitly, the defaults replace them.
+    let (_, m) = put(json!({"entity": "customers", "name": "Filtered",
+        "columns": status_mapping(), "filters": [], "on_duplicate": "error"}))
+    .await;
+    assert_eq!(m["filters"], json!([]));
+    assert_eq!(m["on_duplicate"], "error");
+    // A new mapping saved without them gets the defaults.
+    let (_, m) = put(json!({"entity": "customers", "name": "Plain",
         "columns": status_mapping()}))
     .await;
     assert_eq!(m["filters"], json!([]));

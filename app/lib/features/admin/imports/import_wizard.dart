@@ -548,10 +548,13 @@ class ImportWizard extends Notifier<WizardState> {
         columns: pairs,
         entity: e.key,
         name: name,
-        // Absent means none and `error` to the server; old servers do not know them.
-        filters: state.filters.isEmpty ? null : state.filters,
-        onDuplicate: _sentRule,
-        matchOn: matchOnValue(state.sentMatchOn),
+        // Sent even when they are the defaults: the server keeps the stored settings of a
+        // mapping when they are absent, and these replace them.
+        filters: state.filters,
+        onDuplicate: state.onDuplicate,
+        matchOn: state.sentMatchOn == matchOnExternalId
+            ? MatchOn.externalId
+            : MatchOn.key,
       ),
     );
     if (ref.mounted) await refreshSaved();

@@ -27,18 +27,18 @@ class MappingInput {
   final List<ColumnPair> columns;
   final String entity;
 
-  /// Conditions that skip a row of the file; none when absent.
+  /// Conditions that skip a row; absent keeps those of an existing mapping, `[]` removes them.
   @JsonKey(includeIfNull: false)
   final List<RowFilter>? filters;
 
-  /// How a run with this mapping matches rows; `key` when absent (ADR 0103).
+  /// How runs match rows (ADR 0103); absent keeps it (`key` if new or `external_id` unmapped).
   @JsonKey(includeIfNull: false,name: 'match_on')
   final MatchOn? matchOn;
 
   /// Saving under an existing name replaces that mapping.
   final String name;
 
-  /// What to do with rows that have the same key; `error` when absent.
+  /// The rule for duplicate keys; absent keeps that of an existing mapping (`error` if new).
   @JsonKey(includeIfNull: false,name: 'on_duplicate')
   final OnDuplicate? onDuplicate;
 

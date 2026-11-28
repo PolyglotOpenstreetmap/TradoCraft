@@ -14,7 +14,7 @@ use tradocraft_core::csv_io::{self, RowError};
 use tradocraft_core::files::clean_filename;
 use tradocraft_core::import::{
     download, read_raw, sheet_names, write, BinaryFile, ExportParams, Format, ImportDescription,
-    Limits, MatchOn, OnDuplicate, RowFilter,
+    Limits, MatchOn, OnDuplicate, RowFilter, EXTERNAL_ID,
 };
 use tradocraft_core::{new_id, AppError, AppResult, AppState, CurrentUser, Permission};
 use utoipa::{IntoParams, ToSchema};
@@ -147,15 +147,15 @@ pub struct MappingInput {
     /// Saving under an existing name replaces that mapping.
     pub name: String,
     pub columns: Vec<ColumnPair>,
-    /// Conditions that skip a row of the file; none when absent.
+    /// Conditions that skip a row; absent keeps those of an existing mapping, `[]` removes them.
     #[serde(default)]
-    pub filters: Vec<RowFilter>,
-    /// What to do with rows that have the same key; `error` when absent.
+    pub filters: Option<Vec<RowFilter>>,
+    /// The rule for duplicate keys; absent keeps that of an existing mapping (`error` if new).
     #[serde(default)]
-    pub on_duplicate: OnDuplicate,
-    /// How a run with this mapping matches rows; `key` when absent (ADR 0103).
+    pub on_duplicate: Option<OnDuplicate>,
+    /// How runs match rows (ADR 0103); absent keeps it (`key` if new or `external_id` unmapped).
     #[serde(default)]
-    pub match_on: MatchOn,
+    pub match_on: Option<MatchOn>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -634,9 +634,17 @@ async fn save_mapping(
     let key = entity.describe().key.clone();
     let name = mapping::clean_name(&input.name)?;
     let columns = mapping::validate(&entity, &input.columns)?;
-    let filters = mapping::validate_filters(&input.filters)?;
-    let on_duplicate = input.on_duplicate;
-    mapping::validate_match_on(&entity, Some(&columns), input.match_on)?;
+    // Settings absent from the request keep the stored ones: clients that do not know a setting
+    // must not reset it by saving the columns.
+    let filters = input
+        .filters
+        .as_deref()
+        .map(mapping::validate_filters)
+        .transpose()?;
+    if let Some(match_on) = input.match_on {
+        mapping::validate_match_on(&entity, Some(&columns), match_on)?;
+    }
+    let maps_external_id = columns.iter().any(|c| c.field == EXTERNAL_ID);
     let mut tx = state.db.begin().await?;
     let (saved, inserted): (ImportMapping, bool) = {
         #[derive(FromRow)]
@@ -649,10 +657,14 @@ async fn save_mapping(
             "INSERT INTO core.import_mappings
                 (id, company_id, entity, name, columns, created_by, filters, on_duplicate,
                  match_on)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+             VALUES ($1, $2, $3, $4, $5, $6, COALESCE($7, '[]'::jsonb), COALESCE($8, 'error'),
+                     COALESCE($9, 'key'))
              ON CONFLICT (company_id, entity, name)
-             DO UPDATE SET columns = EXCLUDED.columns, filters = EXCLUDED.filters,
-                           on_duplicate = EXCLUDED.on_duplicate, match_on = EXCLUDED.match_on,
+             DO UPDATE SET columns = EXCLUDED.columns,
+                           filters = COALESCE($7, core.import_mappings.filters),
+                           on_duplicate = COALESCE($8, core.import_mappings.on_duplicate),
+                           match_on = COALESCE($9, CASE WHEN $10 THEN core.import_mappings.match_on
+                                                        ELSE 'key' END),
                            updated_at = now()
              RETURNING id, entity, name, columns, filters, on_duplicate, created_at, updated_at,
                        match_on,
@@ -664,9 +676,10 @@ async fn save_mapping(
         .bind(&name)
         .bind(sqlx::types::Json(&columns))
         .bind(user.user_id)
-        .bind(sqlx::types::Json(&filters))
-        .bind(on_duplicate.as_str())
-        .bind(input.match_on.as_str())
+        .bind(filters.as_ref().map(sqlx::types::Json))
+        .bind(input.on_duplicate.map(OnDuplicate::as_str))
+        .bind(input.match_on.map(MatchOn::as_str))
+        .bind(maps_external_id)
         .fetch_one(&mut *tx)
         .await?;
         (row.mapping, row.inserted)
@@ -681,9 +694,9 @@ async fn save_mapping(
             "entity": key,
             "name": name,
             "columns": columns,
-            "filters": filters,
-            "on_duplicate": on_duplicate,
-            "match_on": input.match_on,
+            "filters": saved.filters,
+            "on_duplicate": saved.on_duplicate,
+            "match_on": saved.match_on,
         }),
     )
     .await?;

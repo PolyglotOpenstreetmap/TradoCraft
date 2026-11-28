@@ -787,9 +787,10 @@ impl Wizard {
             entity,
             name: name.clone(),
             columns,
-            filters: Vec::new(),
-            on_duplicate: Default::default(),
-            match_on: Default::default(),
+            // This screen does not edit them: the server keeps what the mapping has.
+            filters: None,
+            on_duplicate: None,
+            match_on: None,
         };
         spawn_api(
             self.ctx,

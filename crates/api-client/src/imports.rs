@@ -255,12 +255,16 @@ pub struct MappingInput {
     pub entity: String,
     pub name: String,
     pub columns: Vec<ColumnPair>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub filters: Vec<RowFilter>,
-    #[serde(default, skip_serializing_if = "OnDuplicate::is_error")]
-    pub on_duplicate: OnDuplicate,
-    #[serde(default, skip_serializing_if = "MatchOn::is_key")]
-    pub match_on: MatchOn,
+    /// None leaves the conditions of an existing mapping as they are (none for a new one); an
+    /// empty list removes them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub filters: Option<Vec<RowFilter>>,
+    /// None leaves the rule of an existing mapping as it is (`error` for a new one).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on_duplicate: Option<OnDuplicate>,
+    /// None leaves the setting of an existing mapping as it is (`key` for a new one).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub match_on: Option<MatchOn>,
 }
 
 /// Starts a run (OpenAPI schema `CreateJob`).
@@ -468,5 +472,31 @@ mod tests {
         assert!(serde_json::to_string(&by_ref)
             .unwrap()
             .contains(r#""match_on":"external_id""#));
+    }
+
+    #[test]
+    fn mapping_input_leaves_out_only_what_is_not_set() {
+        let keep = MappingInput {
+            entity: "customers".into(),
+            name: "Mine".into(),
+            columns: Vec::new(),
+            filters: None,
+            on_duplicate: None,
+            match_on: None,
+        };
+        assert_eq!(
+            serde_json::to_string(&keep).unwrap(),
+            r#"{"entity":"customers","name":"Mine","columns":[]}"#
+        );
+        let reset = MappingInput {
+            filters: Some(Vec::new()),
+            on_duplicate: Some(OnDuplicate::Error),
+            match_on: Some(MatchOn::Key),
+            ..keep
+        };
+        let v = serde_json::to_value(&reset).unwrap();
+        assert_eq!(v["filters"], serde_json::json!([]));
+        assert_eq!(v["on_duplicate"], "error");
+        assert_eq!(v["match_on"], "key");
     }
 }

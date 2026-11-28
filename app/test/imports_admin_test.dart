@@ -840,6 +840,10 @@ void main() {
           {'column': 'name', 'field': 'name'},
           {'column': 'city', 'field': 'city'},
         ],
+        // Sent as they are, so that saving resets what an earlier save stored.
+        'filters': <Object?>[],
+        'on_duplicate': 'error',
+        'match_on': 'key',
       });
       expect(find.text('Mapping Mine saved'), findsOneWidget);
       // The same name as a saved one: asks first.

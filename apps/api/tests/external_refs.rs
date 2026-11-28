@@ -451,6 +451,93 @@ async fn mappings_and_jobs_check_the_reserved_fields(db: PgPool) {
 }
 
 #[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
+async fn saving_a_mapping_without_the_newer_settings_keeps_them(db: PgPool) {
+    let app = setup(db.clone()).await;
+    let put = |body: Value| {
+        let app = app.clone();
+        async move {
+            let (status, m) = call(
+                &app,
+                ADMIN,
+                Method::PUT,
+                "/api/v1/imports/mappings",
+                Some(body),
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "{m}");
+            m
+        }
+    };
+    let filters = json!([{"column": "Name", "op": "empty"}]);
+    let m = put(json!({
+        "entity": "products", "name": "Old system", "columns": product_mapping(),
+        "filters": filters, "on_duplicate": "first", "match_on": "external_id",
+    }))
+    .await;
+    assert_eq!(m["match_on"], "external_id");
+
+    // What the web UI sends: the columns only. Everything else stays.
+    let m = put(json!({
+        "entity": "products", "name": "Old system", "columns": product_mapping(),
+    }))
+    .await;
+    assert_eq!(m["filters"], filters);
+    assert_eq!(m["on_duplicate"], "first");
+    assert_eq!(m["match_on"], "external_id");
+    let (_, list) = call(
+        &app,
+        ADMIN,
+        Method::GET,
+        "/api/v1/imports/mappings?entity=products",
+        None,
+    )
+    .await;
+    assert_eq!(list[0]["match_on"], "external_id");
+    assert_eq!(list[0]["filters"], filters);
+    assert_eq!(list[0]["on_duplicate"], "first");
+
+    // Columns without external_id cannot match on it: the kept setting falls back to the key.
+    let by_code = json!([
+        {"column": "Article", "field": "code"},
+        {"column": "Name", "field": "name"}
+    ]);
+    let m = put(json!({"entity": "products", "name": "Old system", "columns": by_code})).await;
+    assert_eq!(m["match_on"], "key");
+    assert_eq!(m["filters"], filters);
+    assert_eq!(m["on_duplicate"], "first");
+
+    // Explicit values replace the stored ones, an empty list included.
+    let m = put(json!({
+        "entity": "products", "name": "Old system", "columns": product_mapping(),
+        "filters": [], "on_duplicate": "error", "match_on": "external_id",
+    }))
+    .await;
+    assert_eq!(m["filters"], json!([]));
+    assert_eq!(m["on_duplicate"], "error");
+    assert_eq!(m["match_on"], "external_id");
+    let m = put(json!({
+        "entity": "products", "name": "Old system", "columns": product_mapping(),
+        "match_on": "key",
+    }))
+    .await;
+    assert_eq!(m["match_on"], "key");
+
+    // An explicit external_id is still checked against the columns.
+    let (status, _) = call(
+        &app,
+        ADMIN,
+        Method::PUT,
+        "/api/v1/imports/mappings",
+        Some(json!({
+            "entity": "products", "name": "Old system", "columns": by_code,
+            "match_on": "external_id",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+}
+
+#[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
 async fn references_are_read_and_removed_with_the_entity_permissions(db: PgPool) {
     let app = setup(db.clone()).await;
     run(&app, FIRST, "key", false).await;
