@@ -19,10 +19,16 @@ use tradocraft_web_ui::components::table::{EntityTable, FilterChip, TableColumn,
 use tradocraft_web_ui::components::tabs::{SegmentTab, SegmentedTabs};
 use tradocraft_web_ui::components::tutorial_overlay::TutorialOverlay;
 use tradocraft_web_ui::pages::admin::AdminPage;
+use tradocraft_web_ui::pages::delivery::DeliveriesPage;
+use tradocraft_web_ui::pages::finance::FinancePage;
 use tradocraft_web_ui::pages::home::HomePage;
+use tradocraft_web_ui::pages::inventory::InventoryPage;
 use tradocraft_web_ui::pages::login::LoginPage;
+use tradocraft_web_ui::pages::price_lists::PriceListsPage;
 use tradocraft_web_ui::pages::products::ProductsPage;
+use tradocraft_web_ui::pages::purchasing::PurchasingPage;
 use tradocraft_web_ui::pages::setup::SetupPage;
+use tradocraft_web_ui::pages::shipping::ShippingPage;
 use tradocraft_web_ui::state::{ActiveSession, AppContext, WorkspaceTab};
 use tradocraft_web_ui::tutorial::TutorialState;
 use wasm_bindgen::JsCast;
@@ -556,7 +562,7 @@ async fn modal_and_confirm_dialog_open_confirm_and_close() {
     open.set(true);
     tick().await;
     assert!(guard.query("[data-target=\"edit-modal\"]").is_some());
-    guard.press_key("[data-target=\"edit-modal\"]", "Escape");
+    guard.dispatch("[data-target=\"edit-modal-backdrop\"]", "cancel");
     tick().await;
     assert!(guard.query("[data-target=\"edit-modal\"]").is_none());
 
@@ -883,5 +889,184 @@ async fn workspace_tab_mounts_real_record_detail_view() {
         .is_some());
     assert!(guard
         .query("[data-target=\"record-detail-customer\"]")
+        .is_some());
+}
+
+#[wasm_bindgen_test]
+async fn purchasing_hub_renders_with_segments_for_purchasing_read() {
+    let guard = ContainerGuard::new();
+    let ctx = AppContext::new();
+    ctx.session.set(Some(ActiveSession {
+        connection: ConnectionMode::MockDemo,
+        me: me_with(&["purchasing.read"]),
+    }));
+    let _handle = leptos::mount::mount_to(guard.el().clone(), move || {
+        provide_context(ctx);
+        view! {
+            <Router>
+                <PurchasingPage />
+            </Router>
+        }
+    });
+    tick().await;
+
+    assert!(guard.query("[data-target=\"purchasing-hub\"]").is_some());
+    assert!(guard
+        .query("[data-target=\"purchasing-segments\"]")
+        .is_some());
+    assert!(guard
+        .query("[data-target=\"purchasing-segments-suppliers\"]")
+        .is_some());
+    assert!(guard
+        .query("[data-target=\"purchasing-segments-orders\"]")
+        .is_some());
+
+    guard.click("[data-target=\"purchasing-segments-orders\"]");
+    tick().await;
+    assert!(guard.query("[data-target=\"po-list-page\"]").is_some());
+}
+
+#[wasm_bindgen_test]
+async fn inventory_hub_renders_with_segments_for_inventory_read() {
+    let guard = ContainerGuard::new();
+    let ctx = AppContext::new();
+    ctx.session.set(Some(ActiveSession {
+        connection: ConnectionMode::MockDemo,
+        me: me_with(&["inventory.read"]),
+    }));
+    let _handle = leptos::mount::mount_to(guard.el().clone(), move || {
+        provide_context(ctx);
+        view! {
+            <Router>
+                <InventoryPage />
+            </Router>
+        }
+    });
+    tick().await;
+
+    assert!(guard.query("[data-target=\"stock-page\"]").is_some());
+    assert!(guard
+        .query("[data-target=\"stock-nav-warehouses\"]")
+        .is_some());
+    assert!(guard.query("[data-target=\"stock-nav-counts\"]").is_some());
+}
+
+#[wasm_bindgen_test]
+async fn deliveries_and_shipping_pages_render_for_permitted_users() {
+    let guard = ContainerGuard::new();
+    let ctx = AppContext::new();
+    ctx.session.set(Some(ActiveSession {
+        connection: ConnectionMode::MockDemo,
+        me: me_with(&["delivery.read", "shipping.manage"]),
+    }));
+    let _handle = leptos::mount::mount_to(guard.el().clone(), move || {
+        provide_context(ctx);
+        view! {
+            <Router>
+                <div>
+                    <DeliveriesPage />
+                    <ShippingPage />
+                </div>
+            </Router>
+        }
+    });
+    tick().await;
+
+    assert!(guard.query("[data-target=\"deliveries-page\"]").is_some());
+    assert!(guard.query("[data-target=\"shipping-page\"]").is_some());
+}
+
+#[wasm_bindgen_test]
+async fn price_lists_page_renders_for_price_lists_read() {
+    let guard = ContainerGuard::new();
+    let ctx = AppContext::new();
+    ctx.session.set(Some(ActiveSession {
+        connection: ConnectionMode::MockDemo,
+        me: me_with(&["price_lists.read"]),
+    }));
+    let _handle = leptos::mount::mount_to(guard.el().clone(), move || {
+        provide_context(ctx);
+        view! {
+            <Router>
+                <PriceListsPage />
+            </Router>
+        }
+    });
+    tick().await;
+
+    assert!(guard.query("[data-target=\"price-lists-page\"]").is_some());
+}
+
+#[wasm_bindgen_test]
+async fn finance_hub_gates_segments_by_permission_and_switches_tabs() {
+    // With only finance.read, only Supplier Invoices is permitted so SegmentedTabs hides itself.
+    let single_guard = ContainerGuard::new();
+    let single_ctx = AppContext::new();
+    single_ctx.session.set(Some(ActiveSession {
+        connection: ConnectionMode::MockDemo,
+        me: me_with(&["finance.read"]),
+    }));
+    let _single = leptos::mount::mount_to(single_guard.el().clone(), move || {
+        provide_context(single_ctx);
+        view! {
+            <Router>
+                <FinancePage />
+            </Router>
+        }
+    });
+    tick().await;
+    assert!(single_guard
+        .query("[data-target=\"finance-page\"]")
+        .is_some());
+    assert!(single_guard
+        .query("[data-target=\"finance-segments\"]")
+        .is_none());
+    assert!(single_guard
+        .query("[data-target=\"supplier-invoices-section\"]")
+        .is_some());
+
+    // With all 4 Finance permissions, all 4 segments render and switch views cleanly.
+    let guard = ContainerGuard::new();
+    let ctx = AppContext::new();
+    ctx.session.set(Some(ActiveSession {
+        connection: ConnectionMode::MockDemo,
+        me: me_with(&[
+            "finance.read",
+            "billing.read",
+            "rebates.admin",
+            "finance.approve",
+        ]),
+    }));
+    let _handle = leptos::mount::mount_to(guard.el().clone(), move || {
+        provide_context(ctx);
+        view! {
+            <Router>
+                <FinancePage />
+            </Router>
+        }
+    });
+    tick().await;
+
+    assert!(guard.query("[data-target=\"finance-segments\"]").is_some());
+    assert!(guard
+        .query("[data-target=\"supplier-invoices-section\"]")
+        .is_some());
+
+    guard.click("[data-target=\"finance-segments-customer-invoices\"]");
+    tick().await;
+    assert!(guard
+        .query("[data-target=\"customer-billing-section\"]")
+        .is_some());
+
+    guard.click("[data-target=\"finance-segments-customer-rebates\"]");
+    tick().await;
+    assert!(guard
+        .query("[data-target=\"customer-rebates-section\"]")
+        .is_some());
+
+    guard.click("[data-target=\"finance-segments-settings\"]");
+    tick().await;
+    assert!(guard
+        .query("[data-target=\"finance-settings-section\"]")
         .is_some());
 }

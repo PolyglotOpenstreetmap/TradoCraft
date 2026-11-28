@@ -9,9 +9,12 @@ pub mod audit;
 pub mod auth;
 pub mod chatter;
 pub mod client;
+pub mod customer_billing;
 pub mod customers;
+pub mod delivery;
 pub mod engineering;
 pub mod error;
+pub mod finance;
 pub mod helpdesk;
 pub mod identity;
 pub mod imports;
@@ -20,6 +23,7 @@ pub mod kb;
 pub mod mrp;
 pub mod opportunities;
 pub mod portal;
+pub mod price_lists;
 pub mod price_zones;
 pub mod production;
 pub mod products;
@@ -49,11 +53,31 @@ pub use chatter::{
     ListThreadParams, RecordKind, ThreadItem, ThreadPage,
 };
 pub use client::Client;
+pub use customer_billing::{
+    BillingDocument, BillingLine, BillingParty, BillingSummary, CreditDraftInput,
+    CreditDraftLineInput, InvoiceDraftInput, InvoiceDraftLineInput, LegacyInvoiceInput,
+    LegacyInvoiceLineInput, ListCustomerInvoicesParams, RebateAssignment, RebateAssignmentInput,
+    RebateHistoricalInput, RebateHistoricalTotal, RebateProgress, RebateRateApprovalInput,
+    RebateRateReview, RebateSchedule, RebateScheduleInput, RebateSettings, RebateTier,
+    RebateWording,
+};
 pub use customers::{
     CreateCustomerRequest, Customer, CustomerInput, CustomerPage, ListCustomersParams,
     UpdateCustomerRequest,
 };
+pub use delivery::{
+    CancelDeliveryInput, Closure, ClosureWarning, CreateDeliveryInput, DeliveryLineInput,
+    DeliveryNote, DeliveryNoteLine, DeliveryPage, DeliveryPdfParams, DeliverySettings,
+    DeliveryShipTo, DeliveryShipToInput, DeliverySummary, ListDeliveriesParams, SerialChoice,
+    SerialUnitParams, ShipDeliveryInput, UpdateDeliveryInput,
+};
 pub use error::{ApiError, ErrorBody};
+pub use finance::{
+    ApproveInvoiceInput, DisputeInvoiceInput, FinanceSettings, InvoiceDetail, InvoiceLine,
+    InvoiceLineInput, InvoicePage, InvoiceSummary, LineMatch, LineStatus,
+    ListSupplierInvoicesParams, MarkPaidInput, MatchReport, NewInvoiceInput,
+    UpdateFinanceSettingsInput, UpdateInvoiceInput,
+};
 pub use helpdesk::{
     AnswerText, CreateTicketInput, EscalateInput, LibraryPdf, ListPreparedAnswersParams,
     ListTicketsParams, NoteInput, PreparedAnswer, ReplyInput, TagInput, TargetState, TicketArticle,
@@ -68,11 +92,26 @@ pub use imports::{
     ColumnKind, ColumnPair, CreateJob, ImportColumn, ImportDescription, ImportFile, ImportJob,
     ImportJobPage, ImportMapping, ImportPreview, ListImportJobsParams, MappingInput, StoredError,
 };
+pub use inventory::{
+    AdjustmentInput, Allocation, BalanceDifference, Count, CountDetail, CountEntries, CountEntry,
+    CountInput, CountLine, CountPage, Integrity, IssueInput, LineAvailability, LineReservation,
+    ListCountsParams, ListLotsParams, ListMovesParams, ListProductStockParams,
+    ListReservationsParams, ListStockParams, Location, LocationInput, Lot, LotInput, MovePage,
+    OrderAvailability, ProductStock, ProductStockPage, ProductUom, ProductUomsInput, Rebuilt,
+    ReceiptInput, ReservationRow, ReserveInput, ReverseInput, StockMove, StockRow, StockRowPage,
+    TransferInput, Uom, UomInput, Warehouse, WarehouseInput,
+};
 pub use portal::{
     ConfirmPortalOrder, FileInfo, KbLanguageParams, ListPublicKbEntriesParams, LoginLinkInput,
     MessageInput, NewTicket, PortalMessage, PortalOrder, PortalOrderDetail, PortalOrderLine,
     PortalProfile, PortalSession, PortalTicket, PortalTicketDetail, ReaderCategory, ReaderEntry,
     ReaderImage, ReaderLink, ReaderSummary, SessionInput,
+};
+pub use price_lists::{
+    ExportPlanEntry, ExportPlanParams, ImportShortPosition, ImportTitleConflict, PerChapterParams,
+    PriceList, PriceListExport, PriceListExportInput, PriceListGroup, PriceListGroupInput,
+    PriceListInput, PriceListItem, PriceListItemInput, PriceListItemUpdate, PriceListSettings,
+    PriceListZone, PriceListZoneInput, RenderFormat, RenderPriceListParams,
 };
 pub use price_zones::{PriceZone, PriceZoneInput};
 pub use products::{
@@ -81,16 +120,20 @@ pub use products::{
 };
 pub use sales::{
     ConfirmOrderInput, ConfirmOrderRequest, ConvertInput, ConvertQuotationRequest,
-    CreateQuotationRequest, ListOrdersParams, ListQuotationsParams, Order, OrderEditInput,
-    OrderLine, OrderLineEdit, OrderPage, OrderRevisionInfo, OrderSummary, PercentBase, Quotation,
-    QuotationInput, QuotationLine, QuotationLineInput, QuotationPage, QuotationStatus,
-    QuotationSummary, SalesSuggestion, SalesWarning, UpdateQuotationRequest, VatGroup,
+    CreateQuotationRequest, ListOrdersParams, ListQuotationsParams, ListShippingRequestsParams,
+    MarkShippingRequestedInput, Order, OrderEditInput, OrderLine, OrderLineEdit, OrderPage,
+    OrderRevisionInfo, OrderSummary, PercentBase, Quotation, QuotationInput, QuotationLine,
+    QuotationLineInput, QuotationPage, QuotationStatus, QuotationSummary, SalesSuggestion,
+    SalesWarning, ShippingQuoteInput, ShippingRequest, UpdateQuotationRequest, VatGroup,
 };
 pub use setup::{AdminSummary, BootstrapRequest, BootstrapResult, ProvisionSpec, SetupStatus};
 pub use suppliers::{
-    CreateSupplierRequest, ListPurchaseOrdersParams, ListSuppliersParams, PurchaseOrderSummary,
-    SetSupplierProductInput, Supplier, SupplierInput, SupplierProduct, SupplierProductInput,
-    UpdateSupplierInput, UpdateSupplierRequest,
+    CreateSupplierRequest, GoodsReceiptDetail, GoodsReceiptLine, GoodsReceiptSummary,
+    ListPurchaseOrdersParams, ListSuppliersParams, NewPoLineInput, NewPurchaseOrderInput,
+    PurchaseOrderDetail, PurchaseOrderLine, PurchaseOrderSummary, ReceiveGoodsInput,
+    ReceiveGoodsLineInput, SetSupplierProductInput, Supplier, SupplierInput, SupplierProduct,
+    SupplierProductInput, UpdatePurchaseOrderInput, UpdateSupplierInput, UpdateSupplierRequest,
+    VatCheck, VatCheckParams, VatDuplicate, VatStatus, ViesLookup, ViesState,
 };
 pub use todo::{ListTodosParams, TodoCounts, TodoCreate, TodoItem, TodoPatch, TodoScope};
 pub use vat::{CountryVatRate, CountryVatRateInput};

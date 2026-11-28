@@ -1,0 +1,180 @@
+//! Delivery closure policy settings (`/delivery/settings`, gated on `delivery.admin`).
+
+use leptos::prelude::*;
+use leptos_router::components::A;
+use tradocraft_api_client::delivery::DeliverySettings;
+
+use crate::components::async_ops::{set_alive, spawn_api, RequestGuard};
+use crate::components::feedback::{Feedback, FeedbackView};
+use crate::components::shell::app_href;
+use crate::state::AppContext;
+
+pub const CLOSURE_POLICIES: &[(&str, &str, &str)] = &[
+    (
+        "warn",
+        "Warn",
+        "Planned date is saved when the customer has a closure, and a warning banner is shown.",
+    ),
+    (
+        "override",
+        "Override",
+        "Requires `delivery.override_closure` and an override reason to save on a customer closure.",
+    ),
+    (
+        "block",
+        "Block",
+        "Always refuses scheduling a delivery on a day when the customer is closed.",
+    ),
+];
+
+#[component]
+pub fn DeliverySettingsPage() -> impl IntoView {
+    let ctx = expect_context::<AppContext>();
+
+    let policy = RwSignal::new(Option::<String>::None);
+    let loading = RwSignal::new(false);
+    let saving = RwSignal::new(false);
+    let fb = Feedback::new();
+    let guard = RequestGuard::new();
+
+    let can_admin = Memo::new(move |_| {
+        ctx.session.with(|s| {
+            s.as_ref()
+                .is_some_and(|a| a.me.has_permission("delivery.admin"))
+        })
+    });
+
+    Effect::new(move |_| {
+        if !can_admin.get() {
+            return;
+        }
+        let token = guard.bump();
+        loading.set(true);
+        spawn_api(
+            ctx,
+            |client| async move { client.get_delivery_settings().await },
+            move |res| {
+                if !guard.is_current(token) {
+                    return;
+                }
+                set_alive(loading, false);
+                match res {
+                    Ok(s) => policy.set(Some(s.closure_policy)),
+                    Err(err) => {
+                        fb.fail(err.user_message());
+                    }
+                }
+            },
+        );
+    });
+
+    let save = Callback::new(move |()| {
+        let Some(p) = policy.get_untracked() else {
+            return;
+        };
+        saving.set(true);
+        fb.clear();
+        spawn_api(
+            ctx,
+            move |client| async move {
+                client
+                    .update_delivery_settings(&DeliverySettings { closure_policy: p })
+                    .await
+            },
+            move |res| {
+                set_alive(saving, false);
+                match res {
+                    Ok(saved) => {
+                        policy.set(Some(saved.closure_policy));
+                        fb.ok("Saved delivery settings.");
+                    }
+                    Err(err) => {
+                        fb.fail(err.user_message());
+                    }
+                }
+            },
+        );
+    });
+
+    view! {
+        <div data-target="delivery-settings-page" style="display: flex; flex-direction: column; gap: var(--space-md);">
+            <div class="tc-page-header">
+                <div>
+                    <div style="margin-bottom: var(--space-xs);">
+                        <A href=app_href("/delivery") attr:class="tc-btn tc-btn-ghost tc-btn-sm" attr:data-target="delivery-settings-back">
+                            "← Deliveries"
+                        </A>
+                    </div>
+                    <h1 class="tc-page-title">"Delivery Settings"</h1>
+                    <p class="tc-page-subtitle">"Configure how customer closures affect planned delivery dates"</p>
+                </div>
+            </div>
+
+            <FeedbackView fb=fb prefix="delivery-settings" dismissible=true />
+
+            <Show
+                when=move || can_admin.get()
+                fallback=move || view! {
+                    <div class="tc-card">
+                        <p style="margin: 0; color: var(--on-surface-variant);">
+                            "You need delivery.admin permission to manage delivery settings."
+                        </p>
+                    </div>
+                }
+            >
+                {move || match policy.get() {
+                    None => view! {
+                        <div class="tc-card">
+                            <p style="margin: 0; color: var(--on-surface-variant);">
+                                {if loading.get() { "Loading settings..." } else { "Unable to load settings." }}
+                            </p>
+                        </div>
+                    }.into_any(),
+                    Some(current) => view! {
+                        <div class="tc-card" style="max-width: 640px; display: flex; flex-direction: column; gap: var(--space-md);">
+                            <h2 style="margin: 0; font-size: 16px;">"Closure policy"</h2>
+                            <div style="display: flex; flex-direction: column; gap: var(--space-sm);">
+                                {CLOSURE_POLICIES.iter().map(|(val, title, desc)| {
+                                    let val_str = (*val).to_string();
+                                    let checked = current == *val;
+                                    let v = val_str.clone();
+                                    view! {
+                                        <label
+                                            class="tc-checkbox-row"
+                                            style="align-items: flex-start; padding: var(--space-sm); border: 1px solid var(--outline-variant); border-radius: var(--radius-sm);"
+                                            data-target=format!("closure-policy-{val}")
+                                        >
+                                            <input
+                                                type="radio"
+                                                name="closure-policy"
+                                                value=val_str
+                                                prop:checked=checked
+                                                disabled=move || saving.get()
+                                                on:change=move |_| policy.set(Some(v.clone()))
+                                            />
+                                            <div>
+                                                <div><strong>{*title}</strong></div>
+                                                <div style="font-size: 13px; color: var(--on-surface-variant);">{*desc}</div>
+                                            </div>
+                                        </label>
+                                    }
+                                }).collect_view()}
+                            </div>
+                            <div class="tc-form-actions">
+                                <button
+                                    type="button"
+                                    class="tc-btn tc-btn-primary"
+                                    data-target="delivery-settings-save"
+                                    disabled=move || saving.get()
+                                    on:click=move |_| save.run(())
+                                >
+                                    {move || if saving.get() { "Saving..." } else { "Save settings" }}
+                                </button>
+                            </div>
+                        </div>
+                    }.into_any(),
+                }}
+            </Show>
+        </div>
+    }
+}

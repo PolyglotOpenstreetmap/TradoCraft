@@ -498,7 +498,7 @@ pub fn HomePage() -> impl IntoView {
                             <section class="tc-card tc-home-card" data-target="home-card-purchasing">
                                 <div class="tc-home-card-head">
                                     <h2 class="tc-home-card-title">{move || tr("home.purchasing", "Purchase orders")}</h2>
-                                    <A href=app_href("/purchasing") attr:class="tc-btn tc-btn-ghost tc-btn-sm" attr:data-target="home-see-all-purchasing">
+                                    <A href=app_href("/purchasing?tab=orders") attr:class="tc-btn tc-btn-ghost tc-btn-sm" attr:data-target="home-see-all-purchasing">
                                         {move || tr("home.see_all", "See all")}
                                     </A>
                                 </div>
@@ -516,10 +516,17 @@ pub fn HomePage() -> impl IntoView {
                                                 {st.items.into_iter().map(|po| {
                                                     let label = format!("{} · {}", po.number, po.supplier_name);
                                                     let amount = format!("{} {}", po.currency, po.total);
+                                                    let pid = po.id;
                                                     view! {
-                                                        <li class="tc-home-list-item">
-                                                            <span>{label}</span>
-                                                            <span class="tc-badge tc-mono">{amount}</span>
+                                                        <li>
+                                                            <A
+                                                                href=app_href(&format!("/purchase-orders/{pid}"))
+                                                                attr:class="tc-home-list-item tc-home-list-btn"
+                                                                attr:data-target=format!("home-po-{pid}")
+                                                            >
+                                                                <span>{label}</span>
+                                                                <span class="tc-badge tc-mono">{amount}</span>
+                                                            </A>
                                                         </li>
                                                     }
                                                 }).collect_view()}

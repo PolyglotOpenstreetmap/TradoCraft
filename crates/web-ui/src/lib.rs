@@ -16,18 +16,32 @@ use crate::components::todo_widgets::setup_todo_counts_probe;
 use crate::pages::admin::AdminPage;
 use crate::pages::answers::AnswersPage;
 use crate::pages::customers::CustomersPage;
+use crate::pages::delivery::detail::DeliveryDetailPage;
+use crate::pages::delivery::settings::DeliverySettingsPage;
+use crate::pages::delivery::DeliveriesPage;
+use crate::pages::finance::supplier_invoice_detail::SupplierInvoiceDetailPage;
+use crate::pages::finance::FinancePage;
 use crate::pages::helpdesk::HelpdeskPage;
 use crate::pages::home::HomePage;
+use crate::pages::inventory::counts::{StockCountDetailPage, StockCountsPage};
+use crate::pages::inventory::product_stock::ProductStockPage;
+use crate::pages::inventory::warehouses::WarehousesPage;
+use crate::pages::inventory::InventoryPage;
 use crate::pages::kb::KbPage;
 use crate::pages::login::LoginPage;
 use crate::pages::orders::OrdersPage;
 use crate::pages::placeholder::PlaceholderPage;
 use crate::pages::portal::PortalPage;
+use crate::pages::price_lists::editor::PriceListEditorPage;
+use crate::pages::price_lists::PriceListsPage;
 use crate::pages::products::ProductsPage;
+use crate::pages::purchasing::order_detail::PurchaseOrderDetailPage;
+use crate::pages::purchasing::receipt_detail::GoodsReceiptDetailPage;
+use crate::pages::purchasing::PurchasingPage;
 use crate::pages::quotations::QuotationsPage;
 use crate::pages::record_detail::{DetailKind, RecordDetailPage};
 use crate::pages::setup::SetupPage;
-use crate::pages::suppliers::SuppliersPage;
+use crate::pages::shipping::ShippingPage;
 use crate::pages::todo::TodoPage;
 use crate::state::{apply_theme_to_dom, AppContext};
 
@@ -107,7 +121,15 @@ pub fn App() -> impl IntoView {
                     path=path!("/price-lists")
                     view=|| view! {
                         <AppShell>
-                            <PlaceholderPage title="Price Lists" route="/price-lists" />
+                            <PriceListsPage />
+                        </AppShell>
+                    }
+                />
+                <Route
+                    path=path!("/price-lists/:id")
+                    view=|| view! {
+                        <AppShell>
+                            <PriceListEditorPage />
                         </AppShell>
                     }
                 />
@@ -169,7 +191,23 @@ pub fn App() -> impl IntoView {
                     path=path!("/delivery")
                     view=|| view! {
                         <AppShell>
-                            <PlaceholderPage title="Delivery" route="/delivery" />
+                            <DeliveriesPage />
+                        </AppShell>
+                    }
+                />
+                <Route
+                    path=path!("/delivery/settings")
+                    view=|| view! {
+                        <AppShell>
+                            <DeliverySettingsPage />
+                        </AppShell>
+                    }
+                />
+                <Route
+                    path=path!("/delivery/:id")
+                    view=|| view! {
+                        <AppShell>
+                            <DeliveryDetailPage />
                         </AppShell>
                     }
                 />
@@ -177,7 +215,7 @@ pub fn App() -> impl IntoView {
                     path=path!("/shipping")
                     view=|| view! {
                         <AppShell>
-                            <PlaceholderPage title="Shipping" route="/shipping" />
+                            <ShippingPage />
                         </AppShell>
                     }
                 />
@@ -333,7 +371,39 @@ pub fn App() -> impl IntoView {
                     path=path!("/stock")
                     view=|| view! {
                         <AppShell>
-                            <PlaceholderPage title="Inventory" route="/stock" />
+                            <InventoryPage />
+                        </AppShell>
+                    }
+                />
+                <Route
+                    path=path!("/stock/warehouses")
+                    view=|| view! {
+                        <AppShell>
+                            <WarehousesPage />
+                        </AppShell>
+                    }
+                />
+                <Route
+                    path=path!("/stock/counts")
+                    view=|| view! {
+                        <AppShell>
+                            <StockCountsPage />
+                        </AppShell>
+                    }
+                />
+                <Route
+                    path=path!("/stock/counts/:id")
+                    view=|| view! {
+                        <AppShell>
+                            <StockCountDetailPage />
+                        </AppShell>
+                    }
+                />
+                <Route
+                    path=path!("/stock/products/:id")
+                    view=|| view! {
+                        <AppShell>
+                            <ProductStockPage />
                         </AppShell>
                     }
                 />
@@ -341,7 +411,23 @@ pub fn App() -> impl IntoView {
                     path=path!("/purchasing")
                     view=|| view! {
                         <AppShell>
-                            <SuppliersPage />
+                            <PurchasingPage />
+                        </AppShell>
+                    }
+                />
+                <Route
+                    path=path!("/purchase-orders/:id")
+                    view=|| view! {
+                        <AppShell>
+                            <PurchaseOrderDetailPage />
+                        </AppShell>
+                    }
+                />
+                <Route
+                    path=path!("/goods-receipts/:id")
+                    view=|| view! {
+                        <AppShell>
+                            <GoodsReceiptDetailPage />
                         </AppShell>
                     }
                 />
@@ -357,7 +443,15 @@ pub fn App() -> impl IntoView {
                     path=path!("/finance")
                     view=|| view! {
                         <AppShell>
-                            <PlaceholderPage title="Finance" route="/finance" />
+                            <FinancePage />
+                        </AppShell>
+                    }
+                />
+                <Route
+                    path=path!("/supplier-invoices/:id")
+                    view=|| view! {
+                        <AppShell>
+                            <SupplierInvoiceDetailPage />
                         </AppShell>
                     }
                 />

@@ -293,6 +293,307 @@ impl ListPurchaseOrdersParams {
     }
 }
 
+/// Outcome of local VAT rules check (OpenAPI schema `VatStatus`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum VatStatus {
+    Empty,
+    NotChecked,
+    Valid,
+    FormatOk,
+    BadFormat,
+    BadChecksum,
+}
+
+impl VatStatus {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Empty => "empty",
+            Self::NotChecked => "not_checked",
+            Self::Valid => "valid",
+            Self::FormatOk => "format_ok",
+            Self::BadFormat => "bad_format",
+            Self::BadChecksum => "bad_checksum",
+        }
+    }
+}
+
+/// Outcome of VIES lookup (OpenAPI schema `ViesState`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ViesState {
+    Valid,
+    Invalid,
+    Unavailable,
+    NotApplicable,
+}
+
+impl ViesState {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Valid => "valid",
+            Self::Invalid => "invalid",
+            Self::Unavailable => "unavailable",
+            Self::NotApplicable => "not_applicable",
+        }
+    }
+}
+
+/// Another record carrying the same VAT number (OpenAPI schema `VatDuplicate`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VatDuplicate {
+    pub id: Uuid,
+    pub code: String,
+    pub name: String,
+    pub active: bool,
+}
+
+/// VIES registration lookup result ready to pre-fill a supplier form (OpenAPI schema `ViesLookup`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ViesLookup {
+    pub state: ViesState,
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub address: Option<String>,
+    #[serde(default)]
+    pub street: Option<String>,
+    #[serde(default)]
+    pub postal_code: Option<String>,
+    #[serde(default)]
+    pub city: Option<String>,
+    #[serde(default)]
+    pub reason: Option<String>,
+}
+
+/// Result of `GET /api/v1/suppliers/vat-check` (OpenAPI schema `VatCheck`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VatCheck {
+    pub vat_number: String,
+    #[serde(default)]
+    pub normalized: Option<String>,
+    pub status: VatStatus,
+    #[serde(default)]
+    pub message: Option<String>,
+    pub duplicates: Vec<VatDuplicate>,
+    #[serde(default)]
+    pub vies: Option<ViesLookup>,
+}
+
+/// Query parameters for `GET /api/v1/suppliers/vat-check`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct VatCheckParams {
+    pub vat_number: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub country_code: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub exclude_id: Option<Uuid>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lookup: Option<bool>,
+}
+
+/// Line input inside [`NewPurchaseOrderInput`] and [`UpdatePurchaseOrderInput`]
+/// (OpenAPI schema `NewPoLineInput`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NewPoLineInput {
+    pub product_id: Uuid,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub supplier_product_code: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    pub quantity: Decimal,
+    pub unit_price: Decimal,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vat_rate: Option<Decimal>,
+}
+
+impl Default for NewPoLineInput {
+    fn default() -> Self {
+        Self {
+            product_id: Uuid::nil(),
+            supplier_product_code: None,
+            description: None,
+            quantity: Decimal::ONE,
+            unit_price: Decimal::ZERO,
+            vat_rate: None,
+        }
+    }
+}
+
+/// Request payload for `POST /api/v1/purchase-orders` (OpenAPI schema `NewPurchaseOrderInput`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NewPurchaseOrderInput {
+    pub supplier_id: Uuid,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub order_date: Option<NaiveDate>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expected_delivery_date: Option<NaiveDate>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub currency: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notes: Option<String>,
+    pub lines: Vec<NewPoLineInput>,
+}
+
+/// Request payload for `PUT /api/v1/purchase-orders/{id}`
+/// (OpenAPI schema `UpdatePurchaseOrderInput`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UpdatePurchaseOrderInput {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expected_delivery_date: Option<NaiveDate>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub currency: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notes: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lines: Option<Vec<NewPoLineInput>>,
+}
+
+/// Line item with received progress on a [`PurchaseOrderDetail`]
+/// (OpenAPI schema `PurchaseOrderLine`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PurchaseOrderLine {
+    pub id: Uuid,
+    pub purchase_order_id: Uuid,
+    pub line_number: i32,
+    pub product_id: Uuid,
+    pub product_code: String,
+    pub product_name: String,
+    #[serde(default)]
+    pub supplier_product_code: String,
+    #[serde(default)]
+    pub description: String,
+    pub quantity: Decimal,
+    pub quantity_received: Decimal,
+    pub unit_price: Decimal,
+    #[serde(default)]
+    pub vat_rate: Option<Decimal>,
+    pub line_total: Decimal,
+    pub created_at: DateTime<Utc>,
+}
+
+/// Detailed purchase order returned by PO endpoints
+/// (OpenAPI schema `PurchaseOrderDetail`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PurchaseOrderDetail {
+    pub id: Uuid,
+    pub company_id: Uuid,
+    pub number: String,
+    pub supplier_id: Uuid,
+    pub supplier_name: String,
+    /// `draft | approved | sent | partially_received | received | cancelled`
+    pub status: String,
+    pub order_date: NaiveDate,
+    #[serde(default)]
+    pub expected_delivery_date: Option<NaiveDate>,
+    pub currency: String,
+    pub subtotal: Decimal,
+    pub tax_total: Decimal,
+    pub total: Decimal,
+    #[serde(default)]
+    pub notes: String,
+    pub created_by_user_id: Uuid,
+    #[serde(default)]
+    pub approved_by_user_id: Option<Uuid>,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+    pub lines: Vec<PurchaseOrderLine>,
+}
+
+/// Goods receipt header returned by `GET /api/v1/purchase-orders/{id}/receipts`
+/// (OpenAPI schema `GoodsReceiptSummary`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GoodsReceiptSummary {
+    pub id: Uuid,
+    pub company_id: Uuid,
+    pub number: String,
+    pub purchase_order_id: Uuid,
+    pub purchase_order_number: String,
+    pub supplier_name: String,
+    pub warehouse_id: Uuid,
+    pub location_id: Uuid,
+    pub received_date: DateTime<Utc>,
+    pub received_by_user_id: Uuid,
+    #[serde(default)]
+    pub carrier: String,
+    #[serde(default)]
+    pub tracking_number: String,
+    #[serde(default)]
+    pub supplier_delivery_note: String,
+    #[serde(default)]
+    pub notes: String,
+    pub created_at: DateTime<Utc>,
+}
+
+/// One received line on a [`GoodsReceiptDetail`] (OpenAPI schema `GoodsReceiptLine`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GoodsReceiptLine {
+    pub id: Uuid,
+    pub goods_receipt_id: Uuid,
+    pub po_line_id: Uuid,
+    pub product_id: Uuid,
+    pub product_code: String,
+    pub product_name: String,
+    pub quantity_received: Decimal,
+    #[serde(default)]
+    pub lot_number: Option<String>,
+    pub created_at: DateTime<Utc>,
+}
+
+/// Detailed goods receipt with lines returned by receipt endpoints
+/// (OpenAPI schema `GoodsReceiptDetail`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GoodsReceiptDetail {
+    pub id: Uuid,
+    pub company_id: Uuid,
+    pub number: String,
+    pub purchase_order_id: Uuid,
+    pub purchase_order_number: String,
+    pub supplier_name: String,
+    pub warehouse_id: Uuid,
+    pub location_id: Uuid,
+    pub received_date: DateTime<Utc>,
+    pub received_by_user_id: Uuid,
+    #[serde(default)]
+    pub carrier: String,
+    #[serde(default)]
+    pub tracking_number: String,
+    #[serde(default)]
+    pub supplier_delivery_note: String,
+    #[serde(default)]
+    pub notes: String,
+    pub created_at: DateTime<Utc>,
+    pub lines: Vec<GoodsReceiptLine>,
+}
+
+/// Line entry inside [`ReceiveGoodsInput`] (OpenAPI schema `ReceiveGoodsLineInput`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReceiveGoodsLineInput {
+    pub po_line_id: Uuid,
+    pub quantity: Decimal,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lot_number: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub serial_numbers: Option<Vec<String>>,
+}
+
+/// Request payload for `POST /api/v1/purchase-orders/{id}/receipts`
+/// (OpenAPI schema `ReceiveGoodsInput`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReceiveGoodsInput {
+    pub warehouse_id: Uuid,
+    pub location_id: Uuid,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub carrier: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tracking_number: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub supplier_delivery_note: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notes: Option<String>,
+    pub lines: Vec<ReceiveGoodsLineInput>,
+}
+
 impl Client {
     /// Lists suppliers matching `params` (`GET /api/v1/suppliers`).
     pub async fn list_suppliers(
@@ -300,6 +601,12 @@ impl Client {
         params: &ListSuppliersParams,
     ) -> Result<Vec<Supplier>, ApiError> {
         self.get_json("/api/v1/suppliers", params).await
+    }
+
+    /// Checks a supplier VAT number and optionally performs a VIES lookup
+    /// (`GET /api/v1/suppliers/vat-check`).
+    pub async fn check_supplier_vat(&self, params: &VatCheckParams) -> Result<VatCheck, ApiError> {
+        self.get_json("/api/v1/suppliers/vat-check", params).await
     }
 
     /// Fetches a single supplier by ID (`GET /api/v1/suppliers/{id}`).
@@ -345,12 +652,103 @@ impl Client {
         .await
     }
 
+    /// Removes a product from a supplier's price list
+    /// (`DELETE /api/v1/suppliers/{id}/products/{product_id}`).
+    pub async fn delete_supplier_product(
+        &self,
+        supplier_id: Uuid,
+        product_id: Uuid,
+    ) -> Result<(), ApiError> {
+        self.delete_empty(&format!(
+            "/api/v1/suppliers/{supplier_id}/products/{product_id}"
+        ))
+        .await
+    }
+
+    /// Lists suppliers offering a product (`GET /api/v1/products/{id}/suppliers`).
+    pub async fn list_product_suppliers(
+        &self,
+        product_id: Uuid,
+    ) -> Result<Vec<SupplierProduct>, ApiError> {
+        self.get_json(&format!("/api/v1/products/{product_id}/suppliers"), &())
+            .await
+    }
+
     /// Lists purchase orders matching `params` (`GET /api/v1/purchase-orders`).
     pub async fn list_purchase_orders(
         &self,
         params: &ListPurchaseOrdersParams,
     ) -> Result<Vec<PurchaseOrderSummary>, ApiError> {
         self.get_json("/api/v1/purchase-orders", params).await
+    }
+
+    /// Creates a draft purchase order (`POST /api/v1/purchase-orders`).
+    pub async fn create_purchase_order(
+        &self,
+        req: &NewPurchaseOrderInput,
+    ) -> Result<PurchaseOrderDetail, ApiError> {
+        self.post_json("/api/v1/purchase-orders", req).await
+    }
+
+    /// Fetches a purchase order with lines (`GET /api/v1/purchase-orders/{id}`).
+    pub async fn get_purchase_order(&self, id: Uuid) -> Result<PurchaseOrderDetail, ApiError> {
+        self.get_json(&format!("/api/v1/purchase-orders/{id}"), &())
+            .await
+    }
+
+    /// Updates a draft purchase order (`PUT /api/v1/purchase-orders/{id}`).
+    pub async fn update_purchase_order(
+        &self,
+        id: Uuid,
+        req: &UpdatePurchaseOrderInput,
+    ) -> Result<PurchaseOrderDetail, ApiError> {
+        self.put_json(&format!("/api/v1/purchase-orders/{id}"), req)
+            .await
+    }
+
+    /// Approves a draft purchase order (`POST /api/v1/purchase-orders/{id}/approve`).
+    pub async fn approve_purchase_order(&self, id: Uuid) -> Result<PurchaseOrderDetail, ApiError> {
+        self.post_empty_json(&format!("/api/v1/purchase-orders/{id}/approve"))
+            .await
+    }
+
+    /// Marks an approved purchase order as sent (`POST /api/v1/purchase-orders/{id}/send`).
+    pub async fn send_purchase_order(&self, id: Uuid) -> Result<PurchaseOrderDetail, ApiError> {
+        self.post_empty_json(&format!("/api/v1/purchase-orders/{id}/send"))
+            .await
+    }
+
+    /// Cancels a purchase order (`POST /api/v1/purchase-orders/{id}/cancel`).
+    pub async fn cancel_purchase_order(&self, id: Uuid) -> Result<PurchaseOrderDetail, ApiError> {
+        self.post_empty_json(&format!("/api/v1/purchase-orders/{id}/cancel"))
+            .await
+    }
+
+    /// Lists goods receipts booked against a purchase order
+    /// (`GET /api/v1/purchase-orders/{id}/receipts`).
+    pub async fn list_order_receipts(
+        &self,
+        po_id: Uuid,
+    ) -> Result<Vec<GoodsReceiptSummary>, ApiError> {
+        self.get_json(&format!("/api/v1/purchase-orders/{po_id}/receipts"), &())
+            .await
+    }
+
+    /// Books a goods receipt against a purchase order
+    /// (`POST /api/v1/purchase-orders/{id}/receipts`).
+    pub async fn receive_goods(
+        &self,
+        po_id: Uuid,
+        req: &ReceiveGoodsInput,
+    ) -> Result<GoodsReceiptDetail, ApiError> {
+        self.post_json(&format!("/api/v1/purchase-orders/{po_id}/receipts"), req)
+            .await
+    }
+
+    /// Fetches a single goods receipt with lines (`GET /api/v1/goods-receipts/{id}`).
+    pub async fn get_goods_receipt(&self, id: Uuid) -> Result<GoodsReceiptDetail, ApiError> {
+        self.get_json(&format!("/api/v1/goods-receipts/{id}"), &())
+            .await
     }
 }
 
@@ -535,5 +933,62 @@ mod tests {
         assert_eq!(orders[0].number, "PO-2026-0001");
         assert_eq!(orders[0].supplier_name, "Nordic Components GmbH");
         assert_eq!(orders[0].total, Decimal::from_str("605.00").unwrap());
+    }
+
+    #[test]
+    fn deserialize_po_detail_receipt_and_vat_check() {
+        let po_json = r#"{
+            "id": "01900000-0000-7000-8000-000000000800",
+            "company_id": "01900000-0000-7000-8000-000000000001",
+            "number": "PO-2026-0001",
+            "supplier_id": "01900000-0000-7000-8000-000000000500",
+            "supplier_name": "Nordic Components GmbH",
+            "status": "approved",
+            "order_date": "2026-11-20",
+            "expected_delivery_date": "2026-11-27",
+            "currency": "EUR",
+            "subtotal": "500.00",
+            "tax_total": "105.00",
+            "total": "605.00",
+            "notes": "",
+            "created_by_user_id": "01900000-0000-7000-8000-000000000101",
+            "approved_by_user_id": "01900000-0000-7000-8000-000000000101",
+            "created_at": "2026-11-20T09:00:00Z",
+            "updated_at": "2026-11-20T09:30:00Z",
+            "lines": [{
+                "id": "01900000-0000-7000-8000-000000000801",
+                "purchase_order_id": "01900000-0000-7000-8000-000000000800",
+                "line_number": 1,
+                "product_id": "01900000-0000-7000-8000-000000000700",
+                "product_code": "BELT-M",
+                "product_name": "Belt M",
+                "supplier_product_code": "NC-BELT",
+                "description": "Drive belt",
+                "quantity": "10",
+                "quantity_received": "4",
+                "unit_price": "50.00",
+                "vat_rate": "21.00",
+                "line_total": "500.00",
+                "created_at": "2026-11-20T09:00:00Z"
+            }]
+        }"#;
+        let po: PurchaseOrderDetail = serde_json::from_str(po_json).unwrap();
+        assert_eq!(po.lines.len(), 1);
+        assert_eq!(
+            po.lines[0].quantity_received,
+            Decimal::from_str("4").unwrap()
+        );
+
+        let vat_json = r#"{
+            "vat_number": "BE0428759497",
+            "normalized": "BE0428759497",
+            "status": "valid",
+            "message": null,
+            "duplicates": [],
+            "vies": {"state": "valid", "name": "Acme NV", "city": "Gent"}
+        }"#;
+        let vat: VatCheck = serde_json::from_str(vat_json).unwrap();
+        assert_eq!(vat.status, VatStatus::Valid);
+        assert_eq!(vat.vies.unwrap().state, ViesState::Valid);
     }
 }

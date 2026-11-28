@@ -1,23 +1,16 @@
-//! Warehouse and location lookups used when completing production.
+//! Inventory warehouses, locations, UoMs, stock balances, lots, moves, cycle counts,
+//! order reservations, and integrity checks (`/api/v1/inventory/...`).
 
+use chrono::{DateTime, NaiveDate, Utc};
+use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::{ApiError, Client};
+use crate::client::Client;
+use crate::error::ApiError;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct Warehouse {
-    pub id: Uuid,
-    pub code: String,
-    pub name: String,
-    pub kind: String,
-    pub active: bool,
-    pub assigned_user_id: Option<Uuid>,
-    pub assigned_user_name: Option<String>,
-    pub locations: Vec<Location>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
+/// Storage bin or van location within a [`Warehouse`] (OpenAPI schema `Location`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Location {
     pub id: Uuid,
     pub warehouse_id: Uuid,
@@ -26,9 +19,973 @@ pub struct Location {
     pub active: bool,
 }
 
+/// Request payload for `POST /api/v1/inventory/locations` and `PUT /api/v1/inventory/locations/{id}`
+/// (OpenAPI schema `LocationInput`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LocationInput {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub warehouse_id: Option<Uuid>,
+    pub code: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub active: Option<bool>,
+}
+
+/// Warehouse or technician service van with its locations (OpenAPI schema `Warehouse`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Warehouse {
+    pub id: Uuid,
+    pub code: String,
+    pub name: String,
+    /// `warehouse` | `van`
+    pub kind: String,
+    #[serde(default)]
+    pub assigned_user_id: Option<Uuid>,
+    #[serde(default)]
+    pub assigned_user_name: Option<String>,
+    pub active: bool,
+    pub locations: Vec<Location>,
+}
+
+/// Request payload for `POST /api/v1/inventory/warehouses` and
+/// `PUT /api/v1/inventory/warehouses/{id}` (OpenAPI schema `WarehouseInput`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WarehouseInput {
+    pub code: String,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub assigned_user_id: Option<Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub active: Option<bool>,
+}
+
+/// Unit of measure definition (OpenAPI schema `Uom`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Uom {
+    pub code: String,
+    pub name: String,
+    /// `unit | weight | length | area | volume | time`
+    pub category: String,
+    pub factor: Decimal,
+    pub active: bool,
+}
+
+/// Request payload for `POST /api/v1/inventory/uoms` (OpenAPI schema `UomInput`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UomInput {
+    pub code: String,
+    pub name: String,
+    pub category: String,
+    pub factor: Decimal,
+}
+
+/// Per-product UoM conversion factor (OpenAPI schema `ProductUom`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProductUom {
+    pub uom_code: String,
+    pub factor: Decimal,
+}
+
+/// Request payload for `PUT /api/v1/inventory/products/{id}/uoms`
+/// (OpenAPI schema `ProductUomsInput`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProductUomsInput {
+    pub uoms: Vec<ProductUom>,
+}
+
+/// Lot/batch balance summary (OpenAPI schema `Lot`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Lot {
+    pub id: Uuid,
+    pub product_id: Uuid,
+    pub product_code: String,
+    pub lot_number: String,
+    #[serde(default)]
+    pub expiry_date: Option<NaiveDate>,
+    pub notes: String,
+    pub on_hand: Decimal,
+}
+
+/// Request payload for `PUT /api/v1/inventory/lots/{id}` (OpenAPI schema `LotInput`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LotInput {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expiry_date: Option<NaiveDate>,
+    #[serde(default)]
+    pub notes: String,
+}
+
+/// Query parameters for `GET /api/v1/inventory/lots`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct ListLotsParams {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub product_id: Option<Uuid>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub in_stock: Option<bool>,
+}
+
+/// Stock of one product at one location and optional lot (OpenAPI schema `StockRow`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StockRow {
+    pub product_id: Uuid,
+    pub product_code: String,
+    pub product_name: String,
+    pub unit: String,
+    pub tracking: String,
+    pub warehouse_id: Uuid,
+    pub warehouse_kind: String,
+    pub location_id: Uuid,
+    pub location: String,
+    #[serde(default)]
+    pub lot_id: Option<Uuid>,
+    #[serde(default)]
+    pub lot_number: Option<String>,
+    #[serde(default)]
+    pub expiry_date: Option<NaiveDate>,
+    pub on_hand: Decimal,
+    pub reserved: Decimal,
+    pub available: Decimal,
+}
+
+/// Paginated response from `GET /api/v1/inventory/stock` (OpenAPI schema `StockRowPage`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StockRowPage {
+    pub items: Vec<StockRow>,
+    pub total: i64,
+}
+
+/// Query parameters for `GET /api/v1/inventory/stock`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct ListStockParams {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub product_id: Option<Uuid>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub warehouse_id: Option<Uuid>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub location_id: Option<Uuid>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lot_id: Option<Uuid>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub q: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub include_zero: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub limit: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub offset: Option<i64>,
+}
+
+/// Aggregate stock of one product across warehouses (OpenAPI schema `ProductStock`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProductStock {
+    pub product_id: Uuid,
+    pub code: String,
+    pub name: String,
+    pub unit: String,
+    pub tracking: String,
+    #[serde(default)]
+    pub barcode: Option<String>,
+    #[serde(default)]
+    pub lead_time_days: Option<i32>,
+    #[serde(default)]
+    pub reorder_min: Option<Decimal>,
+    #[serde(default)]
+    pub reorder_max: Option<Decimal>,
+    pub on_hand: Decimal,
+    pub in_vans: Decimal,
+    pub reserved: Decimal,
+    pub available: Decimal,
+    pub below_reorder: bool,
+}
+
+/// Paginated response from `GET /api/v1/inventory/stock/products`
+/// (OpenAPI schema `ProductStockPage`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProductStockPage {
+    pub items: Vec<ProductStock>,
+    pub total: i64,
+}
+
+/// Query parameters for `GET /api/v1/inventory/stock/products`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct ListProductStockParams {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub product_id: Option<Uuid>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub warehouse_id: Option<Uuid>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub q: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub in_stock: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub below_reorder: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub limit: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub offset: Option<i64>,
+}
+
+/// One row in the stock move ledger (OpenAPI schema `StockMove`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StockMove {
+    pub id: Uuid,
+    pub seq: i64,
+    pub product_id: Uuid,
+    pub product_code: String,
+    pub product_name: String,
+    pub unit: String,
+    #[serde(default)]
+    pub entered_quantity: Option<Decimal>,
+    #[serde(default)]
+    pub entered_uom: Option<String>,
+    pub quantity: Decimal,
+    pub from_location_id: Uuid,
+    pub from_location: String,
+    pub to_location_id: Uuid,
+    pub to_location: String,
+    /// `receipt | issue | transfer | adjustment`
+    pub kind: String,
+    pub reason: String,
+    #[serde(default)]
+    pub reference_type: Option<String>,
+    #[serde(default)]
+    pub reference_id: Option<Uuid>,
+    #[serde(default)]
+    pub lot_id: Option<Uuid>,
+    #[serde(default)]
+    pub lot_number: Option<String>,
+    #[serde(default)]
+    pub serial_unit_id: Option<Uuid>,
+    #[serde(default)]
+    pub serial_number: Option<String>,
+    #[serde(default)]
+    pub unit_cost: Option<Decimal>,
+    #[serde(default)]
+    pub currency: Option<String>,
+    pub note: String,
+    pub occurred_at: DateTime<Utc>,
+    pub created_by_name: String,
+    #[serde(default)]
+    pub reversed_of: Option<Uuid>,
+    #[serde(default)]
+    pub reversed_by: Option<Uuid>,
+    pub created_at: DateTime<Utc>,
+}
+
+/// Paginated response from `GET /api/v1/inventory/moves` (OpenAPI schema `MovePage`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MovePage {
+    pub items: Vec<StockMove>,
+    pub total: i64,
+}
+
+/// Query parameters for `GET /api/v1/inventory/moves`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct ListMovesParams {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub product_id: Option<Uuid>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub location_id: Option<Uuid>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lot_id: Option<Uuid>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub serial_unit_id: Option<Uuid>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reference_type: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reference_id: Option<Uuid>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub limit: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub offset: Option<i64>,
+}
+
+/// Request payload for `POST /api/v1/inventory/receipts` (OpenAPI schema `ReceiptInput`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReceiptInput {
+    pub id: Uuid,
+    pub product_id: Uuid,
+    pub location_id: Uuid,
+    pub quantity: Decimal,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uom: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lot_number: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expiry_date: Option<NaiveDate>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub serial_unit_id: Option<Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub serial_number: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unit_cost: Option<Decimal>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub currency: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    #[serde(default)]
+    pub note: String,
+}
+
+/// Request payload for `POST /api/v1/inventory/issues` (OpenAPI schema `IssueInput`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct IssueInput {
+    pub id: Uuid,
+    pub product_id: Uuid,
+    pub location_id: Uuid,
+    pub quantity: Decimal,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uom: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lot_id: Option<Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub serial_unit_id: Option<Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub consume_reservation_line: Option<Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub customer_id: Option<Uuid>,
+    #[serde(default)]
+    pub note: String,
+}
+
+/// Request payload for `POST /api/v1/inventory/transfers` (OpenAPI schema `TransferInput`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TransferInput {
+    pub id: Uuid,
+    pub product_id: Uuid,
+    pub from_location_id: Uuid,
+    pub to_location_id: Uuid,
+    pub quantity: Decimal,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uom: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lot_id: Option<Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub serial_unit_id: Option<Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    #[serde(default)]
+    pub note: String,
+}
+
+/// Request payload for `POST /api/v1/inventory/adjustments` (OpenAPI schema `AdjustmentInput`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AdjustmentInput {
+    pub id: Uuid,
+    pub product_id: Uuid,
+    pub location_id: Uuid,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lot_id: Option<Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lot_number: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expiry_date: Option<NaiveDate>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub new_quantity: Option<Decimal>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delta: Option<Decimal>,
+    pub note: String,
+}
+
+/// Request payload for `POST /api/v1/inventory/moves/{id}/reverse`
+/// (OpenAPI schema `ReverseInput`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReverseInput {
+    pub id: Uuid,
+    #[serde(default)]
+    pub note: String,
+    #[serde(default)]
+    pub force: bool,
+}
+
+/// Cycle count header (OpenAPI schema `Count`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Count {
+    pub id: Uuid,
+    pub number: String,
+    pub warehouse_id: Uuid,
+    pub warehouse_code: String,
+    #[serde(default)]
+    pub location_id: Option<Uuid>,
+    #[serde(default)]
+    pub location_code: Option<String>,
+    #[serde(default)]
+    pub product_id: Option<Uuid>,
+    /// `counting | posted | cancelled`
+    pub status: String,
+    pub note: String,
+    pub created_by_name: String,
+    pub created_at: DateTime<Utc>,
+    #[serde(default)]
+    pub closed_at: Option<DateTime<Utc>>,
+    pub line_count: i64,
+    pub counted_count: i64,
+}
+
+/// Paginated response from `GET /api/v1/inventory/counts` (OpenAPI schema `CountPage`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CountPage {
+    pub items: Vec<Count>,
+    pub total: i64,
+}
+
+/// Query parameters for `GET /api/v1/inventory/counts`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct ListCountsParams {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub status: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub warehouse_id: Option<Uuid>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub q: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub limit: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub offset: Option<i64>,
+}
+
+/// One line inside [`CountDetail`] (OpenAPI schema `CountLine`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CountLine {
+    pub id: Uuid,
+    pub product_id: Uuid,
+    pub product_code: String,
+    pub product_name: String,
+    pub unit: String,
+    pub location_id: Uuid,
+    pub location: String,
+    #[serde(default)]
+    pub lot_id: Option<Uuid>,
+    #[serde(default)]
+    pub lot_number: Option<String>,
+    pub expected_quantity: Decimal,
+    #[serde(default)]
+    pub counted_quantity: Option<Decimal>,
+    #[serde(default)]
+    pub difference_to_expected: Option<Decimal>,
+    #[serde(default)]
+    pub quantity_at_post: Option<Decimal>,
+    #[serde(default)]
+    pub adjustment_move_id: Option<Uuid>,
+}
+
+/// Detailed cycle count with lines (OpenAPI schema `CountDetail`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CountDetail {
+    pub count: Count,
+    pub lines: Vec<CountLine>,
+    pub moved_during_count: i64,
+}
+
+/// Request payload for `POST /api/v1/inventory/counts` (OpenAPI schema `CountInput`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CountInput {
+    pub warehouse_id: Uuid,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub location_id: Option<Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub product_id: Option<Uuid>,
+    #[serde(default)]
+    pub note: String,
+}
+
+/// Entry inside [`CountEntries`] (OpenAPI schema `CountEntry`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CountEntry {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line_id: Option<Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub product_id: Option<Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub location_id: Option<Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lot_id: Option<Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lot_number: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expiry_date: Option<NaiveDate>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub counted_quantity: Option<Decimal>,
+}
+
+/// Request payload for `PUT /api/v1/inventory/counts/{id}/lines` (OpenAPI schema `CountEntries`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CountEntries {
+    pub entries: Vec<CountEntry>,
+}
+
+/// Reservation allocation by location and optional lot (OpenAPI schema `Allocation`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Allocation {
+    pub id: Uuid,
+    pub location_id: Uuid,
+    pub location: String,
+    #[serde(default)]
+    pub lot_id: Option<Uuid>,
+    #[serde(default)]
+    pub lot_number: Option<String>,
+    pub quantity: Decimal,
+    pub created_at: DateTime<Utc>,
+}
+
+/// Sales order line reservation summary (OpenAPI schema `LineReservation`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LineReservation {
+    pub order_line_id: Uuid,
+    pub product_id: Uuid,
+    pub product_code: String,
+    pub ordered: Decimal,
+    pub consumed: Decimal,
+    pub reserved: Decimal,
+    pub allocations: Vec<Allocation>,
+}
+
+/// Request payload for `PUT /api/v1/inventory/order-lines/{id}/reservation`
+/// (OpenAPI schema `ReserveInput`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReserveInput {
+    pub quantity: Decimal,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub warehouse_id: Option<Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub location_id: Option<Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lot_id: Option<Uuid>,
+}
+
+/// Active stock reservation row returned by `GET /api/v1/inventory/reservations`
+/// (OpenAPI schema `ReservationRow`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReservationRow {
+    pub id: Uuid,
+    pub reference_type: String,
+    pub reference_id: Uuid,
+    #[serde(default)]
+    pub order_id: Option<Uuid>,
+    #[serde(default)]
+    pub order_number: Option<String>,
+    #[serde(default)]
+    pub order_line_id: Option<Uuid>,
+    #[serde(default)]
+    pub position: Option<i32>,
+    #[serde(default)]
+    pub customer_name: Option<String>,
+    pub product_id: Uuid,
+    pub product_code: String,
+    pub location: String,
+    #[serde(default)]
+    pub lot_number: Option<String>,
+    pub quantity: Decimal,
+    pub consumed_quantity: Decimal,
+    pub created_at: DateTime<Utc>,
+}
+
+/// Query parameters for `GET /api/v1/inventory/reservations`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct ListReservationsParams {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub product_id: Option<Uuid>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub order_id: Option<Uuid>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub limit: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub offset: Option<i64>,
+}
+
+/// Available-to-promise breakdown for one sales order line (OpenAPI schema `LineAvailability`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LineAvailability {
+    pub order_line_id: Uuid,
+    pub position: i32,
+    #[serde(default)]
+    pub product_id: Option<Uuid>,
+    pub product_code: String,
+    pub description: String,
+    pub unit: String,
+    pub ordered: Decimal,
+    pub ordered_stock: Decimal,
+    pub consumed: Decimal,
+    pub reserved: Decimal,
+    pub on_hand: Decimal,
+    pub reserved_total: Decimal,
+    pub expired: Decimal,
+    pub available: Decimal,
+    pub shortfall: Decimal,
+    /// `reserved | available | partial | short | not_stocked`
+    pub state: String,
+}
+
+/// Available-to-promise summary for a sales order (OpenAPI schema `OrderAvailability`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OrderAvailability {
+    pub order_id: Uuid,
+    pub order_number: String,
+    pub order_status: String,
+    pub reservable: bool,
+    pub lines: Vec<LineAvailability>,
+}
+
+/// Mismatch between ledger moves and stock balances (OpenAPI schema `BalanceDifference`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BalanceDifference {
+    pub product_id: Uuid,
+    pub location_id: Uuid,
+    #[serde(default)]
+    pub lot_id: Option<Uuid>,
+    pub ledger_quantity: Decimal,
+    pub balance_quantity: Decimal,
+}
+
+/// Result of `GET /api/v1/inventory/integrity` (OpenAPI schema `Integrity`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Integrity {
+    pub ok: bool,
+    pub differences: Vec<BalanceDifference>,
+}
+
+/// Result of `POST /api/v1/inventory/balances/rebuild` (OpenAPI schema `Rebuilt`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Rebuilt {
+    pub balance_rows: i64,
+}
+
 impl Client {
-    /// `GET /api/v1/inventory/warehouses`.
+    /// Lists all warehouses and their locations (`GET /api/v1/inventory/warehouses`).
     pub async fn list_warehouses(&self) -> Result<Vec<Warehouse>, ApiError> {
         self.get_json("/api/v1/inventory/warehouses", &()).await
+    }
+
+    /// Creates a warehouse or service van (`POST /api/v1/inventory/warehouses`).
+    pub async fn create_warehouse(&self, req: &WarehouseInput) -> Result<Warehouse, ApiError> {
+        self.post_json("/api/v1/inventory/warehouses", req).await
+    }
+
+    /// Updates a warehouse or service van (`PUT /api/v1/inventory/warehouses/{id}`).
+    pub async fn update_warehouse(
+        &self,
+        id: Uuid,
+        req: &WarehouseInput,
+    ) -> Result<Warehouse, ApiError> {
+        self.put_json(&format!("/api/v1/inventory/warehouses/{id}"), req)
+            .await
+    }
+
+    /// Creates a storage location (`POST /api/v1/inventory/locations`).
+    pub async fn create_location(&self, req: &LocationInput) -> Result<Location, ApiError> {
+        self.post_json("/api/v1/inventory/locations", req).await
+    }
+
+    /// Updates a storage location (`PUT /api/v1/inventory/locations/{id}`).
+    pub async fn update_location(
+        &self,
+        id: Uuid,
+        req: &LocationInput,
+    ) -> Result<Location, ApiError> {
+        self.put_json(&format!("/api/v1/inventory/locations/{id}"), req)
+            .await
+    }
+
+    /// Lists all defined units of measure (`GET /api/v1/inventory/uoms`).
+    pub async fn list_uoms(&self) -> Result<Vec<Uom>, ApiError> {
+        self.get_json("/api/v1/inventory/uoms", &()).await
+    }
+
+    /// Creates a unit of measure (`POST /api/v1/inventory/uoms`).
+    pub async fn create_uom(&self, req: &UomInput) -> Result<Uom, ApiError> {
+        self.post_json("/api/v1/inventory/uoms", req).await
+    }
+
+    /// Lists alternate UoMs for a product (`GET /api/v1/inventory/products/{id}/uoms`).
+    pub async fn get_product_uoms(&self, product_id: Uuid) -> Result<Vec<ProductUom>, ApiError> {
+        self.get_json(
+            &format!("/api/v1/inventory/products/{product_id}/uoms"),
+            &(),
+        )
+        .await
+    }
+
+    /// Replaces alternate UoMs for a product (`PUT /api/v1/inventory/products/{id}/uoms`).
+    pub async fn set_product_uoms(
+        &self,
+        product_id: Uuid,
+        req: &ProductUomsInput,
+    ) -> Result<Vec<ProductUom>, ApiError> {
+        self.put_json(
+            &format!("/api/v1/inventory/products/{product_id}/uoms"),
+            req,
+        )
+        .await
+    }
+
+    /// Lists detailed stock balances per location/lot (`GET /api/v1/inventory/stock`).
+    pub async fn list_stock(&self, params: &ListStockParams) -> Result<StockRowPage, ApiError> {
+        self.get_json("/api/v1/inventory/stock", params).await
+    }
+
+    /// Lists aggregated stock balances per product (`GET /api/v1/inventory/stock/products`).
+    pub async fn list_product_stock(
+        &self,
+        params: &ListProductStockParams,
+    ) -> Result<ProductStockPage, ApiError> {
+        self.get_json("/api/v1/inventory/stock/products", params)
+            .await
+    }
+
+    /// Lists lots matching optional filters (`GET /api/v1/inventory/lots`).
+    pub async fn list_lots(&self, params: &ListLotsParams) -> Result<Vec<Lot>, ApiError> {
+        self.get_json("/api/v1/inventory/lots", params).await
+    }
+
+    /// Updates lot expiry date and notes (`PUT /api/v1/inventory/lots/{id}`).
+    pub async fn update_lot(&self, id: Uuid, req: &LotInput) -> Result<Lot, ApiError> {
+        self.put_json(&format!("/api/v1/inventory/lots/{id}"), req)
+            .await
+    }
+
+    /// Lists stock ledger moves (`GET /api/v1/inventory/moves`).
+    pub async fn list_moves(&self, params: &ListMovesParams) -> Result<MovePage, ApiError> {
+        self.get_json("/api/v1/inventory/moves", params).await
+    }
+
+    /// Fetches a single stock move (`GET /api/v1/inventory/moves/{id}`).
+    pub async fn get_move(&self, id: Uuid) -> Result<StockMove, ApiError> {
+        self.get_json(&format!("/api/v1/inventory/moves/{id}"), &())
+            .await
+    }
+
+    /// Books a stock receipt (`POST /api/v1/inventory/receipts`).
+    pub async fn receive_stock(&self, req: &ReceiptInput) -> Result<StockMove, ApiError> {
+        self.post_json("/api/v1/inventory/receipts", req).await
+    }
+
+    /// Books a stock issue (`POST /api/v1/inventory/issues`).
+    pub async fn issue_stock(&self, req: &IssueInput) -> Result<StockMove, ApiError> {
+        self.post_json("/api/v1/inventory/issues", req).await
+    }
+
+    /// Books a stock transfer between locations (`POST /api/v1/inventory/transfers`).
+    pub async fn transfer_stock(&self, req: &TransferInput) -> Result<StockMove, ApiError> {
+        self.post_json("/api/v1/inventory/transfers", req).await
+    }
+
+    /// Books an inventory adjustment (`POST /api/v1/inventory/adjustments`).
+    pub async fn adjust_stock(&self, req: &AdjustmentInput) -> Result<StockMove, ApiError> {
+        self.post_json("/api/v1/inventory/adjustments", req).await
+    }
+
+    /// Reverses an existing stock move (`POST /api/v1/inventory/moves/{id}/reverse`).
+    pub async fn reverse_move(&self, id: Uuid, req: &ReverseInput) -> Result<StockMove, ApiError> {
+        self.post_json(&format!("/api/v1/inventory/moves/{id}/reverse"), req)
+            .await
+    }
+
+    /// Lists cycle counts (`GET /api/v1/inventory/counts`).
+    pub async fn list_counts(&self, params: &ListCountsParams) -> Result<CountPage, ApiError> {
+        self.get_json("/api/v1/inventory/counts", params).await
+    }
+
+    /// Starts a new cycle count (`POST /api/v1/inventory/counts`).
+    pub async fn create_count(&self, req: &CountInput) -> Result<CountDetail, ApiError> {
+        self.post_json("/api/v1/inventory/counts", req).await
+    }
+
+    /// Fetches a cycle count with lines (`GET /api/v1/inventory/counts/{id}`).
+    pub async fn get_count(&self, id: Uuid) -> Result<CountDetail, ApiError> {
+        self.get_json(&format!("/api/v1/inventory/counts/{id}"), &())
+            .await
+    }
+
+    /// Saves counted quantities on an open cycle count (`PUT /api/v1/inventory/counts/{id}/lines`).
+    pub async fn enter_counts(
+        &self,
+        id: Uuid,
+        req: &CountEntries,
+    ) -> Result<CountDetail, ApiError> {
+        self.put_json(&format!("/api/v1/inventory/counts/{id}/lines"), req)
+            .await
+    }
+
+    /// Posts adjustments and closes a cycle count (`POST /api/v1/inventory/counts/{id}/post`).
+    pub async fn post_count(&self, id: Uuid) -> Result<CountDetail, ApiError> {
+        self.post_empty_json(&format!("/api/v1/inventory/counts/{id}/post"))
+            .await
+    }
+
+    /// Cancels an open cycle count (`POST /api/v1/inventory/counts/{id}/cancel`).
+    pub async fn cancel_count(&self, id: Uuid) -> Result<CountDetail, ApiError> {
+        self.post_empty_json(&format!("/api/v1/inventory/counts/{id}/cancel"))
+            .await
+    }
+
+    /// Lists stock reservations (`GET /api/v1/inventory/reservations`).
+    pub async fn list_reservations(
+        &self,
+        params: &ListReservationsParams,
+    ) -> Result<Vec<ReservationRow>, ApiError> {
+        self.get_json("/api/v1/inventory/reservations", params)
+            .await
+    }
+
+    /// Fetches reservation details for an order line
+    /// (`GET /api/v1/inventory/order-lines/{id}/reservation`).
+    pub async fn get_order_line_reservation(
+        &self,
+        order_line_id: Uuid,
+    ) -> Result<LineReservation, ApiError> {
+        self.get_json(
+            &format!("/api/v1/inventory/order-lines/{order_line_id}/reservation"),
+            &(),
+        )
+        .await
+    }
+
+    /// Sets reserved quantity for an order line
+    /// (`PUT /api/v1/inventory/order-lines/{id}/reservation`).
+    pub async fn set_order_line_reservation(
+        &self,
+        order_line_id: Uuid,
+        req: &ReserveInput,
+    ) -> Result<LineReservation, ApiError> {
+        self.put_json(
+            &format!("/api/v1/inventory/order-lines/{order_line_id}/reservation"),
+            req,
+        )
+        .await
+    }
+
+    /// Fetches available-to-promise status across all lines of a sales order
+    /// (`GET /api/v1/inventory/orders/{id}/availability`).
+    pub async fn get_order_availability(
+        &self,
+        order_id: Uuid,
+    ) -> Result<OrderAvailability, ApiError> {
+        self.get_json(
+            &format!("/api/v1/inventory/orders/{order_id}/availability"),
+            &(),
+        )
+        .await
+    }
+
+    /// Compares balance rows against ledger sums (`GET /api/v1/inventory/integrity`).
+    pub async fn inventory_integrity(&self) -> Result<Integrity, ApiError> {
+        self.get_json("/api/v1/inventory/integrity", &()).await
+    }
+
+    /// Rebuilds balance tables from the ledger (`POST /api/v1/inventory/balances/rebuild`).
+    pub async fn rebuild_inventory_balances(&self) -> Result<Rebuilt, ApiError> {
+        self.post_empty_json("/api/v1/inventory/balances/rebuild")
+            .await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::str::FromStr;
+
+    use super::*;
+
+    #[test]
+    fn serializes_move_and_count_inputs_cleanly() {
+        let req = ReceiptInput {
+            id: Uuid::nil(),
+            product_id: Uuid::nil(),
+            location_id: Uuid::nil(),
+            quantity: Decimal::from_str("5.5").unwrap(),
+            uom: None,
+            lot_number: Some("LOT-1".into()),
+            expiry_date: None,
+            serial_unit_id: None,
+            serial_number: None,
+            unit_cost: None,
+            currency: None,
+            reason: Some("manual_receipt".into()),
+            note: "Initial receipt".into(),
+        };
+        let v = serde_json::to_value(&req).unwrap();
+        assert_eq!(v["quantity"], "5.5");
+        assert_eq!(v["lot_number"], "LOT-1");
+        assert!(v.get("uom").is_none());
+
+        let count_json = r#"{
+            "count": {
+                "id": "01900000-0000-7000-8000-000000000100",
+                "number": "CNT-0001",
+                "warehouse_id": "01900000-0000-7000-8000-000000000010",
+                "warehouse_code": "MAIN",
+                "location_id": null,
+                "location_code": null,
+                "product_id": null,
+                "status": "counting",
+                "note": "Monthly",
+                "created_by_name": "Admin",
+                "created_at": "2026-11-28T09:00:00Z",
+                "closed_at": null,
+                "line_count": 1,
+                "counted_count": 0
+            },
+            "lines": [{
+                "id": "01900000-0000-7000-8000-000000000101",
+                "product_id": "01900000-0000-7000-8000-000000000200",
+                "product_code": "BELT-M",
+                "product_name": "Belt M",
+                "unit": "pcs",
+                "location_id": "01900000-0000-7000-8000-000000000020",
+                "location": "MAIN/A1",
+                "lot_id": null,
+                "lot_number": null,
+                "expected_quantity": "10",
+                "counted_quantity": null,
+                "difference_to_expected": null,
+                "quantity_at_post": null,
+                "adjustment_move_id": null
+            }],
+            "moved_during_count": 0
+        }"#;
+        let detail: CountDetail = serde_json::from_str(count_json).unwrap();
+        assert_eq!(detail.count.number, "CNT-0001");
+        assert_eq!(detail.lines[0].expected_quantity, Decimal::from(10));
+    }
+
+    #[test]
+    fn decodes_order_availability_and_integrity() {
+        let json = r#"{
+            "order_id": "01900000-0000-7000-8000-000000000300",
+            "order_number": "SO-001",
+            "order_status": "confirmed",
+            "reservable": true,
+            "lines": [{
+                "order_line_id": "01900000-0000-7000-8000-000000000301",
+                "position": 1,
+                "product_id": "01900000-0000-7000-8000-000000000200",
+                "product_code": "BELT-M",
+                "description": "Belt M",
+                "unit": "pcs",
+                "ordered": "5",
+                "ordered_stock": "5",
+                "consumed": "0",
+                "reserved": "2",
+                "on_hand": "10",
+                "reserved_total": "2",
+                "expired": "0",
+                "available": "8",
+                "shortfall": "0",
+                "state": "available"
+            }]
+        }"#;
+        let avail: OrderAvailability = serde_json::from_str(json).unwrap();
+        assert!(avail.reservable);
+        assert_eq!(avail.lines[0].state, "available");
+
+        let integrity: Integrity =
+            serde_json::from_str(r#"{"ok": true, "differences": []}"#).unwrap();
+        assert!(integrity.ok);
     }
 }

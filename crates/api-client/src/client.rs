@@ -212,6 +212,31 @@ impl Client {
         Ok(())
     }
 
+    /// Sends an authenticated `POST` without a body and decodes the JSON response.
+    pub(crate) async fn post_empty_json<T>(&self, path: &str) -> Result<T, ApiError>
+    where
+        T: DeserializeOwned,
+    {
+        let url = self.url(path)?;
+        let req = self.apply_headers(self.http.post(url))?;
+        self.send_json(req).await
+    }
+
+    /// Sends an authenticated `POST` without a body (with query parameters) and decodes the JSON response.
+    pub(crate) async fn post_empty_with_query_json<Q, T>(
+        &self,
+        path: &str,
+        query: &Q,
+    ) -> Result<T, ApiError>
+    where
+        Q: Serialize + ?Sized,
+        T: DeserializeOwned,
+    {
+        let url = self.url(path)?;
+        let req = self.apply_headers(self.http.post(url).query(query))?;
+        self.send_json(req).await
+    }
+
     /// Sends an authenticated JSON `POST`, expecting an empty 2xx answer (`204`).
     pub(crate) async fn post_json_empty<B>(&self, path: &str, body: &B) -> Result<(), ApiError>
     where
@@ -269,20 +294,7 @@ impl Client {
         Ok(())
     }
 
-    /// Sends an authenticated `GET` and returns the raw response body (file downloads).
-    pub(crate) async fn get_bytes(&self, path: &str) -> Result<Vec<u8>, ApiError> {
-        self.get_bytes_with_query(path, &()).await
-    }
-
-    pub(crate) async fn get_bytes_with_query<Q>(
-        &self,
-        path: &str,
-        query: &Q,
-    ) -> Result<Vec<u8>, ApiError>
-    where
-        Q: Serialize + ?Sized,
-    {
-        let req = self.apply_headers(self.http.get(self.url(path)?).query(query))?;
+    async fn send_bytes(&self, req: reqwest::RequestBuilder) -> Result<Vec<u8>, ApiError> {
         let resp = req.send().await?;
         let status = resp.status();
         if !status.is_success() {
@@ -295,6 +307,39 @@ impl Client {
             });
         }
         Ok(resp.bytes().await?.to_vec())
+    }
+
+    /// Sends an authenticated `GET` and returns the raw response body (file downloads).
+    pub(crate) async fn get_bytes(&self, path: &str) -> Result<Vec<u8>, ApiError> {
+        self.get_bytes_with_query(path, &()).await
+    }
+
+    /// Sends an authenticated `GET` with query parameters and returns the raw response body.
+    pub(crate) async fn get_bytes_with_query<Q>(
+        &self,
+        path: &str,
+        query: &Q,
+    ) -> Result<Vec<u8>, ApiError>
+    where
+        Q: Serialize + ?Sized,
+    {
+        let url = self.url(path)?;
+        let req = self.apply_headers(self.http.get(url).query(query))?;
+        self.send_bytes(req).await
+    }
+
+    /// Sends an authenticated `POST` without a body (with query parameters) and returns the raw response body.
+    pub(crate) async fn post_empty_with_query_bytes<Q>(
+        &self,
+        path: &str,
+        query: &Q,
+    ) -> Result<Vec<u8>, ApiError>
+    where
+        Q: Serialize + ?Sized,
+    {
+        let url = self.url(path)?;
+        let req = self.apply_headers(self.http.post(url).query(query))?;
+        self.send_bytes(req).await
     }
 
     /// Sends an authenticated `DELETE` expecting an empty 2xx body (such as `204 No Content`).
