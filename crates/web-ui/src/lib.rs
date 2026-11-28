@@ -18,6 +18,10 @@ use crate::pages::answers::AnswersPage;
 use crate::pages::customers::CustomersPage;
 use crate::pages::helpdesk::HelpdeskPage;
 use crate::pages::home::HomePage;
+use crate::pages::inventory::counts::{StockCountDetailPage, StockCountsPage};
+use crate::pages::inventory::product_stock::ProductStockPage;
+use crate::pages::inventory::warehouses::WarehousesPage;
+use crate::pages::inventory::InventoryPage;
 use crate::pages::kb::KbPage;
 use crate::pages::login::LoginPage;
 use crate::pages::orders::OrdersPage;
@@ -335,7 +339,39 @@ pub fn App() -> impl IntoView {
                     path=path!("/stock")
                     view=|| view! {
                         <AppShell>
-                            <PlaceholderPage title="Inventory" route="/stock" />
+                            <InventoryPage />
+                        </AppShell>
+                    }
+                />
+                <Route
+                    path=path!("/stock/warehouses")
+                    view=|| view! {
+                        <AppShell>
+                            <WarehousesPage />
+                        </AppShell>
+                    }
+                />
+                <Route
+                    path=path!("/stock/counts")
+                    view=|| view! {
+                        <AppShell>
+                            <StockCountsPage />
+                        </AppShell>
+                    }
+                />
+                <Route
+                    path=path!("/stock/counts/:id")
+                    view=|| view! {
+                        <AppShell>
+                            <StockCountDetailPage />
+                        </AppShell>
+                    }
+                />
+                <Route
+                    path=path!("/stock/products/:id")
+                    view=|| view! {
+                        <AppShell>
+                            <ProductStockPage />
                         </AppShell>
                     }
                 />

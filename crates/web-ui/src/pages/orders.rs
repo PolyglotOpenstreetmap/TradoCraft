@@ -780,6 +780,23 @@ pub fn OrdersPage() -> impl IntoView {
                                     </div>
                                 </Show>
 
+                                <crate::pages::inventory::order_stock_panel::OrderStockPanel
+                                    order_id=Signal::derive(move || {
+                                        tab_id_sv
+                                            .with_value(|tid| read_order_tab(&open_tabs, tid, |t| t.order_id))
+                                            .unwrap_or_else(Uuid::nil)
+                                    })
+                                    revision=Signal::derive(move || {
+                                        tab_id_sv
+                                            .with_value(|tid| {
+                                                read_order_tab(&open_tabs, tid, |t| {
+                                                    t.detail.as_ref().map(|d| d.version).unwrap_or(0)
+                                                })
+                                            })
+                                            .unwrap_or(0)
+                                    })
+                                />
+
                                 <div class="tc-form-actions">
                                     <button
                                         type="button"

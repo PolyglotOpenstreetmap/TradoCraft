@@ -256,7 +256,7 @@ const NAV_GROUPS: &[NavGroup] = &[
                 id: "nav-stock",
                 path: "/stock",
                 label: "Inventory",
-                live: false,
+                live: true,
                 permission: Some("inventory.read"),
                 also_for: &[],
                 module: Some("inventory"),

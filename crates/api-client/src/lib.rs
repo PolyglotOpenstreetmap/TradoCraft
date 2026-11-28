@@ -68,7 +68,15 @@ pub use imports::{
     ColumnKind, ColumnPair, CreateJob, ImportColumn, ImportDescription, ImportFile, ImportJob,
     ImportJobPage, ImportMapping, ImportPreview, ListImportJobsParams, MappingInput, StoredError,
 };
-pub use inventory::{Location, Warehouse};
+pub use inventory::{
+    AdjustmentInput, Allocation, BalanceDifference, Count, CountDetail, CountEntries, CountEntry,
+    CountInput, CountLine, CountPage, Integrity, IssueInput, LineAvailability, LineReservation,
+    ListCountsParams, ListLotsParams, ListMovesParams, ListProductStockParams,
+    ListReservationsParams, ListStockParams, Location, LocationInput, Lot, LotInput, MovePage,
+    OrderAvailability, ProductStock, ProductStockPage, ProductUom, ProductUomsInput, Rebuilt,
+    ReceiptInput, ReservationRow, ReserveInput, ReverseInput, StockMove, StockRow, StockRowPage,
+    TransferInput, Uom, UomInput, Warehouse, WarehouseInput,
+};
 pub use portal::{
     ConfirmPortalOrder, FileInfo, KbLanguageParams, ListPublicKbEntriesParams, LoginLinkInput,
     MessageInput, NewTicket, PortalMessage, PortalOrder, PortalOrderDetail, PortalOrderLine,

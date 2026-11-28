@@ -3,6 +3,7 @@ pub mod answers;
 pub mod customers;
 pub mod helpdesk;
 pub mod home;
+pub mod inventory;
 pub mod kb;
 pub mod kb_staff;
 pub mod login;

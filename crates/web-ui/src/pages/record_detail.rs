@@ -413,6 +413,7 @@ pub fn RecordDetailView(
                                 .into_any(),
                                 LoadedRecord::Order(o) => {
                                     let order_id = o.order.id;
+                                    let order_rev = o.version;
                                     view! {
                                     <div style="display: flex; flex-direction: column; gap: var(--space-lg);">
                                         <div class="tc-detail-grid">
@@ -450,6 +451,10 @@ pub fn RecordDetailView(
                                         <Show when=move || super::phase2::can("production.read")>
                                             <super::production::OrderProductionPanel order_id />
                                         </Show>
+                                        <crate::pages::inventory::order_stock_panel::OrderStockPanel
+                                            order_id=id
+                                            revision=Signal::derive(move || order_rev)
+                                        />
                                     </div>
                                 }.into_any()
                                 }
