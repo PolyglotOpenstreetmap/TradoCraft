@@ -16683,8 +16683,14 @@ abstract class AppLocalizations {
   /// No description provided for @impFixedDateHint.
   ///
   /// In en, this message translates to:
-  /// **'Pick a date'**
+  /// **'YYYY-MM-DD, or pick a date'**
   String get impFixedDateHint;
+
+  /// No description provided for @impFixedDateInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a date as YYYY-MM-DD.'**
+  String get impFixedDateInvalid;
 
   /// No description provided for @impPickDate.
   ///
@@ -16752,6 +16758,12 @@ abstract class AppLocalizations {
   /// **'Remove the condition on {column}'**
   String impRemoveCondition(String column);
 
+  /// No description provided for @impConditionColumnMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'The file has no column {column} here: remove this condition before the check.'**
+  String impConditionColumnMissing(String column);
+
   /// No description provided for @impDuplicateKeys.
   ///
   /// In en, this message translates to:
@@ -16815,7 +16827,7 @@ abstract class AppLocalizations {
   /// No description provided for @impExtRefsHint.
   ///
   /// In en, this message translates to:
-  /// **'This kind of record keeps the ids of another system: map the old id to external_id and give external_source a fixed value that names the system (for example legacy). Later imports can find the records by these ids.'**
+  /// **'This kind of record keeps the ids of another system: map the old id to external_id and give external_source a fixed value that names the system (for example legacy). Later imports find the records by these ids only when Match rows on is set to External id.'**
   String get impExtRefsHint;
 
   /// No description provided for @impExtSourceMissing.

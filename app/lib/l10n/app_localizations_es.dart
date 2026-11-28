@@ -9432,7 +9432,11 @@ class AppLocalizationsEs extends AppLocalizations {
   String get impWaitCheck => 'Ejecute primero la comprobación del paso 4.';
 
   @override
-  String get impFixedDateHint => 'Elegir una fecha';
+  String get impFixedDateHint => 'AAAA-MM-DD, o elija una fecha';
+
+  @override
+  String get impFixedDateInvalid =>
+      'Introduzca una fecha con el formato AAAA-MM-DD.';
 
   @override
   String get impPickDate => 'Elegir una fecha';
@@ -9468,6 +9472,11 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String impRemoveCondition(String column) {
     return 'Quitar la condición sobre $column';
+  }
+
+  @override
+  String impConditionColumnMissing(String column) {
+    return 'El archivo no tiene aquí la columna $column: quite esta condición antes de la comprobación.';
   }
 
   @override
@@ -9507,7 +9516,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get impExtRefsHint =>
-      'Este tipo de registro guarda los identificadores de otro sistema: asigne el identificador antiguo a external_id y dé a external_source un valor fijo que nombre el sistema (por ejemplo legacy). Las importaciones posteriores encuentran los registros por estos identificadores.';
+      'Este tipo de registro guarda los identificadores de otro sistema: asigne el identificador antiguo a external_id y dé a external_source un valor fijo que nombre el sistema (por ejemplo legacy). Las importaciones posteriores solo encuentran los registros por estos identificadores si Emparejar filas por está en Identificador externo.';
 
   @override
   String get impExtSourceMissing =>

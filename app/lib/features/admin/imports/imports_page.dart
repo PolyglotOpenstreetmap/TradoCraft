@@ -50,6 +50,12 @@ class _ImportsPageState extends ConsumerState<ImportsPage> {
           for (final f in check.duplicates) l.impDuplicateField(f),
         ].join(' ');
       }
+      if (s.staleFilters.isNotEmpty) {
+        return [
+          l.impWaitStep(3),
+          for (final f in s.staleFilters) l.impConditionColumnMissing(f.column),
+        ].join(' ');
+      }
       if (step == 5 && s.dry.job == null) return l.impWaitCheck;
       return null;
     }

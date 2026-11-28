@@ -9430,7 +9430,10 @@ class AppLocalizationsNl extends AppLocalizations {
   String get impWaitCheck => 'Voer eerst de controle van stap 4 uit.';
 
   @override
-  String get impFixedDateHint => 'Kies een datum';
+  String get impFixedDateHint => 'JJJJ-MM-DD, of kies een datum';
+
+  @override
+  String get impFixedDateInvalid => 'Geef een datum in als JJJJ-MM-DD.';
 
   @override
   String get impPickDate => 'Kies een datum';
@@ -9466,6 +9469,11 @@ class AppLocalizationsNl extends AppLocalizations {
   @override
   String impRemoveCondition(String column) {
     return 'Voorwaarde op $column verwijderen';
+  }
+
+  @override
+  String impConditionColumnMissing(String column) {
+    return 'Het bestand heeft hier geen kolom $column: verwijder deze voorwaarde voor de controle.';
   }
 
   @override
@@ -9505,7 +9513,7 @@ class AppLocalizationsNl extends AppLocalizations {
 
   @override
   String get impExtRefsHint =>
-      'Dit soort record bewaart de id\'s van een ander systeem: koppel de oude id aan external_id en geef external_source een vaste waarde die het systeem benoemt (bijvoorbeeld legacy). Latere imports vinden de records terug via deze id\'s.';
+      'Dit soort record bewaart de id\'s van een ander systeem: koppel de oude id aan external_id en geef external_source een vaste waarde die het systeem benoemt (bijvoorbeeld legacy). Latere imports vinden de records alleen via deze id\'s terug als bij Rijen koppelen op voor Externe id gekozen is.';
 
   @override
   String get impExtSourceMissing =>

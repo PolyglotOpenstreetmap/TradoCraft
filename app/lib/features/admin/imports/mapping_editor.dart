@@ -348,8 +348,8 @@ class _FixedValues extends ConsumerWidget {
   }
 }
 
-/// Asks for a field and the value it gets in every row. A date field gets a date picker, so the
-/// value is always written as the server reads it (`YYYY-MM-DD`).
+/// Asks for a field and the value it gets in every row. A date field takes a typed `YYYY-MM-DD`
+/// date or one from a date picker, and only a date the server reads.
 class _FixedValueDialog extends StatefulWidget {
   const _FixedValueDialog({required this.fields});
   final List<ImportColumn> fields;
@@ -370,20 +370,29 @@ class _FixedValueDialogState extends State<_FixedValueDialog> {
 
   bool get _isDate => _field?.kind == ColumnKind.date;
 
-  bool get _ok => _field != null && _value.text.trim().isNotEmpty;
+  /// A typed date that the importer would not read.
+  bool get _badDate =>
+      _isDate &&
+      _value.text.trim().isNotEmpty &&
+      parseIsoDate(_value.text) == null;
+
+  bool get _ok => _field != null && _value.text.trim().isNotEmpty && !_badDate;
+
+  // The picker offers every year a `YYYY-MM-DD` date can have.
+  static final _firstDate = DateTime(1);
+  static final _lastDate = DateTime(9999, 12, 31);
 
   Future<void> _pickDate() async {
-    final current = DateTime.tryParse(_value.text.trim());
+    final current = parseIsoDate(_value.text);
     final now = DateTime.now();
     final d = await showDatePicker(
       context: context,
       initialDate: current ?? DateTime(now.year, now.month, now.day),
-      firstDate: DateTime(2000),
-      lastDate: DateTime(2100),
+      firstDate: _firstDate,
+      lastDate: _lastDate,
     );
     if (d == null) return;
-    String two(int n) => n.toString().padLeft(2, '0');
-    setState(() => _value.text = '${d.year}-${two(d.month)}-${two(d.day)}');
+    setState(() => _value.text = isoDate(d));
   }
 
   @override
@@ -414,11 +423,12 @@ class _FixedValueDialogState extends State<_FixedValueDialog> {
           TextField(
             key: const ValueKey('imp-fixed-value'),
             controller: _value,
-            readOnly: _isDate,
-            onTap: _isDate ? _pickDate : null,
+            // A date can be typed (any year) or picked.
+            keyboardType: _isDate ? TextInputType.datetime : null,
             decoration: InputDecoration(
               labelText: l.impFixedValue,
               hintText: _isDate ? l.impFixedDateHint : null,
+              errorText: _badDate ? l.impFixedDateInvalid : null,
               suffixIcon: _isDate
                   ? IconButton(
                       key: const ValueKey('imp-fixed-pick-date'),
@@ -488,6 +498,12 @@ class _SkipRows extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l = context.l10n;
     final theme = Theme.of(context);
+    // Conditions on a column this header does not have (kept from another sheet).
+    final present = {for (final h in header) normalizeName(h)};
+    final stale = {
+      for (var i = 0; i < filters.length; i++)
+        if (!present.contains(normalizeName(filters[i].column))) i,
+    };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -503,10 +519,20 @@ class _SkipRows extends ConsumerWidget {
             key: ValueKey('imp-filter-$i'),
             contentPadding: EdgeInsets.zero,
             dense: true,
+            leading: stale.contains(i)
+                ? Icon(AppIcons.error, color: theme.colorScheme.error)
+                : null,
             title: Text(
               filterLabel(l, filters[i]),
               overflow: TextOverflow.ellipsis,
             ),
+            subtitle: stale.contains(i)
+                ? Text(
+                    l.impConditionColumnMissing(filters[i].column),
+                    key: ValueKey('imp-filter-stale-$i'),
+                    style: TextStyle(color: theme.colorScheme.error),
+                  )
+                : null,
             trailing: IconButton(
               key: ValueKey('imp-filter-remove-$i'),
               tooltip: l.impRemoveCondition(filters[i].column),
@@ -609,7 +635,13 @@ class _FilterDialogState extends ConsumerState<_FilterDialog> {
                     child: Text(filterOpLabel(l, op)),
                   ),
               ],
-              onChanged: (v) => setState(() => _op = v ?? _op),
+              onChanged: (v) => setState(() {
+                _op = v ?? _op;
+                // The value field goes away with an op that compares no value, and comes back
+                // empty: drop the value too, so what is saved is what is shown. Between `is` and
+                // `is not` the field stays, and so does its value.
+                if (!filterTakesValue(_op)) _value = '';
+              }),
             ),
             if (takesValue) ...[
               const SizedBox(height: 12),

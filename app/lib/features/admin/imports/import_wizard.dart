@@ -122,7 +122,17 @@ class WizardState {
   MappingCheck? get check =>
       mappable ? checkMapping(fields, entity!, fixed: fixed) : null;
 
-  bool get mappingOk => mappable && !check!.blocked;
+  /// Conditions on a column the header does not have (kept from another sheet): a run would be
+  /// refused, so they block the check until they are removed.
+  List<RowFilter> get staleFilters {
+    final present = {for (final h in header) normalizeName(h)};
+    return [
+      for (final f in filters)
+        if (!present.contains(normalizeName(f.column))) f,
+    ];
+  }
+
+  bool get mappingOk => mappable && !check!.blocked && staleFilters.isEmpty;
 
   List<ColumnPair>? get columns =>
       mappable ? columnsToSend(header, fields, fixed: fixed) : null;
@@ -235,6 +245,8 @@ class ImportWizard extends Notifier<WizardState> {
   // The conditions and duplicate rule of the last proposal: others were chosen by the person.
   List<RowFilter> _proposedFilters = const [];
   OnDuplicate _proposedOnDuplicate = OnDuplicate.error;
+  // The way to match rows of the last proposal: another one was chosen by the person.
+  String _proposedMatchOn = matchOnKey;
 
   ImportsClient get _api => ref.read(apiProvider).imports;
 
@@ -287,6 +299,7 @@ class ImportWizard extends Notifier<WizardState> {
   void _resetProposedRules() {
     _proposedFilters = const [];
     _proposedOnDuplicate = OnDuplicate.error;
+    _proposedMatchOn = matchOnKey;
   }
 
   void fail(Object error) => state = state.copyWith(uploadError: error);
@@ -421,10 +434,12 @@ class ImportWizard extends Notifier<WizardState> {
       filtersKey(state.filters) != filtersKey(_proposedFilters) ||
       state.onDuplicate != _proposedOnDuplicate;
 
-  /// The person changed the columns, the fixed values or the rules for rows since the last
-  /// proposal.
+  bool get _matchOnEdited => state.matchOn != _proposedMatchOn;
+
+  /// The person changed the columns, the fixed values, the rules for rows or the way to match
+  /// rows since the last proposal.
   bool get _edited {
-    if (_fixedEdited || _rulesEdited) return true;
+    if (_fixedEdited || _rulesEdited || _matchOnEdited) return true;
     final f = state.fields;
     final p = _proposedFields;
     if (f.isEmpty) return false;
@@ -462,12 +477,19 @@ class ImportWizard extends Notifier<WizardState> {
           ? OnDuplicate.error
           : onDuplicateFromMapping(from);
     }
+    // And the way to match rows; otherwise the saved mapping's, or the key without one.
+    final keepMatchOn = _matchOnEdited;
+    if (!keepMatchOn) {
+      _proposedMatchOn = from == null ? matchOnKey : matchOnOf(from);
+    }
+    // Conditions the person chose stay even when this header lacks their column: they are shown
+    // as such and block the check (see [WizardState.staleFilters]) until removed.
     state = state.copyWith(
       fields: proposal.fields,
       fixed: keepFixed ? state.fixed : _proposedFixed,
       filters: keepRules ? state.filters : _proposedFilters,
       onDuplicate: keepRules ? state.onDuplicate : _proposedOnDuplicate,
-      matchOn: from == null ? null : matchOnOf(from),
+      matchOn: keepMatchOn ? state.matchOn : _proposedMatchOn,
       proposedFrom: from?.name,
     );
   }

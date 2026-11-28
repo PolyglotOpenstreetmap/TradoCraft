@@ -9443,7 +9443,10 @@ class AppLocalizationsFr extends AppLocalizations {
   String get impWaitCheck => 'Lancez d\'abord la vérification de l\'étape 4.';
 
   @override
-  String get impFixedDateHint => 'Choisir une date';
+  String get impFixedDateHint => 'AAAA-MM-JJ, ou choisissez une date';
+
+  @override
+  String get impFixedDateInvalid => 'Saisissez une date au format AAAA-MM-JJ.';
 
   @override
   String get impPickDate => 'Choisir une date';
@@ -9479,6 +9482,11 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String impRemoveCondition(String column) {
     return 'Supprimer la condition sur $column';
+  }
+
+  @override
+  String impConditionColumnMissing(String column) {
+    return 'Le fichier n\'a pas de colonne $column ici : supprimez cette condition avant la vérification.';
   }
 
   @override
@@ -9518,7 +9526,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get impExtRefsHint =>
-      'Ce type d\'enregistrement conserve les identifiants d\'un autre système : associez l\'ancien identifiant à external_id et donnez à external_source une valeur fixe qui nomme le système (par exemple legacy). Les imports suivants retrouvent les enregistrements par ces identifiants.';
+      'Ce type d\'enregistrement conserve les identifiants d\'un autre système : associez l\'ancien identifiant à external_id et donnez à external_source une valeur fixe qui nomme le système (par exemple legacy). Les imports suivants ne retrouvent les enregistrements par ces identifiants que si Faire correspondre les lignes sur vaut Identifiant externe.';
 
   @override
   String get impExtSourceMissing =>

@@ -9453,7 +9453,10 @@ class AppLocalizationsDe extends AppLocalizations {
   String get impWaitCheck => 'Führen Sie zuerst die Prüfung in Schritt 4 aus.';
 
   @override
-  String get impFixedDateHint => 'Datum wählen';
+  String get impFixedDateHint => 'JJJJ-MM-TT, oder Datum wählen';
+
+  @override
+  String get impFixedDateInvalid => 'Datum im Format JJJJ-MM-TT eingeben.';
 
   @override
   String get impPickDate => 'Datum wählen';
@@ -9489,6 +9492,11 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String impRemoveCondition(String column) {
     return 'Bedingung für $column entfernen';
+  }
+
+  @override
+  String impConditionColumnMissing(String column) {
+    return 'Die Datei hat hier keine Spalte $column: Entfernen Sie diese Bedingung vor der Prüfung.';
   }
 
   @override
@@ -9528,7 +9536,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get impExtRefsHint =>
-      'Diese Art von Datensatz speichert die IDs eines anderen Systems: Ordnen Sie die alte ID external_id zu und geben Sie external_source einen festen Wert, der das System benennt (zum Beispiel legacy). Spätere Importe finden die Datensätze über diese IDs.';
+      'Diese Art von Datensatz speichert die IDs eines anderen Systems: Ordnen Sie die alte ID external_id zu und geben Sie external_source einen festen Wert, der das System benennt (zum Beispiel legacy). Spätere Importe finden die Datensätze nur dann über diese IDs, wenn Zeilen zuordnen über auf Externe ID steht.';
 
   @override
   String get impExtSourceMissing =>

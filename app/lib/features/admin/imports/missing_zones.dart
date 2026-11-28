@@ -292,80 +292,87 @@ class _CreateZonesDialogState extends ConsumerState<CreateZonesDialog> {
         });
       }
     }
-    return AlertDialog(
-      title: Text(l.impZonesDialogTitle),
-      content: SizedBox(
-        width: 560,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (codeColumn != null)
-                DropdownButtonFormField<String>(
-                  key: const ValueKey('imp-zones-name-column'),
-                  isExpanded: true,
-                  initialValue: _labelColumn,
-                  decoration: InputDecoration(labelText: l.impZonesNameColumn),
-                  items: [
-                    DropdownMenuItem(
-                      value: _none,
-                      child: Text(l.impZonesNoNameColumn),
+    // No closing by the barrier or Back while saving: the zones created would not reach the
+    // caller, which refreshes the zones and the check with them.
+    return PopScope(
+      canPop: !_saving,
+      child: AlertDialog(
+        title: Text(l.impZonesDialogTitle),
+        content: SizedBox(
+          width: 560,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (codeColumn != null)
+                  DropdownButtonFormField<String>(
+                    key: const ValueKey('imp-zones-name-column'),
+                    isExpanded: true,
+                    initialValue: _labelColumn,
+                    decoration: InputDecoration(
+                      labelText: l.impZonesNameColumn,
                     ),
-                    for (final h in s.header)
-                      if (h != codeColumn)
-                        DropdownMenuItem(
-                          value: h,
-                          child: Text(h, overflow: TextOverflow.ellipsis),
-                        ),
-                  ],
-                  onChanged: _saving
-                      ? null
-                      : (v) => setState(() => _labelColumn = v ?? _none),
-                ),
-              const SizedBox(height: 12),
-              for (final code in widget.missing)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Row(
-                    children: [
-                      SizedBox(
-                        width: 80,
-                        child: Text(
-                          code,
-                          style: Theme.of(context).textTheme.titleSmall,
-                        ),
+                    items: [
+                      DropdownMenuItem(
+                        value: _none,
+                        child: Text(l.impZonesNoNameColumn),
                       ),
-                      Expanded(
-                        child: TextField(
-                          key: ValueKey('imp-zone-name-$code'),
-                          controller: _names[code],
-                          enabled: !_saving,
-                          decoration: InputDecoration(
-                            labelText: l.name,
-                            isDense: true,
+                      for (final h in s.header)
+                        if (h != codeColumn)
+                          DropdownMenuItem(
+                            value: h,
+                            child: Text(h, overflow: TextOverflow.ellipsis),
                           ),
-                          onChanged: (_) => setState(() => _edited.add(code)),
-                        ),
-                      ),
                     ],
+                    onChanged: _saving
+                        ? null
+                        : (v) => setState(() => _labelColumn = v ?? _none),
                   ),
-                ),
-            ],
+                const SizedBox(height: 12),
+                for (final code in widget.missing)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Row(
+                      children: [
+                        SizedBox(
+                          width: 80,
+                          child: Text(
+                            code,
+                            style: Theme.of(context).textTheme.titleSmall,
+                          ),
+                        ),
+                        Expanded(
+                          child: TextField(
+                            key: ValueKey('imp-zone-name-$code'),
+                            controller: _names[code],
+                            enabled: !_saving,
+                            decoration: InputDecoration(
+                              labelText: l.name,
+                              isDense: true,
+                            ),
+                            onChanged: (_) => setState(() => _edited.add(code)),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
+        actions: [
+          TextButton(
+            onPressed: _saving ? null : () => Navigator.pop(context),
+            child: Text(l.cancel),
+          ),
+          FilledButton(
+            key: const ValueKey('imp-zones-create'),
+            onPressed: _ok ? _save : null,
+            child: Text(l.create),
+          ),
+        ],
       ),
-      actions: [
-        TextButton(
-          onPressed: _saving ? null : () => Navigator.pop(context),
-          child: Text(l.cancel),
-        ),
-        FilledButton(
-          key: const ValueKey('imp-zones-create'),
-          onPressed: _ok ? _save : null,
-          child: Text(l.create),
-        ),
-      ],
     );
   }
 }

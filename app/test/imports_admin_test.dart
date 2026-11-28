@@ -10,6 +10,7 @@ import 'package:tradocraft_app/features/admin/admin_page.dart';
 import 'package:tradocraft_app/features/admin/imports/import_wizard.dart';
 import 'package:tradocraft_app/features/admin/imports/imports_page.dart';
 import 'package:tradocraft_app/features/admin/imports/mapping_logic.dart';
+import 'package:tradocraft_app/features/admin/imports/missing_zones.dart';
 import 'package:tradocraft_app/l10n/app_localizations.dart';
 import 'package:tradocraft_app/shared/csv_transfer.dart';
 
@@ -510,7 +511,9 @@ void main() {
       }
     });
 
-    testWidgets('a fixed date value is picked from a calendar', (tester) async {
+    testWidgets('a fixed date value is typed or picked from a calendar', (
+      tester,
+    ) async {
       final s = ImportsServer(
         entities: [
           {
@@ -544,19 +547,33 @@ void main() {
       await tester.pumpAndSettle();
       await tapText(tester, 'valid_from');
       final value = find.byKey(const ValueKey('imp-fixed-value'));
-      expect(
-        tester.widget<TextField>(value).readOnly,
-        isTrue,
-        reason: 'a date is picked, not typed',
-      );
+      bool saveEnabled() =>
+          tester
+              .widget<FilledButton>(find.byKey(const ValueKey('imp-fixed-ok')))
+              .onPressed !=
+          null;
+      // A day that does not exist is not a date the importer reads.
+      await tester.enterText(value, '2025-02-30');
+      await tester.pump();
+      expect(find.text('Enter a date as YYYY-MM-DD.'), findsOneWidget);
+      expect(saveEnabled(), isFalse);
+      // Any year is fine, also before 2000 and after 2100.
+      await tester.enterText(value, '2150-06-01');
+      await tester.pump();
+      expect(find.text('Enter a date as YYYY-MM-DD.'), findsNothing);
+      expect(saveEnabled(), isTrue);
+      await tester.enterText(value, '1999-12-31');
+      await tester.pump();
+      expect(saveEnabled(), isTrue);
+      // The calendar opens on the typed date; another day of that month is picked.
       await tester.tap(find.byKey(const ValueKey('imp-fixed-pick-date')));
+      await tester.pumpAndSettle();
+      expect(find.text('December 1999'), findsOneWidget);
+      await tester.tap(find.text('15'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('OK'));
       await tester.pumpAndSettle();
-      final now = DateTime.now();
-      String two(int n) => n.toString().padLeft(2, '0');
-      final today = '${now.year}-${two(now.month)}-${two(now.day)}';
-      expect(tester.widget<TextField>(value).controller!.text, today);
+      expect(tester.widget<TextField>(value).controller!.text, '1999-12-15');
       await tester.tap(find.byKey(const ValueKey('imp-fixed-ok')));
       await tester.pumpAndSettle();
 
@@ -564,7 +581,7 @@ void main() {
         find.byKey(const ValueKey('imp-fixed-valid_from')),
         findsOneWidget,
       );
-      expect(find.text(today), findsOneWidget);
+      expect(find.text('1999-12-15'), findsOneWidget);
       expect(enabled(tester, checkButton()), isTrue);
     });
 
@@ -748,6 +765,38 @@ void main() {
         expect(s.count('POST /api/v1/price-zones'), 2);
         expect((s.http.bodies['POST /api/v1/price-zones'] as Map)['code'], '3');
         expect(find.text('2 price zones created'), findsOneWidget);
+      });
+
+      testWidgets('the dialog stays open while it saves', (tester) async {
+        final s = zoneServer(['imports.admin', 'prices.write']);
+        final post = s.http.routes['POST /api/v1/price-zones']!;
+        final gate = Completer<void>();
+        s.http.routes['POST /api/v1/price-zones'] = (b) async {
+          await gate.future;
+          return post(b);
+        };
+        await pump(tester, s, picked: _xlsx, home: const ImportsPage());
+        await toZoneCheck(tester);
+        await tester.tap(find.byKey(const ValueKey('imp-create-zones')));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.byKey(const ValueKey('imp-zone-name-3')),
+          'East',
+        );
+        await tester.pump();
+        await tester.tap(find.byKey(const ValueKey('imp-zones-create')));
+        await tester.pump();
+        // Neither the barrier nor Back closes it: the zones it creates must reach the panel.
+        await tester.tapAt(const Offset(5, 5));
+        await tester.pump();
+        await tester.binding.handlePopRoute();
+        await tester.pump(const Duration(seconds: 1));
+        expect(find.byType(CreateZonesDialog), findsOneWidget);
+        gate.complete();
+        await tester.pumpAndSettle();
+        expect(find.byType(CreateZonesDialog), findsNothing);
+        expect(s.count('POST /api/v1/price-zones'), 2);
+        expect(find.byKey(const ValueKey('imp-missing-zones')), findsNothing);
       });
 
       testWidgets('a cut-off list of codes is said, even with none missing', (
@@ -1059,6 +1108,108 @@ void main() {
       await chooseRule(tester, 'Report as error');
       expect(enabled(tester, applyButton()), isTrue);
     });
+
+    testWidgets('the value follows the condition as the op changes', (
+      tester,
+    ) async {
+      final s = ImportsServer();
+      s.http.routes['GET /api/v1/imports/files/f1/values'] = cityValues;
+      await pump(tester, s, picked: _xlsx);
+      await toColumns(tester);
+      Future<void> chooseOp(String label) async {
+        await tester.tap(find.byKey(const ValueKey('imp-filter-op')));
+        await tester.pumpAndSettle();
+        await tapText(tester, label);
+      }
+
+      String shownValue() => tester
+          .widget<TextField>(find.byKey(const ValueKey('imp-filter-value')))
+          .controller!
+          .text;
+      bool okEnabled() =>
+          tester
+              .widget<FilledButton>(find.byKey(const ValueKey('imp-filter-ok')))
+              .onPressed !=
+          null;
+
+      await tester.tap(find.byKey(const ValueKey('imp-add-filter')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('imp-filter-column')));
+      await tester.pumpAndSettle();
+      await tapText(tester, 'city');
+      await tester.enterText(
+        find.byKey(const ValueKey('imp-filter-value')),
+        'Gent',
+      );
+      await tester.pumpAndSettle();
+      // Away to an op without a value and back: the field comes back empty, and so does the
+      // value that would be saved.
+      await chooseOp('is empty');
+      expect(find.byKey(const ValueKey('imp-filter-value')), findsNothing);
+      expect(okEnabled(), isTrue);
+      await chooseOp('is not');
+      expect(shownValue(), '');
+      expect(okEnabled(), isFalse);
+      // Between is and is not the typed value stays.
+      await tester.enterText(
+        find.byKey(const ValueKey('imp-filter-value')),
+        'Luik',
+      );
+      await tester.pumpAndSettle();
+      await chooseOp('is');
+      expect(shownValue(), 'Luik');
+      await chooseOp('is not');
+      expect(shownValue(), 'Luik');
+      await tester.tap(find.byKey(const ValueKey('imp-filter-ok')));
+      await tester.pumpAndSettle();
+      expect(find.text('city is not Luik'), findsOneWidget);
+    });
+
+    testWidgets(
+      'a chosen condition on a column another sheet lacks blocks the check',
+      (tester) async {
+        var columns = ['code', 'name', 'city'];
+        final s = ImportsServer(preview: () => previewJson(columns: columns));
+        s.http.routes['GET /api/v1/imports/files/f1/values'] = cityValues;
+        await pump(tester, s, picked: _xlsx);
+        await toColumns(tester);
+        await addCondition(tester, column: 'city', typed: 'Ge', choose: 'Gent');
+        await addCondition(tester, column: 'name', op: 'is empty');
+        expect(checkButton(), findsOneWidget);
+
+        columns = ['code', 'name'];
+        await tester.tap(
+          find.widgetWithText(DropdownButtonFormField<String>, 'Sheet'),
+        );
+        await tester.pumpAndSettle();
+        await tapText(tester, 'Data');
+        // Both stay; the one on the missing column is marked and blocks the check.
+        expect(find.text('city is Gent'), findsOneWidget);
+        expect(find.text('name is empty'), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('imp-filter-stale-0')),
+          findsOneWidget,
+        );
+        expect(find.byKey(const ValueKey('imp-filter-stale-1')), findsNothing);
+        expect(
+          find.text(
+            'The file has no column city here: remove this condition before '
+            'the check.',
+          ),
+          findsWidgets,
+        );
+        expect(checkButton(), findsNothing);
+
+        await tester.tap(find.byKey(const ValueKey('imp-filter-remove-0')));
+        await tester.pumpAndSettle();
+        expect(find.text('name is empty'), findsOneWidget);
+        await tester.tap(checkButton());
+        await tester.pumpAndSettle();
+        expect(s.jobBody['filters'], [
+          {'column': 'name', 'op': 'empty'},
+        ]);
+      },
+    );
 
     testWidgets('a mapping is saved with its conditions and restores them', (
       tester,
@@ -1968,6 +2119,150 @@ void main() {
       },
     );
 
+    Map<String, Object?> matching(String matchOn) => {
+      ...mappingJson('m1', 'Other', {'code': 'code', 'name': 'name'}),
+      'match_on': matchOn,
+    };
+
+    testWidgets(
+      'saved mappings arriving late keep the way to match the person chose',
+      (tester) async {
+        final gate = Completer<Object?>();
+        final t = setup({'GET /api/v1/imports/mappings': (_) => gate.future});
+        final w = t.container.read(importWizardProvider.notifier);
+        unawaited(w.selectEntity(entity));
+        await settle(tester);
+        unawaited(w.upload(_xlsx));
+        await settle(tester);
+        w.setMatchOn(matchOnExternalId);
+        gate.complete([matching('key')]);
+        await settle(tester);
+        final s = t.container.read(importWizardProvider);
+        expect(s.saved, hasLength(1));
+        expect(s.matchOn, matchOnExternalId);
+      },
+    );
+
+    testWidgets('saved mappings arriving late bring their way to match', (
+      tester,
+    ) async {
+      final gate = Completer<Object?>();
+      final t = setup({'GET /api/v1/imports/mappings': (_) => gate.future});
+      final w = t.container.read(importWizardProvider.notifier);
+      unawaited(w.selectEntity(entity));
+      await settle(tester);
+      unawaited(w.upload(_xlsx));
+      await settle(tester);
+      gate.complete([matching('external_id')]);
+      await settle(tester);
+      final s = t.container.read(importWizardProvider);
+      expect(s.proposedFrom, 'Other');
+      expect(s.matchOn, matchOnExternalId);
+    });
+
+    testWidgets('a sheet no saved mapping fits matches on the key again', (
+      tester,
+    ) async {
+      var columns = ['code', 'name', 'city'];
+      final t = setup({
+        'GET /api/v1/imports/mappings': (_) => [matching('external_id')],
+        'GET /api/v1/imports/files/f1/preview': (_) =>
+            previewJson(columns: columns),
+      });
+      final w = t.container.read(importWizardProvider.notifier);
+      await ready(tester, t.container);
+      expect(t.container.read(importWizardProvider).matchOn, matchOnExternalId);
+      columns = ['nr', 'naam'];
+      unawaited(w.selectSheet('Data'));
+      await settle(tester);
+      var s = t.container.read(importWizardProvider);
+      expect(s.proposedFrom, isNull);
+      expect(s.matchOn, matchOnKey);
+      // Back on a sheet the mapping fits: its way to match comes back.
+      columns = ['code', 'name', 'city'];
+      unawaited(w.selectSheet('Sheet1'));
+      await settle(tester);
+      s = t.container.read(importWizardProvider);
+      expect(s.proposedFrom, 'Other');
+      expect(s.matchOn, matchOnExternalId);
+    });
+
+    testWidgets('a chosen way to match survives another sheet', (tester) async {
+      var columns = ['code', 'name', 'city'];
+      final t = setup({
+        'GET /api/v1/imports/files/f1/preview': (_) =>
+            previewJson(columns: columns),
+      });
+      final w = t.container.read(importWizardProvider.notifier);
+      await ready(tester, t.container);
+      w.setMatchOn(matchOnExternalId);
+      columns = ['code', 'name'];
+      unawaited(w.selectSheet('Data'));
+      await settle(tester);
+      expect(t.container.read(importWizardProvider).matchOn, matchOnExternalId);
+    });
+
+    testWidgets(
+      'conditions the person chose stay on another sheet, marked when their column is gone',
+      (tester) async {
+        var columns = ['code', 'name', 'city'];
+        final t = setup({
+          'GET /api/v1/imports/files/f1/preview': (_) =>
+              previewJson(columns: columns),
+        });
+        final w = t.container.read(importWizardProvider.notifier);
+        await ready(tester, t.container);
+        w.addFilter(rowFilter('city', FilterOp.equals, 'Gent'));
+        w.addFilter(rowFilter('Name', FilterOp.empty));
+        expect(t.container.read(importWizardProvider).mappingOk, isTrue);
+        columns = ['code', 'name'];
+        unawaited(w.selectSheet('Data'));
+        await settle(tester);
+        var s = t.container.read(importWizardProvider);
+        expect(s.filters.map((f) => f.column), ['city', 'Name']);
+        expect(s.staleFilters.map((f) => f.column), ['city']);
+        expect(s.check!.blocked, isFalse);
+        expect(s.mappingOk, isFalse);
+        // A run is not started while it would be refused.
+        await w.run(dryRun: true);
+        expect(t.http.requests, isNot(contains('POST /api/v1/imports/jobs')));
+        w.removeFilter(0);
+        s = t.container.read(importWizardProvider);
+        expect(s.staleFilters, isEmpty);
+        expect(s.mappingOk, isTrue);
+      },
+    );
+
+    testWidgets(
+      'proposed conditions are replaced by those of the next proposal',
+      (tester) async {
+        var columns = ['code', 'name', 'city'];
+        final t = setup({
+          'GET /api/v1/imports/mappings': (_) => [
+            {
+              ...matching('key'),
+              'filters': [
+                {'column': 'city', 'op': 'not_empty'},
+              ],
+            },
+          ],
+          'GET /api/v1/imports/files/f1/preview': (_) =>
+              previewJson(columns: columns),
+        });
+        final w = t.container.read(importWizardProvider.notifier);
+        await ready(tester, t.container);
+        expect(t.container.read(importWizardProvider).filters, hasLength(1));
+        // The mapping still fits, but this sheet has no city: its condition is left out.
+        columns = ['code', 'name'];
+        unawaited(w.selectSheet('Data'));
+        await settle(tester);
+        final s = t.container.read(importWizardProvider);
+        expect(s.proposedFrom, 'Other');
+        expect(s.filters, isEmpty);
+        expect(s.mappingOk, isTrue);
+      },
+    );
+
     testWidgets('saved mappings arriving after the screen is gone do nothing', (
       tester,
     ) async {
@@ -2125,6 +2420,19 @@ void main() {
       expect(fieldsFromMapping(['Nr', 'Gent'], entity, saved), ['code', null]);
     });
 
+    test('a typed date is read as the importer reads it', () {
+      expect(parseIsoDate('1999-12-31'), DateTime(1999, 12, 31));
+      expect(parseIsoDate(' 2150-06-01 '), DateTime(2150, 6, 1));
+      expect(parseIsoDate('2024-02-29'), DateTime(2024, 2, 29));
+      expect(parseIsoDate('2025-02-29'), isNull);
+      expect(parseIsoDate('2025-13-01'), isNull);
+      expect(parseIsoDate('31-12-1999'), isNull);
+      expect(parseIsoDate('1999-1-5'), isNull);
+      expect(parseIsoDate(''), isNull);
+      expect(isoDate(DateTime(1999, 1, 5)), '1999-01-05');
+      expect(isoDate(DateTime(812, 3, 9)), '0812-03-09');
+    });
+
     test('a per-language family takes the member a file column names', () {
       final products = ImportDescription.fromJson({
         ..._entityJson,
@@ -2154,6 +2462,10 @@ void main() {
       expect(familyOption(family, 'title_pricelist_nl'), 'name_nl');
       expect(familyOption(family, 'product_name'), isNull);
       expect(familyOption(family, 'name_fra'), isNull);
+      // Only an ISO 639-1 code names a language: `_xx` and `_zz` are not one.
+      expect(familyOption(family, 'price_xx'), isNull);
+      expect(familyOption(family, 'label_zz'), isNull);
+      expect(familyOption(family, 'label_de'), 'name_de');
       expect(isEntityField(products, 'product_name_fr'), isFalse);
       expect(columnFieldOptions(products, 'product_name_de').last, 'name_de');
       expect(fixableColumns(products).map((c) => c.name), [

@@ -9387,7 +9387,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get impWaitCheck => 'Run the check in step 4 first.';
 
   @override
-  String get impFixedDateHint => 'Pick a date';
+  String get impFixedDateHint => 'YYYY-MM-DD, or pick a date';
+
+  @override
+  String get impFixedDateInvalid => 'Enter a date as YYYY-MM-DD.';
 
   @override
   String get impPickDate => 'Pick a date';
@@ -9423,6 +9426,11 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String impRemoveCondition(String column) {
     return 'Remove the condition on $column';
+  }
+
+  @override
+  String impConditionColumnMissing(String column) {
+    return 'The file has no column $column here: remove this condition before the check.';
   }
 
   @override
@@ -9462,7 +9470,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get impExtRefsHint =>
-      'This kind of record keeps the ids of another system: map the old id to external_id and give external_source a fixed value that names the system (for example legacy). Later imports can find the records by these ids.';
+      'This kind of record keeps the ids of another system: map the old id to external_id and give external_source a fixed value that names the system (for example legacy). Later imports find the records by these ids only when Match rows on is set to External id.';
 
   @override
   String get impExtSourceMissing =>

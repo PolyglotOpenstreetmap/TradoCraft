@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../../../app/api.dart';
+import '../../../l10n/language_names.dart';
 
 /// Pure rules of the column mapping step (no widgets), kept apart so they can be tested alone.
 
@@ -75,7 +76,28 @@ String? familyOption(ImportColumn column, String header) {
   final exact = familyField(column, header);
   if (exact != null || !column.perLanguage) return exact;
   final m = RegExp(r'_([a-z]{2})$').firstMatch(normalizeName(header));
-  return m == null ? null : '${column.name}_${m.group(1)}';
+  final code = m?.group(1);
+  // Only a real ISO 639-1 code names a language (`_nl`, not `_xx`), as the server checks.
+  if (code == null || !languageNames.containsKey(code)) return null;
+  return '${column.name}_$code';
+}
+
+/// [text] as a date the importer reads (`YYYY-MM-DD`, any year), or null when it is not one; a
+/// day that does not exist (`2025-02-30`) is not one either.
+DateTime? parseIsoDate(String text) {
+  final m = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$').firstMatch(text.trim());
+  if (m == null) return null;
+  final y = int.parse(m.group(1)!);
+  final mo = int.parse(m.group(2)!);
+  final d = int.parse(m.group(3)!);
+  final date = DateTime(y, mo, d);
+  return date.year == y && date.month == mo && date.day == d ? date : null;
+}
+
+/// [d] as the importer reads a date: `YYYY-MM-DD`.
+String isoDate(DateTime d) {
+  String pad(int n, int w) => n.toString().padLeft(w, '0');
+  return '${pad(d.year, 4)}-${pad(d.month, 2)}-${pad(d.day, 2)}';
 }
 
 /// The fields a fixed value can be given: every column that is not a per-language family, and

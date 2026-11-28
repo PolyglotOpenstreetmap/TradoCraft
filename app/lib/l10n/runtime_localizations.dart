@@ -8640,6 +8640,9 @@ class RuntimeAppLocalizations extends AppLocalizations {
   String get impFixedDateHint => _m('impFixedDateHint', const {}) ?? this.base.impFixedDateHint;
 
   @override
+  String get impFixedDateInvalid => _m('impFixedDateInvalid', const {}) ?? this.base.impFixedDateInvalid;
+
+  @override
   String get impPickDate => _m('impPickDate', const {}) ?? this.base.impPickDate;
 
   @override
@@ -8672,6 +8675,10 @@ class RuntimeAppLocalizations extends AppLocalizations {
   @override
   String impRemoveCondition(String column) =>
       _m('impRemoveCondition', {'column': column}) ?? this.base.impRemoveCondition(column);
+
+  @override
+  String impConditionColumnMissing(String column) =>
+      _m('impConditionColumnMissing', {'column': column}) ?? this.base.impConditionColumnMissing(column);
 
   @override
   String get impDuplicateKeys => _m('impDuplicateKeys', const {}) ?? this.base.impDuplicateKeys;
@@ -14021,6 +14028,7 @@ const runtimeMessageKeys = <String>[
   'impWaitKeys',
   'impWaitCheck',
   'impFixedDateHint',
+  'impFixedDateInvalid',
   'impPickDate',
   'impSkipRows',
   'impSkipHelp',
@@ -14032,6 +14040,7 @@ const runtimeMessageKeys = <String>[
   'impOpEmpty',
   'impOpNotEmpty',
   'impRemoveCondition',
+  'impConditionColumnMissing',
   'impDuplicateKeys',
   'impDuplicateKeysHelp',
   'impDupError',
