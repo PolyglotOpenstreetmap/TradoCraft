@@ -23,6 +23,7 @@ pub mod inventory;
 pub mod kb;
 pub mod mrp;
 pub mod opportunities;
+pub mod planning;
 pub mod portal;
 pub mod price_lists;
 pub mod price_zones;
@@ -110,6 +111,12 @@ pub use inventory::{
     OrderAvailability, ProductStock, ProductStockPage, ProductUom, ProductUomsInput, Rebuilt,
     ReceiptInput, ReservationRow, ReserveInput, ReverseInput, StockMove, StockRow, StockRowPage,
     TransferInput, Uom, UomInput, Warehouse, WarehouseInput,
+};
+pub use planning::{
+    Absence, AbsenceInput, AbsenceParams, Board, BoardJob, BoardParams, BoardTechnician, Conflict,
+    ConflictKind, HoursParams, HoursSlotInput, JobSkillsInput, PlanningSettings, ScheduleInput,
+    ScheduleParams, ScheduleResult, Severity, Skill, SkillInput, SuggestParams, SuggestionOut,
+    TechnicianHours, UserSkill, UserSkillInput, UserSkillsInput, WorkingHoursInput,
 };
 pub use portal::{
     ConfirmPortalOrder, FileInfo, KbLanguageParams, ListPublicKbEntriesParams, LoginLinkInput,

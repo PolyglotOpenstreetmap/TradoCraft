@@ -226,7 +226,7 @@ const NAV_GROUPS: &[NavGroup] = &[
                 id: "nav-planning",
                 path: "/planning",
                 label: "Planning",
-                live: false,
+                live: true,
                 permission: Some("planning.read"),
                 also_for: &[],
                 module: Some("field"),

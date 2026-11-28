@@ -995,6 +995,62 @@ endpoints = [
     ("/api/v1/field/contracts/{id}/end", "post", None, None, "ContractDetail"),
     ("/api/v1/field/contracts/{id}/jobs", "get", None, None, "[Job]"),
     ("/api/v1/field/contracts/{id}/upcoming", "get", ["until"], None, "[UpcomingVisit]"),
+    # Planning (19 endpoints)
+    ("/api/v1/planning/board", "get", ["from", "to"], None, "Board"),
+    (
+        "/api/v1/planning/jobs/{id}/schedule",
+        "put",
+        ["dry_run", "force"],
+        "ScheduleInput",
+        "ScheduleResult",
+    ),
+    ("/api/v1/planning/jobs/{id}/skills", "get", None, None, "[Skill]"),
+    ("/api/v1/planning/jobs/{id}/skills", "put", None, "JobSkillsInput", "[Skill]"),
+    (
+        "/api/v1/planning/suggestions/{job_id}",
+        "get",
+        ["from", "to"],
+        None,
+        "[SuggestionOut]",
+    ),
+    ("/api/v1/planning/settings", "get", None, None, "Settings"),
+    ("/api/v1/planning/settings", "put", None, "Settings", "Settings"),
+    ("/api/v1/planning/skills", "get", None, None, "[Skill]"),
+    ("/api/v1/planning/skills", "post", None, "SkillInput", "Skill"),
+    ("/api/v1/planning/skills/{id}", "put", None, "SkillInput", "Skill"),
+    ("/api/v1/planning/skills/{id}", "delete", None, None, None),
+    ("/api/v1/planning/users/{id}/skills", "get", None, None, "[UserSkill]"),
+    (
+        "/api/v1/planning/users/{id}/skills",
+        "put",
+        None,
+        "UserSkillsInput",
+        "[UserSkill]",
+    ),
+    (
+        "/api/v1/planning/working-hours",
+        "get",
+        ["user_id", "defaults"],
+        None,
+        "[TechnicianHours]",
+    ),
+    (
+        "/api/v1/planning/working-hours",
+        "put",
+        None,
+        "WorkingHoursInput",
+        "[TechnicianHours]",
+    ),
+    (
+        "/api/v1/planning/absences",
+        "get",
+        ["user_id", "from", "to"],
+        None,
+        "[Absence]",
+    ),
+    ("/api/v1/planning/absences", "post", None, "AbsenceInput", "Absence"),
+    ("/api/v1/planning/absences/{id}", "put", None, "AbsenceInput", "Absence"),
+    ("/api/v1/planning/absences/{id}", "delete", None, None, None),
 ]
 
 for path, method, query_params, req_schema, resp_schema in endpoints:
@@ -1338,6 +1394,26 @@ checks = [
     ("crates/api-client/src/field.rs", "TemplateInput", "TemplateInput"),
     ("crates/api-client/src/field.rs", "ContractInput", "ContractInput"),
     ("crates/api-client/src/field.rs", "UpcomingVisit", "UpcomingVisit"),
+    # Planning
+    ("crates/api-client/src/planning.rs", "Conflict", "Conflict"),
+    ("crates/api-client/src/planning.rs", "PlanningSettings", "Settings"),
+    ("crates/api-client/src/planning.rs", "Skill", "Skill"),
+    ("crates/api-client/src/planning.rs", "SkillInput", "SkillInput"),
+    ("crates/api-client/src/planning.rs", "UserSkill", "UserSkill"),
+    ("crates/api-client/src/planning.rs", "UserSkillInput", "UserSkillInput"),
+    ("crates/api-client/src/planning.rs", "UserSkillsInput", "UserSkillsInput"),
+    ("crates/api-client/src/planning.rs", "JobSkillsInput", "JobSkillsInput"),
+    ("crates/api-client/src/planning.rs", "TechnicianHours", "TechnicianHours"),
+    ("crates/api-client/src/planning.rs", "HoursSlotInput", "HoursSlotInput"),
+    ("crates/api-client/src/planning.rs", "WorkingHoursInput", "WorkingHoursInput"),
+    ("crates/api-client/src/planning.rs", "Absence", "Absence"),
+    ("crates/api-client/src/planning.rs", "AbsenceInput", "AbsenceInput"),
+    ("crates/api-client/src/planning.rs", "BoardJob", "BoardJob"),
+    ("crates/api-client/src/planning.rs", "BoardTechnician", "BoardTechnician"),
+    ("crates/api-client/src/planning.rs", "Board", "Board"),
+    ("crates/api-client/src/planning.rs", "ScheduleInput", "ScheduleInput"),
+    ("crates/api-client/src/planning.rs", "ScheduleResult", "ScheduleResult"),
+    ("crates/api-client/src/planning.rs", "SuggestionOut", "SuggestionOut"),
 ]
 
 rust_to_schema = {struct_name: schema_name for _, struct_name, schema_name in checks}
@@ -1355,6 +1431,8 @@ rust_to_schema["ActivityKind"] = "ActivityKind"
 rust_to_schema["TodoScope"] = "TodoScope"
 rust_to_schema["VatStatus"] = "VatStatus"
 rust_to_schema["ViesState"] = "ViesState"
+rust_to_schema["ConflictKind"] = "ConflictKind"
+rust_to_schema["Severity"] = "Severity"
 
 for rs_path, struct_name, schema_name in checks:
     check_schema_fields(rs_path, struct_name, schema_name, rust_to_schema)

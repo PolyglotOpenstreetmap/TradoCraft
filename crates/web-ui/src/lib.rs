@@ -37,6 +37,8 @@ use crate::pages::orders::OrdersPage;
 use crate::pages::packages::intake::RepairIntakePage;
 use crate::pages::packages::PackagesPage;
 use crate::pages::placeholder::PlaceholderPage;
+use crate::pages::planning::settings::PlanningSettingsPage;
+use crate::pages::planning::PlanningPage;
 use crate::pages::portal::PortalPage;
 use crate::pages::price_lists::editor::PriceListEditorPage;
 use crate::pages::price_lists::PriceListsPage;
@@ -365,10 +367,18 @@ pub fn App() -> impl IntoView {
                     }
                 />
                 <Route
+                    path=path!("/planning/settings")
+                    view=|| view! {
+                        <AppShell>
+                            <PlanningSettingsPage />
+                        </AppShell>
+                    }
+                />
+                <Route
                     path=path!("/planning")
                     view=|| view! {
                         <AppShell>
-                            <PlaceholderPage title="Planning" route="/planning" />
+                            <PlanningPage />
                         </AppShell>
                     }
                 />
