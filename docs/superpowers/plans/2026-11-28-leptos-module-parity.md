@@ -90,19 +90,19 @@
   - Add `GlobalSearch` modal (`Ctrl+K`) and To-do `ObjectTodosButton` + sidebar badge.
 
 ### Phase 1 — Core Commercial & Supply-Chain Loop
-- [ ] **PR 1.1 — Purchasing Completion (Purchase Orders & Goods Receipts)**
+- [x] **PR 1.1 — Purchasing Completion (Purchase Orders & Goods Receipts)**
   - Complete the 19 `purchasing` endpoints in `crates/api-client`.
   - Segmented `/purchasing` hub (`Suppliers` | `Purchase Orders`) + `/purchase-orders/:id` and `/goods-receipts/:id`.
-- [ ] **PR 1.2 — Inventory (Stock)**
+- [x] **PR 1.2 — Inventory (Stock)**
   - Add `crates/api-client/src/inventory.rs` (32 endpoints).
   - Implement `/stock`, `/stock/products/:id`, `/stock/warehouses`, `/stock/counts`, `/stock/counts/:id`, and `OrderStockPanel`.
-- [ ] **PR 1.3 — Delivery & Shipping Requests**
+- [x] **PR 1.3 — Delivery & Shipping Requests**
   - Add `crates/api-client/src/delivery.rs` (11 endpoints) + 3 shipping-request endpoints in `sales.rs`.
   - Implement `/delivery`, `/delivery/:id`, `/delivery/settings`, `OrderDeliveriesPanel`, and `/shipping`.
-- [ ] **PR 1.4 — Price Lists**
+- [x] **PR 1.4 — Price Lists**
   - Add 16 price-list endpoints in `crates/api-client/src/price_lists.rs`.
   - Implement `/price-lists` and `/price-lists/:id` (groups/chapters, items, zones, export profiles, export plan & render).
-- [ ] **PR 1.5 — Finance & Customer Billing**
+- [x] **PR 1.5 — Finance & Customer Billing**
   - Add `crates/api-client/src/finance.rs` (12 endpoints) and `crates/api-client/src/customer_billing.rs` (19 endpoints).
   - Implement `/finance` segmented hub (`Supplier Invoices` + `/supplier-invoices/:id`, `Customer Invoices`, `Annual Rebates`, `Settings`).
 
