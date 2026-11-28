@@ -317,6 +317,79 @@ async fn matching_on_external_ids_updates_the_record_the_id_names(db: PgPool) {
 }
 
 #[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
+async fn conditions_and_the_duplicate_rule_apply_before_rows_are_matched_on_their_ids(db: PgPool) {
+    let app = setup(db.clone()).await;
+    run(&app, FIRST, "key", false).await;
+    let unit = product_id(&db, "UNIT-100").await;
+    // UNIT-100 is X-2 in the other system. Line 2 and 3 share the code OLD-100 (the last one is
+    // used); the archived rows are skipped, so X-2 on line 5 is not a second use of the id.
+    let csv = "Article,Name,VAT,Old id,Status\n\
+        OLD-100,Unit first version,21,X-2,active\n\
+        OLD-100,Unit from the old system,21,X-2,active\n\
+        OLD-200,Archived product,21,X-9,archived\n\
+        OLD-300,Archived copy of the unit,21,X-2,archived\n";
+    let job = |filters: Value, on_duplicate: &str, dry_run: bool| {
+        let app = app.clone();
+        let on_duplicate = on_duplicate.to_string();
+        async move {
+            let file = upload(&app, csv).await;
+            let (status, job) = call(
+                &app,
+                ADMIN,
+                Method::POST,
+                "/api/v1/imports/jobs",
+                Some(json!({
+                    "file_id": file, "entity": "products", "columns": product_mapping(),
+                    "dry_run": dry_run, "match_on": "external_id", "filters": filters,
+                    "on_duplicate": on_duplicate,
+                })),
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "{job}");
+            assert_eq!(job["status"], "done", "{job}");
+            job
+        }
+    };
+    let archived = json!([{"column": "Status", "op": "equals", "value": "archived"}]);
+
+    // Without the conditions the archived copy names X-2 a second time.
+    let unfiltered = job(json!([]), "last", true).await;
+    assert!(
+        has_error(&unfiltered, 5, "external_id", "appears twice"),
+        "{unfiltered}"
+    );
+    // Without the duplicate rule both OLD-100 rows reach the matching and X-2 is named twice.
+    let strict = job(archived.clone(), "error", true).await;
+    assert!(
+        has_error(&strict, 3, "external_id", "appears twice"),
+        "{strict}"
+    );
+
+    let dry = job(archived.clone(), "last", true).await;
+    assert_eq!(counts(&dry), (0, 1, 0), "{dry}");
+    assert_eq!(dry["skipped"], 3, "{dry}");
+    let done = job(archived, "last", false).await;
+    assert_eq!(counts(&done), (0, 1, 0), "{done}");
+    assert_eq!(done["skipped"], 3);
+    assert_eq!(done["error_count"], 0, "{done}");
+    // The last OLD-100 row updated the record X-2 names; it keeps its code.
+    assert_eq!(
+        product(&db, "UNIT-100").await,
+        Some((unit, "Unit from the old system".to_string()))
+    );
+    for code in ["OLD-100", "OLD-200", "OLD-300"] {
+        assert!(product(&db, code).await.is_none(), "{code}");
+    }
+    let (n,): (i64,) = sqlx::query_as(
+        "SELECT count(*) FROM core.external_refs WHERE source = 'legacy' AND external_id = 'X-9'",
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert_eq!(n, 0);
+}
+
+#[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
 async fn customers_keep_references_too(db: PgPool) {
     let app = setup(db.clone()).await;
     let columns = json!([
