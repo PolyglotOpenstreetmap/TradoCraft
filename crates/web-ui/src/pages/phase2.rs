@@ -264,7 +264,7 @@ impl Field {
     }
 }
 
-fn form_value(fields: &[Field], original: &Value) -> Value {
+pub(super) fn form_value(fields: &[Field], original: &Value) -> Value {
     Value::Object(
         fields
             .iter()
@@ -303,7 +303,7 @@ fn set_key(value: RwSignal<Value>, key: &str, field: Value) {
     });
 }
 
-fn form_fields(fields: Vec<Field>, value: RwSignal<Value>) -> impl IntoView {
+pub(super) fn form_fields(fields: Vec<Field>, value: RwSignal<Value>) -> impl IntoView {
     static PICKER_SEQUENCE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     fields.into_iter().map(|field| {
         let Field { key, label, kind, required } = field;

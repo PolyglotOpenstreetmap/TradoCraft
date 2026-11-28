@@ -9,6 +9,7 @@ pub mod audit;
 pub mod auth;
 pub mod chatter;
 pub mod client;
+pub mod configurator;
 pub mod customer_billing;
 pub mod customers;
 pub mod delivery;

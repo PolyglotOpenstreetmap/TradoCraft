@@ -1,5 +1,6 @@
 pub mod admin;
 pub mod answers;
+pub mod configurator;
 pub mod customers;
 pub mod delivery;
 pub mod field;
