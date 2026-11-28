@@ -580,47 +580,51 @@ async fn create_job(
     };
     let id = new_id();
     let claim = new_id();
-    sqlx::query(
-        "INSERT INTO core.import_jobs
-            (id, company_id, entity, file_id, filename, format, sheet, columns, dry_run, status,
-             requested_by, started_at, heartbeat_at, attempts, phase, inline, claim_token)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9,
-                 CASE WHEN $10 THEN 'running' ELSE 'queued' END, $11,
-                 CASE WHEN $10 THEN now() END, CASE WHEN $10 THEN now() END,
-                 CASE WHEN $10 THEN 1 ELSE 0 END, CASE WHEN $10 THEN 'reading' END,
-                 $10, CASE WHEN $10 THEN $12 END)",
-    )
-    .bind(id)
-    .bind(user.company_id)
-    .bind(&entity.describe().key)
-    .bind(input.file_id)
-    .bind(&file.filename)
-    .bind(&file.format)
-    .bind(&sheet)
-    .bind(columns.as_ref().map(sqlx::types::Json))
-    .bind(input.dry_run)
-    .bind(inline)
-    .bind(user.user_id)
-    .bind(claim)
-    .execute(&state.db)
-    .await?;
-    if !inline {
-        let job = fetch_job(&state.db, user.company_id, id).await?;
-        return Ok((StatusCode::ACCEPTED, Json(job)));
-    }
-    // The run is a task of its own: a client that gives up (a closed tab, a timeout in front of
-    // the API) drops this request, and a run that stopped half way would leave the job `running`
-    // until the worker finds it. The task finishes and writes the outcome either way.
-    let (pool, blobs, runner) = (state.db.clone(), state.blobs.clone(), user.clone());
-    tokio::spawn(async move {
-        run::run_job(&pool, &blobs, id, claim, &runner, &Limits::request()).await
-    })
-    .await
-    .map_err(blocking_failed)??;
-    Ok((
-        StatusCode::OK,
-        Json(fetch_job(&state.db, user.company_id, id).await?),
-    ))
+    let company_id = user.company_id;
+    let pool = state.db.clone();
+    let blobs = state.blobs;
+    let create_and_run = async move {
+        sqlx::query(
+            "INSERT INTO core.import_jobs
+                (id, company_id, entity, file_id, filename, format, sheet, columns, dry_run, status,
+                 requested_by, started_at, heartbeat_at, attempts, phase, inline, claim_token)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9,
+                     CASE WHEN $10 THEN 'running' ELSE 'queued' END, $11,
+                     CASE WHEN $10 THEN now() END, CASE WHEN $10 THEN now() END,
+                     CASE WHEN $10 THEN 1 ELSE 0 END, CASE WHEN $10 THEN 'reading' END,
+                     $10, CASE WHEN $10 THEN $12 END)",
+        )
+        .bind(id)
+        .bind(user.company_id)
+        .bind(&entity.describe().key)
+        .bind(input.file_id)
+        .bind(&file.filename)
+        .bind(&file.format)
+        .bind(&sheet)
+        .bind(columns.as_ref().map(sqlx::types::Json))
+        .bind(input.dry_run)
+        .bind(inline)
+        .bind(user.user_id)
+        .bind(claim)
+        .execute(&pool)
+        .await?;
+        if inline {
+            run::run_job(&pool, &blobs, id, claim, &user, &Limits::request()).await?;
+        }
+        Ok::<(), AppError>(())
+    };
+    let status = if inline {
+        // A disconnect can drop the handler even while the INSERT is awaiting a reply.
+        // The detached task must own the INSERT as well as the run to avoid stranding a job.
+        tokio::spawn(create_and_run)
+            .await
+            .map_err(blocking_failed)??;
+        StatusCode::OK
+    } else {
+        create_and_run.await?;
+        StatusCode::ACCEPTED
+    };
+    Ok((status, Json(fetch_job(&state.db, company_id, id).await?)))
 }
 
 /// The runs of the company, newest first.

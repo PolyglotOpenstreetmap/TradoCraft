@@ -1031,7 +1031,7 @@ async fn an_inline_run_finishes_when_the_client_goes_away(db: PgPool) {
     for i in 0..100 {
         csv.push_str(&format!("G{i},Name {i},Z1\n"));
     }
-    let file_id = upload_ok(&app, "drop.csv", csv.into_bytes()).await;
+    let file_id = uuid(&upload_ok(&app, "drop.csv", csv.into_bytes()).await);
     let before = customers(&db).await;
     // Block writes so cancellation is guaranteed to happen while the import is pending.
     let mut blocker = db.begin().await.unwrap();
@@ -1049,30 +1049,38 @@ async fn an_inline_run_finishes_when_the_client_goes_away(db: PgPool) {
             .await
         })
     };
-    // Wait for the job to exist, then drop the request like a closed tab would.
-    for _ in 0..2_000 {
-        let n: i64 = sqlx::query_scalar("SELECT count(*) FROM core.import_jobs")
-            .fetch_one(&db)
+    // A visible INSERT is enough to disconnect. The handler may still be awaiting its result.
+    let job_id: Uuid = tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        loop {
+            if let Some(id) = sqlx::query_scalar(
+                "SELECT id FROM core.import_jobs WHERE file_id = $1 AND status = 'running'",
+            )
+            .bind(file_id)
+            .fetch_optional(&db)
             .await
-            .unwrap();
-        if n > 0 {
-            break;
+            .unwrap()
+            {
+                break id;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(2)).await;
         }
-        tokio::time::sleep(std::time::Duration::from_millis(2)).await;
-    }
+    })
+    .await
+    .expect("the inline import never became visible");
     request.abort();
+    assert!(request.await.unwrap_err().is_cancelled());
     blocker.rollback().await.unwrap();
-    for _ in 0..1_000 {
-        let status: String = sqlx::query_scalar("SELECT status FROM core.import_jobs LIMIT 1")
-            .fetch_one(&db)
-            .await
-            .unwrap();
-        if status != "running" {
-            assert_eq!(status, "done");
-            assert_eq!(customers(&db).await, before + 100);
-            return;
+    let status = tokio::time::timeout(std::time::Duration::from_secs(20), async {
+        loop {
+            let (status, message, error_count) = status_of(&db, job_id).await;
+            if status != "running" {
+                break (status, message, error_count);
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
         }
-        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-    }
-    panic!("the job stayed running");
+    })
+    .await
+    .expect("the job stayed running after disconnect");
+    assert_eq!(status, ("done".to_string(), None, 0));
+    assert_eq!(customers(&db).await, before + 100);
 }
