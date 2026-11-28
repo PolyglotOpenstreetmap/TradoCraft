@@ -52,7 +52,7 @@ abstract class ReportsClient {
     @Path('id') required String id,
   });
 
-  /// [format] - `csv` (default) or `pdf`.
+  /// [format] - `csv` (default), `pdf`, or `ods`.
   ///
   /// [asOf] - Resolve relative dates as of this day (`YYYY-MM-DD`), same bounds as for running.
   /// Default today.

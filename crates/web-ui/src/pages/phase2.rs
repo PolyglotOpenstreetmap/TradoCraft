@@ -193,6 +193,7 @@ pub(super) enum FieldType {
     Multiline,
     Toggle,
     Select(Vec<(String, String)>),
+    SelectLive(Signal<Vec<(String, String)>>),
     Lookup(Lookup, Vec<(Uuid, String)>),
     Rows(Vec<Field>),
     Group(Vec<Field>),
@@ -377,6 +378,15 @@ pub(super) fn form_fields(fields: Vec<Field>, value: RwSignal<Value>) -> impl In
                         let selected = id.clone();
                         view! { <option value=id selected=move || read() == selected>{name}</option> }
                     }).collect_view()}
+                </select>
+            }.into_any(),
+            FieldType::SelectLive(options) => view! {
+                <select class="tc-input" required=required on:change=set_text>
+                    <option value="" prop:selected=move || read().is_empty()>"Select…"</option>
+                    <For each=move || options.get() key=Clone::clone children=move |(id, name)| {
+                        let selected = id.clone();
+                        view! { <option value=id prop:selected=move || read() == selected>{name}</option> }
+                    } />
                 </select>
             }.into_any(),
             FieldType::Multiline => view! {

@@ -31,6 +31,7 @@ pub mod price_zones;
 pub mod production;
 pub mod products;
 pub mod repairs;
+pub mod reports;
 pub mod sales;
 pub mod setup;
 pub mod suppliers;

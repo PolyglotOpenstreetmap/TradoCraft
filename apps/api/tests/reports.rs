@@ -781,7 +781,7 @@ async fn saving_checks_name_definition_and_the_authors_rights(db: PgPool) {
 }
 
 #[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
-async fn csv_export_has_headings_rows_and_a_totals_line(db: PgPool) {
+async fn spreadsheet_exports_have_headings_rows_and_a_totals_line(db: PgPool) {
     let app = setup(db.clone()).await;
     seed(&db).await;
     let (_, created) = post(
@@ -821,6 +821,33 @@ async fn csv_export_has_headings_rows_and_a_totals_line(db: PgPool) {
         text,
         "Status,Amount\r\naccepted,500\r\ndraft,50\r\nsent,100\r\n,650\r\n"
     );
+
+    let (status, headers, body) = raw(
+        &app,
+        Who::Staff(SALES),
+        Method::GET,
+        &format!("/api/v1/custom-reports/{id}/export?format=ods"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        headers["content-type"],
+        "application/vnd.oasis.opendocument.spreadsheet"
+    );
+    let disposition = headers["content-disposition"].to_str().unwrap();
+    assert!(disposition.starts_with("attachment; filename=\"report-total-by-status-2027-"));
+    assert!(disposition.ends_with(".ods\""));
+    use tradocraft_core::import::{read_raw, CellValue, Format, Limits};
+    let (format, sheet) = read_raw(&body, None, &Limits::request()).unwrap();
+    assert_eq!(format, Format::Ods);
+    assert_eq!(sheet.header, ["Status", "Amount"]);
+    assert_eq!(sheet.rows.len(), 4);
+    assert_eq!(
+        sheet.rows[0].cells,
+        [CellValue::text("accepted"), CellValue::int(500)]
+    );
+    assert_eq!(sheet.rows[3].cells, [CellValue::Empty, CellValue::int(650)]);
 
     // Same default as the explicit format.
     let (status, _, again) = raw(

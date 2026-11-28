@@ -22,6 +22,7 @@ pub mod purchasing;
 pub mod quotations;
 pub mod record_detail;
 pub mod repairs;
+pub mod reports;
 pub mod setup;
 pub mod shipping;
 pub mod suppliers;
