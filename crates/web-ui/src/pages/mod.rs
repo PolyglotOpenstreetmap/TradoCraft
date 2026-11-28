@@ -23,6 +23,7 @@ pub mod packages;
 pub mod placeholder;
 pub mod planning;
 pub mod portal;
+pub mod portal_extras;
 pub mod price_lists;
 pub mod products;
 pub mod purchasing;

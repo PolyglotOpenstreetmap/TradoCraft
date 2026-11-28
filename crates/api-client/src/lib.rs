@@ -30,6 +30,7 @@ pub mod mrp;
 pub mod opportunities;
 pub mod planning;
 pub mod portal;
+pub mod portal_extras;
 pub mod price_lists;
 pub mod price_zones;
 pub mod production;
@@ -153,6 +154,10 @@ pub use portal::{
     MessageInput, NewTicket, PortalMessage, PortalOrder, PortalOrderDetail, PortalOrderLine,
     PortalProfile, PortalSession, PortalTicket, PortalTicketDetail, ReaderCategory, ReaderEntry,
     ReaderImage, ReaderLink, ReaderSummary, SessionInput,
+};
+pub use portal_extras::{
+    AnnounceRepair, CsatInfo, CsatInput, KbVote, NewPriorityRequest, PortalPhoto, PortalRepair,
+    PortalRepairDetail, ProfileInput, UnsubscribeInfo,
 };
 pub use price_lists::{
     ExportPlanEntry, ExportPlanParams, ImportShortPosition, ImportTitleConflict, PerChapterParams,

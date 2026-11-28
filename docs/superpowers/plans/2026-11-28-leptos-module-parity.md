@@ -137,13 +137,13 @@
   - Implement `/reports`, `/reports/new`, `/reports/:id`, `/reports/:id/edit`, and `/reports/schedules`.
 
 ### Phase 5 — Deep Parity on Existing Leptos Modules
-- [ ] **PR 5.1 — Customers, Quotations & Orders Deep Parity**
-  - Customers: Contacts, Closures, Rebates, VIES check, `/customers/mail-merge`, CSV import/export.
+- [x] **PR 5.1 — Customers, Quotations & Orders Deep Parity**
+  - Customers: Contacts, Closures, Rebates, VIES check, `/customers/mail-merge`, CSV export (CSV import postponed per imports-wizard rework).
   - Quotations & Orders: Favorites, PDF/revise/reject/repricing/options/remarks/pricing preview, order edit/cancel/revisions/priority.
-- [ ] **PR 5.2 — Helpdesk & Knowledge Base Deep Parity**
+- [x] **PR 5.2 — Helpdesk & Knowledge Base Deep Parity**
   - Helpdesk: `/helpdesk/settings`, `/helpdesk/calendar`, `/helpdesk/automation`, `/helpdesk/reports`, Kanban board, checklists, merge/split/links/bundles, escalation/delegation/watchers/presence/live updates, calls, KB suggestions & library PDFs.
   - KB: `/kb/documents`, `/kb/categories`, entry images, version history & restore.
-- [ ] **PR 5.3 — Customer Portal Full Parity & Standalone Surface**
+- [x] **PR 5.3 — Customer Portal Full Parity & Standalone Surface**
   - Standalone Portal shell/routes outside staff `AppShell`, public `/csat` and `/unsubscribe`, Portal Repairs, Portal Help/KB & votes, ticket attachments, order priority requests, and profile editing.
 
 ---

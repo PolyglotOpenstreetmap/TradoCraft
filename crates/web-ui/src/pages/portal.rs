@@ -3,7 +3,7 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 use tradocraft_api_client::portal::{
     ConfirmPortalOrder, LoginLinkInput, MessageInput, NewTicket, PortalOrder, PortalOrderDetail,
-    PortalProfile, PortalTicket, PortalTicketDetail, SessionInput,
+    PortalTicket, PortalTicketDetail, SessionInput,
 };
 use tradocraft_api_client::{Client, Session};
 use uuid::Uuid;
@@ -59,9 +59,13 @@ fn token_from_url_hash() -> Option<String> {
 #[component]
 pub fn PortalPage() -> impl IntoView {
     let ctx = expect_context::<AppContext>();
+    let portal = expect_context::<crate::components::portal_shell::PortalContext>();
     let (init_base, init_company) = default_portal_connection(&ctx);
 
-    let base_url = RwSignal::new(init_base);
+    let base_url = portal.base_url;
+    if base_url.get_untracked().is_empty() && !init_base.is_empty() {
+        base_url.set(init_base);
+    }
     let company_id_input = RwSignal::new(init_company);
 
     // Passwordless login-link + session exchange state
@@ -72,10 +76,10 @@ pub fn PortalPage() -> impl IntoView {
     let session_token_input = RwSignal::new(token_from_url_hash().unwrap_or_default());
     let session_busy = RwSignal::new(false);
 
-    let portal_token = RwSignal::new(Option::<String>::None);
-    let portal_profile = RwSignal::new(Option::<PortalProfile>::None);
+    let portal_token = portal.token;
+    let portal_profile = portal.profile;
     let auth_error = RwSignal::new(Option::<String>::None);
-    let session_gen = RwSignal::new(0_u64);
+    let session_gen = portal.session_gen;
 
     // Workspace data state
     let loading_data = RwSignal::new(false);
@@ -735,6 +739,7 @@ pub fn PortalPage() -> impl IntoView {
 
                             {move || selected_order.get().map(|detail| {
                                 let ord = detail.order;
+                                let ord_id = ord.id;
                                 let lines = detail.lines;
                                 view! {
                                     <aside class="tc-card tc-detail-drawer" data-target="portal-order-detail">
@@ -821,6 +826,7 @@ pub fn PortalPage() -> impl IntoView {
                                                         {move || if confirming_order.get() { "Confirming..." } else { "Confirm order" }}
                                                     </button>
                                                 </div>
+                                                <crate::pages::portal_extras::PortalOrderPriorityPanel order_id=ord_id />
                                             </div>
                                         })}
                                     </aside>
@@ -990,6 +996,7 @@ pub fn PortalPage() -> impl IntoView {
                                 >
                                     {move || selected_ticket.get().map(|detail| {
                                         let ticket = detail.ticket;
+                                let tk_id = ticket.id;
                                         let messages = detail.messages;
                                         view! {
                                             <div class="tc-page-header" style="margin-bottom: 0;">
@@ -1065,6 +1072,12 @@ pub fn PortalPage() -> impl IntoView {
                                                     </button>
                                                 </div>
                                             </form>
+                                            <crate::pages::portal_extras::PortalTicketAttachmentsPanel
+                                                ticket_id=tk_id
+                                                on_uploaded=Callback::new(move |_| {
+                                                    refresh_gen.update(|g| *g = g.wrapping_add(1));
+                                                })
+                                            />
                                         }
                                     })}
                                 </Show>

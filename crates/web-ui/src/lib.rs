@@ -11,6 +11,7 @@ use leptos_router::path;
 
 use crate::components::banners::{setup_worker_probe, spawn_environment_probe};
 use crate::components::chatter::setup_inbox_probe;
+use crate::components::portal_shell::{PortalShell, PublicShell};
 use crate::components::shell::AppShell;
 use crate::components::todo_widgets::setup_todo_counts_probe;
 use crate::pages::admin::AdminPage;
@@ -293,9 +294,49 @@ pub fn App() -> impl IntoView {
                 <Route
                     path=path!("/portal")
                     view=|| view! {
-                        <AppShell>
+                        <PortalShell>
                             <PortalPage />
-                        </AppShell>
+                        </PortalShell>
+                    }
+                />
+                <Route
+                    path=path!("/portal/repairs")
+                    view=|| view! {
+                        <PortalShell>
+                            <crate::pages::portal_extras::PortalRepairsPage />
+                        </PortalShell>
+                    }
+                />
+                <Route
+                    path=path!("/portal/help")
+                    view=|| view! {
+                        <PortalShell>
+                            <crate::pages::portal_extras::PortalHelpPage />
+                        </PortalShell>
+                    }
+                />
+                <Route
+                    path=path!("/portal/profile")
+                    view=|| view! {
+                        <PortalShell>
+                            <crate::pages::portal_extras::PortalProfilePage />
+                        </PortalShell>
+                    }
+                />
+                <Route
+                    path=path!("/csat/:token")
+                    view=|| view! {
+                        <PublicShell>
+                            <crate::pages::portal_extras::PublicCsatPage />
+                        </PublicShell>
+                    }
+                />
+                <Route
+                    path=path!("/unsubscribe")
+                    view=|| view! {
+                        <PublicShell>
+                            <crate::pages::portal_extras::PublicUnsubscribePage />
+                        </PublicShell>
                     }
                 />
                 <Route
