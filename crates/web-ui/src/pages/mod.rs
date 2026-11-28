@@ -11,6 +11,7 @@ pub mod login;
 pub mod orders;
 pub mod placeholder;
 pub mod portal;
+pub mod price_lists;
 pub mod products;
 pub mod purchasing;
 pub mod quotations;

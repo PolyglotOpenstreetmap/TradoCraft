@@ -21,6 +21,7 @@ pub mod kb;
 pub mod mrp;
 pub mod opportunities;
 pub mod portal;
+pub mod price_lists;
 pub mod price_zones;
 pub mod production;
 pub mod products;
@@ -89,6 +90,12 @@ pub use portal::{
     MessageInput, NewTicket, PortalMessage, PortalOrder, PortalOrderDetail, PortalOrderLine,
     PortalProfile, PortalSession, PortalTicket, PortalTicketDetail, ReaderCategory, ReaderEntry,
     ReaderImage, ReaderLink, ReaderSummary, SessionInput,
+};
+pub use price_lists::{
+    ExportPlanEntry, ExportPlanParams, ImportShortPosition, ImportTitleConflict, PerChapterParams,
+    PriceList, PriceListExport, PriceListExportInput, PriceListGroup, PriceListGroupInput,
+    PriceListInput, PriceListItem, PriceListItemInput, PriceListItemUpdate, PriceListSettings,
+    PriceListZone, PriceListZoneInput, RenderFormat, RenderPriceListParams,
 };
 pub use price_zones::{PriceZone, PriceZoneInput};
 pub use products::{

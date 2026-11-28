@@ -223,7 +223,6 @@ impl Client {
     }
 
     /// Sends an authenticated `POST` without a body (with query parameters) and decodes the JSON response.
-    #[allow(dead_code)]
     pub(crate) async fn post_empty_with_query_json<Q, T>(
         &self,
         path: &str,
@@ -330,7 +329,6 @@ impl Client {
     }
 
     /// Sends an authenticated `POST` without a body (with query parameters) and returns the raw response body.
-    #[allow(dead_code)]
     pub(crate) async fn post_empty_with_query_bytes<Q>(
         &self,
         path: &str,

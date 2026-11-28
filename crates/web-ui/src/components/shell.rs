@@ -76,7 +76,7 @@ const NAV_GROUPS: &[NavGroup] = &[
                 id: "nav-price-lists",
                 path: "/price-lists",
                 label: "Price Lists",
-                live: false,
+                live: true,
                 permission: Some("price_lists.read"),
                 also_for: &[],
                 module: Some("products"),

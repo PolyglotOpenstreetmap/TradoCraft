@@ -30,6 +30,8 @@ use crate::pages::login::LoginPage;
 use crate::pages::orders::OrdersPage;
 use crate::pages::placeholder::PlaceholderPage;
 use crate::pages::portal::PortalPage;
+use crate::pages::price_lists::editor::PriceListEditorPage;
+use crate::pages::price_lists::PriceListsPage;
 use crate::pages::products::ProductsPage;
 use crate::pages::purchasing::order_detail::PurchaseOrderDetailPage;
 use crate::pages::purchasing::receipt_detail::GoodsReceiptDetailPage;
@@ -117,7 +119,15 @@ pub fn App() -> impl IntoView {
                     path=path!("/price-lists")
                     view=|| view! {
                         <AppShell>
-                            <PlaceholderPage title="Price Lists" route="/price-lists" />
+                            <PriceListsPage />
+                        </AppShell>
+                    }
+                />
+                <Route
+                    path=path!("/price-lists/:id")
+                    view=|| view! {
+                        <AppShell>
+                            <PriceListEditorPage />
                         </AppShell>
                     }
                 />

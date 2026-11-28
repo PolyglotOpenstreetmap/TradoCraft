@@ -585,6 +585,58 @@ endpoints = [
         "ShippingQuoteInput",
         "ShippingRequest",
     ),
+    # Price Lists
+    ("/api/v1/price-lists", "get", None, None, "[PriceList]"),
+    ("/api/v1/price-lists", "post", None, "PriceListInput", "PriceList"),
+    ("/api/v1/price-lists/{id}", "get", None, None, "PriceList"),
+    ("/api/v1/price-lists/{id}", "put", None, "PriceListInput", "PriceList"),
+    ("/api/v1/price-lists/{id}", "delete", None, None, ""),
+    ("/api/v1/price-lists/{id}/zones", "put", None, "[PriceListZoneInput]", "PriceList"),
+    ("/api/v1/price-lists/{id}/groups", "get", None, None, "[PriceListGroup]"),
+    ("/api/v1/price-lists/{id}/groups", "post", None, "PriceListGroupInput", "PriceListGroup"),
+    (
+        "/api/v1/price-lists/{id}/groups/{group_id}",
+        "put",
+        None,
+        "PriceListGroupInput",
+        "PriceListGroup",
+    ),
+    ("/api/v1/price-lists/{id}/groups/{group_id}", "delete", None, None, ""),
+    ("/api/v1/price-lists/{id}/items", "get", None, None, "[PriceListItem]"),
+    ("/api/v1/price-lists/{id}/items", "post", None, "PriceListItemInput", "PriceListItem"),
+    (
+        "/api/v1/price-lists/{id}/items/{item_id}",
+        "put",
+        None,
+        "PriceListItemUpdate",
+        "PriceListItem",
+    ),
+    ("/api/v1/price-lists/{id}/items/{item_id}", "delete", None, None, ""),
+    ("/api/v1/price-lists/{id}/exports", "get", None, None, "[PriceListExport]"),
+    ("/api/v1/price-lists/{id}/exports", "post", None, "PriceListExportInput", "PriceListExport"),
+    (
+        "/api/v1/price-lists/{id}/exports/{export_id}",
+        "put",
+        None,
+        "PriceListExportInput",
+        "PriceListExport",
+    ),
+    ("/api/v1/price-lists/{id}/exports/{export_id}", "delete", None, None, ""),
+    (
+        "/api/v1/price-lists/{id}/exports/per-chapter",
+        "post",
+        ["level"],
+        None,
+        "[PriceListExport]",
+    ),
+    ("/api/v1/price-lists/{id}/export-plan", "get", ["format"], None, "[ExportPlanEntry]"),
+    (
+        "/api/v1/price-lists/{id}/render",
+        "post",
+        ["zone_id", "lang", "export_id", "format"],
+        None,
+        None,
+    ),
 ]
 
 for path, method, query_params, req_schema, resp_schema in endpoints:
@@ -817,10 +869,27 @@ checks = [
     ("crates/api-client/src/sales.rs", "ShippingRequest", "ShippingRequest"),
     ("crates/api-client/src/sales.rs", "MarkShippingRequestedInput", "MarkShippingRequestedInput"),
     ("crates/api-client/src/sales.rs", "ShippingQuoteInput", "ShippingQuoteInput"),
+    # Price Lists
+    ("crates/api-client/src/price_lists.rs", "PriceListSettings", "PriceListSettings"),
+    ("crates/api-client/src/price_lists.rs", "PriceListZone", "PriceListZone"),
+    ("crates/api-client/src/price_lists.rs", "PriceListZoneInput", "PriceListZoneInput"),
+    ("crates/api-client/src/price_lists.rs", "PriceList", "PriceList"),
+    ("crates/api-client/src/price_lists.rs", "PriceListInput", "PriceListInput"),
+    ("crates/api-client/src/price_lists.rs", "PriceListGroup", "PriceListGroup"),
+    ("crates/api-client/src/price_lists.rs", "PriceListGroupInput", "PriceListGroupInput"),
+    ("crates/api-client/src/price_lists.rs", "PriceListItem", "PriceListItem"),
+    ("crates/api-client/src/price_lists.rs", "PriceListItemInput", "PriceListItemInput"),
+    ("crates/api-client/src/price_lists.rs", "PriceListItemUpdate", "PriceListItemUpdate"),
+    ("crates/api-client/src/price_lists.rs", "PriceListExport", "PriceListExport"),
+    ("crates/api-client/src/price_lists.rs", "PriceListExportInput", "PriceListExportInput"),
+    ("crates/api-client/src/price_lists.rs", "ExportPlanEntry", "ExportPlanEntry"),
 ]
 
 rust_to_schema = {struct_name: schema_name for _, struct_name, schema_name in checks}
 rust_to_schema["EnvKind"] = "EnvKind"
+rust_to_schema["ImportShortPosition"] = "ImportShortPosition"
+rust_to_schema["ImportTitleConflict"] = "ImportTitleConflict"
+rust_to_schema["RenderFormat"] = "RenderFormat"
 rust_to_schema["QuotationStatus"] = "QuotationStatus"
 rust_to_schema["PercentBase"] = "PercentBase"
 rust_to_schema["DefinitionKind"] = "DefinitionKind"
