@@ -357,7 +357,9 @@ pub fn RecordDetailView(
                                 return view! { <div></div> }.into_any();
                             };
                             match rec {
-                                LoadedRecord::Customer(c) => view! {
+                                LoadedRecord::Customer(c) => {
+                                    let panel_customer = c.clone();
+                                    view! {
                                     <div class="tc-detail-grid">
                                         {kv_row("Code", c.code)}
                                         {kv_row("Name", c.name)}
@@ -369,8 +371,10 @@ pub fn RecordDetailView(
                                         {kv_row("Language", c.language)}
                                         {kv_row("Active", if c.active { "Yes" } else { "No" })}
                                     </div>
+                                    <super::customer_details::CustomerSubPanels customer=panel_customer />
                                 }
-                                .into_any(),
+                                .into_any()
+                                }
                                 LoadedRecord::Product(product) => {
                                     view! { <super::product_tabs::ProductDetailTabs product /> }.into_any()
                                 }

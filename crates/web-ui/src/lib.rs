@@ -121,6 +121,14 @@ pub fn App() -> impl IntoView {
                     }
                 />
                 <Route
+                    path=path!("/customers/mail-merge")
+                    view=|| view! {
+                        <AppShell>
+                            <crate::pages::mail_merge::MailMergePage />
+                        </AppShell>
+                    }
+                />
+                <Route
                     path=path!("/customers/:id")
                     view=|| view! {
                         <AppShell>
@@ -163,6 +171,14 @@ pub fn App() -> impl IntoView {
                     view=|| view! {
                         <AppShell>
                             <QuotationsPage />
+                        </AppShell>
+                    }
+                />
+                <Route
+                    path=path!("/favorites")
+                    view=|| view! {
+                        <AppShell>
+                            <crate::pages::favorites::FavoritesPage />
                         </AppShell>
                     }
                 />

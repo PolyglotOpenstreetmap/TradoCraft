@@ -239,6 +239,10 @@ pub fn CustomersPage() -> impl IntoView {
 
     let search = RwSignal::new(String::new());
     let active_filter = RwSignal::new("all".to_string());
+    let group_by = RwSignal::new("none".to_string());
+    let country_filter = RwSignal::new(String::new());
+    let groups = RwSignal::new(Vec::<tradocraft_api_client::GroupCount>::new());
+    let groups_guard = crate::components::async_ops::RequestGuard::new();
 
     let loading = RwSignal::new(false);
     let error = RwSignal::new(Option::<String>::None);
@@ -314,14 +318,40 @@ pub fn CustomersPage() -> impl IntoView {
             "inactive" => Some(false),
             _ => None,
         };
+        let cc = country_filter.get();
         let params = ListCustomersParams {
-            q: (!q.trim().is_empty()).then_some(q),
+            q: (!q.trim().is_empty()).then_some(q.clone()),
             active,
+            country_code: (!cc.trim().is_empty()).then_some(cc.clone()),
             limit: Some(50),
             offset: Some(0),
             ..ListCustomersParams::default()
         };
-        fetch_customers(session.connection, params);
+        fetch_customers(session.connection.clone(), params);
+
+        let gb = group_by.get();
+        if gb == "none" {
+            groups.set(Vec::new());
+        } else {
+            let gtoken = groups_guard.bump();
+            let gparams = tradocraft_api_client::CustomerGroupsParams {
+                group_by: gb,
+                q: (!q.trim().is_empty()).then_some(q),
+                active,
+                country_code: (!cc.trim().is_empty()).then_some(cc),
+            };
+            crate::components::async_ops::spawn_api(
+                ctx,
+                move |c| async move { c.customer_groups(&gparams).await },
+                move |res| {
+                    if groups_guard.is_current(gtoken) {
+                        if let Ok(page) = res {
+                            crate::components::async_ops::set_alive(groups, page.groups);
+                        }
+                    }
+                },
+            );
+        }
     });
 
     let is_signed_in = Memo::new(move |_| ctx.session.with(|s| s.is_some()));
@@ -417,8 +447,10 @@ pub fn CustomersPage() -> impl IntoView {
         }
     };
 
+    let export_fb = crate::components::feedback::Feedback::new();
     view! {
         <div data-target="customers-page">
+            <crate::components::feedback::FeedbackView fb=export_fb prefix="customers-export" />
             <div class="tc-page-header">
                 <div>
                     <h1 class="tc-page-title">"Customers"</h1>
@@ -436,6 +468,31 @@ pub fn CustomersPage() -> impl IntoView {
                     >
                         "+ New Customer"
                     </button>
+                    <button
+                        type="button"
+                        data-target="customers-export"
+                        class="tc-btn"
+                        disabled=move || !is_signed_in.get()
+                        on:click=move |_| {
+                            crate::components::files::download_api_file(
+                                ctx,
+                                export_fb,
+                                "customers.csv".to_string(),
+                                "text/csv",
+                                move |c| async move {
+                                    c.export_customers(&tradocraft_api_client::CustomerExportParams {
+                                        format: Some("csv".to_string()),
+                                    })
+                                    .await
+                                },
+                            );
+                        }
+                    >
+                        "Export CSV"
+                    </button>
+                    <A href=crate::components::shell::app_href("/customers/mail-merge") attr:class="tc-btn" attr:data-target="customers-mail-merge-link">
+                        "Mail merge"
+                    </A>
                     <button
                         type="button"
                         data-target="customers-refresh"
@@ -489,7 +546,53 @@ pub fn CustomersPage() -> impl IntoView {
                                 <option value="active">"Active only"</option>
                                 <option value="inactive">"Inactive only"</option>
                             </select>
+                            <select
+                                data-target="customers-group-by"
+                                class="tc-select"
+                                prop:value=move || group_by.get()
+                                on:change=move |ev| {
+                                    let v = event_target_value(&ev);
+                                    if v == "none" {
+                                        country_filter.set(String::new());
+                                    }
+                                    group_by.set(v);
+                                }
+                            >
+                                <option value="none">"No grouping"</option>
+                                <option value="country_code">"Group by country"</option>
+                                <option value="language">"Group by language"</option>
+                                <option value="vat_regime">"Group by VAT regime"</option>
+                            </select>
+                            {move || (!country_filter.get().is_empty()).then(|| view! {
+                                <button type="button" class="tc-btn tc-btn-sm" data-target="customers-clear-country"
+                                    on:click=move |_| country_filter.set(String::new())>
+                                    {format!("Country: {} ×", country_filter.get())}
+                                </button>
+                            })}
                         </div>
+                        {move || (!groups.get().is_empty()).then(|| view! {
+                            <div class="tc-toolbar" style="flex-wrap: wrap;" data-target="customers-groups">
+                                {groups.get().into_iter().map(|g| {
+                                    let val = g.value.clone();
+                                    let is_country = group_by.get_untracked() == "country_code";
+                                    view! {
+                                        <button
+                                            type="button"
+                                            class="tc-btn tc-btn-sm"
+                                            on:click=move |_| {
+                                                if is_country {
+                                                    country_filter.set(val.clone());
+                                                } else {
+                                                    search.set(val.clone());
+                                                }
+                                            }
+                                        >
+                                            {format!("{} ({})", g.value, g.count)}
+                                        </button>
+                                    }
+                                }).collect_view()}
+                            </div>
+                        })}
 
                         {move || error.get().map(|msg| view! {
                             <div class="tc-alert-error" style="margin-bottom: var(--space-md);" role="alert" data-target="customers-error">
