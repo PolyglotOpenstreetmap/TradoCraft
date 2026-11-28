@@ -6,6 +6,8 @@ import 'package:json_annotation/json_annotation.dart';
 
 import 'column_pair.dart';
 import 'match_on.dart';
+import 'on_duplicate.dart';
+import 'row_filter.dart';
 
 part 'create_job.g.dart';
 
@@ -16,7 +18,9 @@ class CreateJob {
     required this.entity,
     required this.fileId,
     this.columns,
+    this.filters,
     this.matchOn,
+    this.onDuplicate,
     this.sheet,
   });
   
@@ -33,10 +37,19 @@ class CreateJob {
   @JsonKey(name: 'file_id')
   final String fileId;
 
+  /// Rows for which any of these conditions holds are skipped: not checked, not imported.
+  @JsonKey(includeIfNull: false)
+  final List<RowFilter>? filters;
+
   /// How rows find their stored record; `key` when absent. `external_id` needs the field.
   /// `external_id` in the mapping (ADR 0103).
   @JsonKey(includeIfNull: false,name: 'match_on')
   final MatchOn? matchOn;
+
+  /// What to do with rows that have the same key: `error` (default) reports them, `first` or.
+  /// `last` uses that row and skips the others.
+  @JsonKey(includeIfNull: false,name: 'on_duplicate')
+  final OnDuplicate? onDuplicate;
 
   /// The sheet of a workbook; the first one when absent.
   @JsonKey(includeIfNull: false)
