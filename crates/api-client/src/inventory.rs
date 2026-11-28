@@ -1,23 +1,14 @@
-//! Warehouse and location lookups used when completing production.
+//! Inventory warehouses, stock balances, lots, moves, cycle counts, and reservations
+//! (`/api/v1/inventory/...`).
 
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::{ApiError, Client};
+use crate::client::Client;
+use crate::error::ApiError;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct Warehouse {
-    pub id: Uuid,
-    pub code: String,
-    pub name: String,
-    pub kind: String,
-    pub active: bool,
-    pub assigned_user_id: Option<Uuid>,
-    pub assigned_user_name: Option<String>,
-    pub locations: Vec<Location>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
+/// Storage bin or van location within a [`Warehouse`] (OpenAPI schema `Location`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Location {
     pub id: Uuid,
     pub warehouse_id: Uuid,
@@ -26,8 +17,24 @@ pub struct Location {
     pub active: bool,
 }
 
+/// Warehouse or technician service van with its locations (OpenAPI schema `Warehouse`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Warehouse {
+    pub id: Uuid,
+    pub code: String,
+    pub name: String,
+    /// `warehouse` | `van`
+    pub kind: String,
+    #[serde(default)]
+    pub assigned_user_id: Option<Uuid>,
+    #[serde(default)]
+    pub assigned_user_name: Option<String>,
+    pub active: bool,
+    pub locations: Vec<Location>,
+}
+
 impl Client {
-    /// `GET /api/v1/inventory/warehouses`.
+    /// Lists all warehouses and their locations (`GET /api/v1/inventory/warehouses`).
     pub async fn list_warehouses(&self) -> Result<Vec<Warehouse>, ApiError> {
         self.get_json("/api/v1/inventory/warehouses", &()).await
     }

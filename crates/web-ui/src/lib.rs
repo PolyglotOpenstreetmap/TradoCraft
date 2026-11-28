@@ -24,10 +24,12 @@ use crate::pages::orders::OrdersPage;
 use crate::pages::placeholder::PlaceholderPage;
 use crate::pages::portal::PortalPage;
 use crate::pages::products::ProductsPage;
+use crate::pages::purchasing::order_detail::PurchaseOrderDetailPage;
+use crate::pages::purchasing::receipt_detail::GoodsReceiptDetailPage;
+use crate::pages::purchasing::PurchasingPage;
 use crate::pages::quotations::QuotationsPage;
 use crate::pages::record_detail::{DetailKind, RecordDetailPage};
 use crate::pages::setup::SetupPage;
-use crate::pages::suppliers::SuppliersPage;
 use crate::pages::todo::TodoPage;
 use crate::state::{apply_theme_to_dom, AppContext};
 
@@ -341,7 +343,23 @@ pub fn App() -> impl IntoView {
                     path=path!("/purchasing")
                     view=|| view! {
                         <AppShell>
-                            <SuppliersPage />
+                            <PurchasingPage />
+                        </AppShell>
+                    }
+                />
+                <Route
+                    path=path!("/purchase-orders/:id")
+                    view=|| view! {
+                        <AppShell>
+                            <PurchaseOrderDetailPage />
+                        </AppShell>
+                    }
+                />
+                <Route
+                    path=path!("/goods-receipts/:id")
+                    view=|| view! {
+                        <AppShell>
+                            <GoodsReceiptDetailPage />
                         </AppShell>
                     }
                 />

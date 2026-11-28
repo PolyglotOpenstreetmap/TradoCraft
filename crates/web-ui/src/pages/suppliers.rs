@@ -5,7 +5,7 @@ use leptos_router::components::A;
 use rust_decimal::Decimal;
 use tradocraft_api_client::suppliers::{
     ListSuppliersParams, Supplier, SupplierInput, SupplierProduct, SupplierProductInput,
-    UpdateSupplierInput,
+    UpdateSupplierInput, VatCheck, VatCheckParams, VatStatus, ViesState,
 };
 use uuid::Uuid;
 
@@ -46,6 +46,9 @@ struct SupplierTab {
     tax_id: String,
     active: bool,
     notes: String,
+    vat_checking: bool,
+    vat_check: Option<VatCheck>,
+    vat_error: Option<String>,
     products_generation: u64,
     products_loading: bool,
     products_loaded: bool,
@@ -88,6 +91,9 @@ impl SupplierTab {
             tax_id: String::new(),
             active: true,
             notes: String::new(),
+            vat_checking: false,
+            vat_check: None,
+            vat_error: None,
             products_generation: 0,
             products_loading: false,
             products_loaded: false,
@@ -135,6 +141,9 @@ impl SupplierTab {
             tax_id: s.tax_id.clone(),
             active: s.active,
             notes: s.notes.clone(),
+            vat_checking: false,
+            vat_check: None,
+            vat_error: None,
             products_generation: 0,
             products_loading: false,
             products_loaded: false,
@@ -183,6 +192,9 @@ impl SupplierTab {
         self.tax_id = saved.tax_id.clone();
         self.active = saved.active;
         self.notes = saved.notes.clone();
+        self.vat_checking = false;
+        self.vat_check = None;
+        self.vat_error = None;
         if self.price_currency.trim().is_empty() {
             self.price_currency = saved.currency.clone();
         }
@@ -1133,6 +1145,158 @@ pub fn SuppliersPage() -> impl IntoView {
                                                     {supplier_text_field(&open_tabs, &tid_for_fields, "Email", "supplier-form-email", "purchasing@example.com", false, true, |t| t.email.clone(), |t, v| t.email = v)}
                                                     {supplier_text_field(&open_tabs, &tid_for_fields, "Phone", "supplier-form-phone", "+32 3 555 01 00", false, true, |t| t.phone.clone(), |t, v| t.phone = v)}
 
+                                                    <div class="tc-form-span-2" style="display: flex; flex-direction: column; gap: var(--space-xs);">
+                                                        <div class="tc-header-actions">
+                                                            <button
+                                                                type="button"
+                                                                class="tc-btn tc-btn-sm"
+                                                                data-target="supplier-vat-check"
+                                                                disabled=move || {
+                                                                    tab_id_sv
+                                                                        .with_value(|tid| read_supplier_tab(&open_tabs, tid, |t| t.vat_checking))
+                                                                        .unwrap_or(false)
+                                                                }
+                                                                on:click=move |_| {
+                                                                    let Some(session) = ctx.session.get_untracked() else { return; };
+                                                                    let tid = tab_id_sv.get_value();
+                                                                    let Some(snap) = read_supplier_tab(&open_tabs, &tid, Clone::clone) else { return; };
+                                                                    update_supplier_tab_instance(&open_tabs, &tid, snap.instance_id, |t| {
+                                                                        t.vat_checking = true;
+                                                                        t.vat_error = None;
+                                                                    });
+                                                                    let req = VatCheckParams {
+                                                                        vat_number: snap.tax_id.trim().to_string(),
+                                                                        country_code: opt_trimmed(&snap.country),
+                                                                        exclude_id: snap.supplier_id,
+                                                                        lookup: Some(false),
+                                                                    };
+                                                                    let inst = snap.instance_id;
+                                                                    let conn = session.connection;
+                                                                    spawn_local(async move {
+                                                                        let res = match live_client(&conn) {
+                                                                            Ok(c) => c.check_supplier_vat(&req).await,
+                                                                            Err(e) => Err(e),
+                                                                        };
+                                                                        update_supplier_tab_instance(&open_tabs, &tid, inst, |t| {
+                                                                            t.vat_checking = false;
+                                                                            match res {
+                                                                                Ok(chk) => { t.vat_check = Some(chk); }
+                                                                                Err(e) => { t.vat_error = Some(e.user_message()); }
+                                                                            }
+                                                                        });
+                                                                    });
+                                                                }
+                                                            >
+                                                                "Check VAT"
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                class="tc-btn tc-btn-sm"
+                                                                data-target="supplier-vat-vies"
+                                                                disabled=move || {
+                                                                    tab_id_sv
+                                                                        .with_value(|tid| read_supplier_tab(&open_tabs, tid, |t| t.vat_checking))
+                                                                        .unwrap_or(false)
+                                                                }
+                                                                on:click=move |_| {
+                                                                    let Some(session) = ctx.session.get_untracked() else { return; };
+                                                                    let tid = tab_id_sv.get_value();
+                                                                    let Some(snap) = read_supplier_tab(&open_tabs, &tid, Clone::clone) else { return; };
+                                                                    update_supplier_tab_instance(&open_tabs, &tid, snap.instance_id, |t| {
+                                                                        t.vat_checking = true;
+                                                                        t.vat_error = None;
+                                                                    });
+                                                                    let req = VatCheckParams {
+                                                                        vat_number: snap.tax_id.trim().to_string(),
+                                                                        country_code: opt_trimmed(&snap.country),
+                                                                        exclude_id: snap.supplier_id,
+                                                                        lookup: Some(true),
+                                                                    };
+                                                                    let inst = snap.instance_id;
+                                                                    let conn = session.connection;
+                                                                    spawn_local(async move {
+                                                                        let res = match live_client(&conn) {
+                                                                            Ok(c) => c.check_supplier_vat(&req).await,
+                                                                            Err(e) => Err(e),
+                                                                        };
+                                                                        update_supplier_tab_instance(&open_tabs, &tid, inst, |t| {
+                                                                            t.vat_checking = false;
+                                                                            match res {
+                                                                                Ok(chk) => { t.vat_check = Some(chk); }
+                                                                                Err(e) => { t.vat_error = Some(e.user_message()); }
+                                                                            }
+                                                                        });
+                                                                    });
+                                                                }
+                                                            >
+                                                                "VIES Lookup"
+                                                            </button>
+                                                        </div>
+                                                        {move || {
+                                                            tab_id_sv
+                                                                .with_value(|tid| read_supplier_tab(&open_tabs, tid, |t| t.vat_error.clone()))
+                                                                .flatten()
+                                                                .map(|msg| view! { <div class="tc-alert-error">{msg}</div> })
+                                                        }}
+                                                        {move || {
+                                                            tab_id_sv
+                                                                .with_value(|tid| read_supplier_tab(&open_tabs, tid, |t| t.vat_check.clone()))
+                                                                .flatten()
+                                                                .map(|chk| {
+                                                                    let badge_cls = match chk.status {
+                                                                        VatStatus::Valid | VatStatus::FormatOk => "tc-badge tc-badge-success",
+                                                                        VatStatus::BadFormat | VatStatus::BadChecksum => "tc-badge tc-badge-error",
+                                                                        _ => "tc-badge",
+                                                                    };
+                                                                    let status_txt = chk.status.as_str().to_string();
+                                                                    let norm = chk.normalized.clone();
+                                                                    let dup_count = chk.duplicates.len();
+                                                                    let vies_info = chk.vies.clone();
+                                                                    view! {
+                                                                        <div class="tc-card" style="padding: var(--space-sm); font-size: 12px;" data-target="supplier-vat-result">
+                                                                            <div class="tc-header-actions">
+                                                                                <span class=badge_cls>{status_txt}</span>
+                                                                                {norm.map(|n| view! { <span class="tc-mono">{n}</span> })}
+                                                                                {chk.message.map(|m| view! { <span>{m}</span> })}
+                                                                                {(dup_count > 0).then(|| view! {
+                                                                                    <span class="tc-badge tc-badge-warning">{format!("{dup_count} duplicate(s)")}</span>
+                                                                                })}
+                                                                            </div>
+                                                                            {vies_info.map(|v| {
+                                                                                let can_apply = v.state == ViesState::Valid && v.name.as_ref().is_some_and(|n| !n.trim().is_empty());
+                                                                                let v_name = v.name.clone().unwrap_or_default();
+                                                                                let v_addr = v.address.clone().unwrap_or_default();
+                                                                                view! {
+                                                                                    <div style="margin-top: 6px; display: flex; justify-content: space-between; align-items: center; gap: var(--space-xs);">
+                                                                                        <span>{format!("VIES ({}): {} {}", v.state.as_str(), v_name, v_addr)}</span>
+                                                                                        {can_apply.then(|| view! {
+                                                                                            <button
+                                                                                                type="button"
+                                                                                                class="tc-btn tc-btn-sm"
+                                                                                                data-target="supplier-vat-apply"
+                                                                                                on:click=move |_| {
+                                                                                                    let apply_name = v_name.clone();
+                                                                                                    let tid = tab_id_sv.get_value();
+                                                                                                    update_supplier_tab(&open_tabs, &tid, |t| {
+                                                                                                        if !apply_name.trim().is_empty() {
+                                                                                                            t.name = apply_name;
+                                                                                                            t.mark_dirty();
+                                                                                                        }
+                                                                                                    });
+                                                                                                }
+                                                                                            >
+                                                                                                "Use registered name"
+                                                                                            </button>
+                                                                                        })}
+                                                                                    </div>
+                                                                                }
+                                                                            })}
+                                                                        </div>
+                                                                    }
+                                                                })
+                                                        }}
+                                                    </div>
+
                                                     <div class="tc-field tc-form-span-2">
                                                         <label class="tc-label" for="supplier-form-notes">"Notes"</label>
                                                         <textarea
@@ -1313,6 +1477,8 @@ pub fn SuppliersPage() -> impl IntoView {
                                                                         }
                                                                         products.into_iter().map(|entry| {
                                                                             let edit_entry = entry.clone();
+                                                                            let del_pid = entry.product_id;
+                                                                            let del_code = entry.product_code.clone();
                                                                             let row_target = format!("supplier-product-row-{}", entry.product_code);
                                                                             view! {
                                                                                 <tr data-target=row_target>
@@ -1327,19 +1493,54 @@ pub fn SuppliersPage() -> impl IntoView {
                                                                                     <td class="tc-num tc-mono">{entry.moq.to_string()}</td>
                                                                                     <td class="tc-num tc-mono">{format!("{}d", entry.lead_time_days)}</td>
                                                                                     <td>
-                                                                                        <button
-                                                                                            type="button"
-                                                                                            class="tc-btn tc-btn-sm"
-                                                                                            on:click=move |_| {
-                                                                                                tab_id_sv.with_value(|tid| {
-                                                                                                    update_supplier_tab(&open_tabs, tid, |t| {
-                                                                                                        t.populate_price_form(&edit_entry);
+                                                                                        <div class="tc-header-actions">
+                                                                                            <button
+                                                                                                type="button"
+                                                                                                class="tc-btn tc-btn-sm"
+                                                                                                on:click=move |_| {
+                                                                                                    tab_id_sv.with_value(|tid| {
+                                                                                                        update_supplier_tab(&open_tabs, tid, |t| {
+                                                                                                            t.populate_price_form(&edit_entry);
+                                                                                                        });
                                                                                                     });
-                                                                                                });
-                                                                                            }
-                                                                                        >
-                                                                                            "Edit"
-                                                                                        </button>
+                                                                                                }
+                                                                                            >
+                                                                                                "Edit"
+                                                                                            </button>
+                                                                                            <button
+                                                                                                type="button"
+                                                                                                class="tc-btn tc-btn-sm tc-btn-danger"
+                                                                                                data-target=format!("supplier-price-delete-{del_code}")
+                                                                                                on:click=move |_| {
+                                                                                                    let Some(session) = ctx.session.get_untracked() else { return; };
+                                                                                                    let tid = tab_id_sv.get_value();
+                                                                                                    let Some(snap) = read_supplier_tab(&open_tabs, &tid, Clone::clone) else { return; };
+                                                                                                    let Some(sid) = snap.supplier_id else { return; };
+                                                                                                    let inst = snap.instance_id;
+                                                                                                    let conn = session.connection;
+                                                                                                    spawn_local(async move {
+                                                                                                        let res = match live_client(&conn) {
+                                                                                                            Ok(c) => c.delete_supplier_product(sid, del_pid).await,
+                                                                                                            Err(e) => Err(e),
+                                                                                                        };
+                                                                                                        update_supplier_tab_instance(&open_tabs, &tid, inst, |t| {
+                                                                                                            match res {
+                                                                                                                Ok(()) => {
+                                                                                                                    t.products.retain(|p| p.product_id != del_pid);
+                                                                                                                    t.products_error = None;
+                                                                                                                    t.notice = Some("Supplier price removed.".to_string());
+                                                                                                                }
+                                                                                                                Err(e) => {
+                                                                                                                    t.products_error = Some(e.user_message());
+                                                                                                                }
+                                                                                                            }
+                                                                                                        });
+                                                                                                    });
+                                                                                                }
+                                                                                            >
+                                                                                                "Remove"
+                                                                                            </button>
+                                                                                        </div>
                                                                                     </td>
                                                                                 </tr>
                                                                             }

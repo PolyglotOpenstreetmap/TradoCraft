@@ -68,6 +68,7 @@ pub use imports::{
     ColumnKind, ColumnPair, CreateJob, ImportColumn, ImportDescription, ImportFile, ImportJob,
     ImportJobPage, ImportMapping, ImportPreview, ListImportJobsParams, MappingInput, StoredError,
 };
+pub use inventory::{Location, Warehouse};
 pub use portal::{
     ConfirmPortalOrder, FileInfo, KbLanguageParams, ListPublicKbEntriesParams, LoginLinkInput,
     MessageInput, NewTicket, PortalMessage, PortalOrder, PortalOrderDetail, PortalOrderLine,
@@ -88,9 +89,12 @@ pub use sales::{
 };
 pub use setup::{AdminSummary, BootstrapRequest, BootstrapResult, ProvisionSpec, SetupStatus};
 pub use suppliers::{
-    CreateSupplierRequest, ListPurchaseOrdersParams, ListSuppliersParams, PurchaseOrderSummary,
-    SetSupplierProductInput, Supplier, SupplierInput, SupplierProduct, SupplierProductInput,
-    UpdateSupplierInput, UpdateSupplierRequest,
+    CreateSupplierRequest, GoodsReceiptDetail, GoodsReceiptLine, GoodsReceiptSummary,
+    ListPurchaseOrdersParams, ListSuppliersParams, NewPoLineInput, NewPurchaseOrderInput,
+    PurchaseOrderDetail, PurchaseOrderLine, PurchaseOrderSummary, ReceiveGoodsInput,
+    ReceiveGoodsLineInput, SetSupplierProductInput, Supplier, SupplierInput, SupplierProduct,
+    SupplierProductInput, UpdatePurchaseOrderInput, UpdateSupplierInput, UpdateSupplierRequest,
+    VatCheck, VatCheckParams, VatDuplicate, VatStatus, ViesLookup, ViesState,
 };
 pub use todo::{ListTodosParams, TodoCounts, TodoCreate, TodoItem, TodoPatch, TodoScope};
 pub use vat::{CountryVatRate, CountryVatRateInput};
