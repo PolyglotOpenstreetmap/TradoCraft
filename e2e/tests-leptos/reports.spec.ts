@@ -21,7 +21,9 @@ test('preview, save and export a report, then manage its schedule', async ({ pag
   await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Export ODS' }).click();
-  expect((await download).suggestedFilename()).toBe('report.ods');
+  const odsDownload = await download;
+  expect(odsDownload.suggestedFilename()).toBe('report.ods');
+  expect(await odsDownload.failure()).toBeNull();
 
   await page.getByRole('link', { name: 'Reports', exact: true }).last().click();
   await page.getByRole('link', { name: 'Schedules', exact: true }).click();

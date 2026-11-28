@@ -438,11 +438,6 @@ fn report_draft(report: Option<SavedReport>, fallback_object: &str) -> Value {
         .iter()
         .map(|object| json!({"object": object}))
         .collect::<Vec<_>>());
-    if let Some(filters) = draft.get_mut("filters").and_then(Value::as_array_mut) {
-        for filter in filters {
-            filter["value"] = json!(value_text(&filter["value"]));
-        }
-    }
     draft
 }
 
@@ -499,6 +494,19 @@ fn report_input(draft: &Value, catalog: &ReportCatalog) -> Result<SavedReportInp
     {
         return Err("Add at least one column.".into());
     }
+    if let Some(sort) = draft["sort"].as_array() {
+        let choices = sort_choices(draft);
+        for row in sort {
+            let key = row["column"]
+                .as_str()
+                .ok_or("Select a sort column in every sorting row.")?;
+            if !choices.iter().any(|(option, _)| option == key) {
+                return Err(format!(
+                    "The sort column {key} is no longer in the report output. Select another column or remove the sorting row."
+                ));
+            }
+        }
+    }
     let fields = catalog
         .objects
         .iter()
@@ -536,7 +544,9 @@ fn filter_value(row: &Value, kind: ReportFieldType) -> Result<Value, String> {
     if matches!(op, "is_null" | "not_null") {
         return Ok(Value::Null);
     }
-    let input = row["value"].as_str().unwrap_or_default().trim();
+    let value = &row["value"];
+    let text = value_text(value);
+    let input = text.trim();
     if op == "in" {
         let items = serde_json::from_str::<Vec<Value>>(input)
             .map_err(|_| "Enter a JSON array for the In list filter.".to_owned())?;
@@ -550,6 +560,57 @@ fn filter_value(row: &Value, kind: ReportFieldType) -> Result<Value, String> {
         ReportFieldType::Date | ReportFieldType::Datetime if input.starts_with('{') => {
             serde_json::from_str(input).map_err(|_| "Enter a valid relative date object.".into())
         }
-        _ => Ok(json!(input)),
+        ReportFieldType::Number if value.is_number() => Ok(value.clone()),
+        _ => Ok(Value::String(text)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn report_input_rejects_a_sort_key_after_the_output_changes() {
+        let catalog = ReportCatalog {
+            links: vec![],
+            objects: vec![ReportCatalogObject {
+                name: "customer".into(),
+                label: "Customer".into(),
+                fields: vec![ReportCatalogField {
+                    name: "customer.name".into(),
+                    label: "Name".into(),
+                    kind: ReportFieldType::Text,
+                    count_only: false,
+                }],
+            }],
+        };
+        let mut draft = json!({
+            "object": "customer",
+            "columns": [{"field": "customer.name"}],
+            "sort": [{"column": "customer.name", "dir": "asc"}],
+        });
+        assert!(report_input(&draft, &catalog).is_ok());
+
+        draft["columns"][0]["summary"] = json!("count");
+        assert!(report_input(&draft, &catalog)
+            .unwrap_err()
+            .contains("no longer in the report output"));
+
+        draft["sort"][0]["column"] = json!("customer.name:count");
+        assert!(report_input(&draft, &catalog).is_ok());
+    }
+
+    #[test]
+    fn unedited_filters_keep_their_whitespace_and_json_types() {
+        for (kind, op, value) in [
+            (ReportFieldType::Text, "eq", json!("  ACME  ")),
+            (ReportFieldType::Number, "eq", json!(1.25)),
+            (ReportFieldType::Bool, "eq", json!(true)),
+            (ReportFieldType::Date, "eq", json!({"relative": "today"})),
+            (ReportFieldType::Text, "in", json!([" ACME ", "Beta"])),
+        ] {
+            let row = json!({"op": op, "value": value});
+            assert_eq!(filter_value(&row, kind).unwrap(), value);
+        }
     }
 }

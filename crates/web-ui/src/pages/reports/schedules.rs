@@ -1,6 +1,6 @@
 use leptos::prelude::*;
 use serde_json::{json, Value};
-use tradocraft_api_client::reports::{ReportSchedule, ReportScheduleInput, SavedReport};
+use tradocraft_api_client::reports::{ReportSchedule, ReportScheduleInput};
 use uuid::Uuid;
 
 use super::{ui, Field, FieldType};
@@ -20,23 +20,42 @@ pub fn ReportSchedules() -> impl IntoView {
 fn Schedules() -> impl IntoView {
     let reload = RwSignal::new(0);
     let mutation = ui::Mutation::new(reload);
-    let reports = ui::load(
-        RwSignal::new(0),
-        |api| async move { api.list_reports().await },
-    );
+    let reports = ui::load(RwSignal::new(0), |api| {
+        let can_read_reports = ui::can("reports.read");
+        async move {
+            if can_read_reports {
+                api.list_reports().await
+            } else {
+                Ok(Vec::new())
+            }
+        }
+    });
+    let report_choices = Memo::new(move |_| {
+        reports.with(|result| {
+            result
+                .as_ref()
+                .and_then(|result| result.as_ref().ok())
+                .into_iter()
+                .flatten()
+                .map(|report| (report.id.to_string(), report.name.clone()))
+                .collect()
+        })
+    });
     let schedules = ui::load(
         reload,
         |api| async move { api.list_report_schedules().await },
     );
     view! {
         <ui::Status mutation=mutation />
-        {ui::loaded(reports, move |reports| schedule_editor(&reports, None, mutation))}
+        <Show when=move || reports.with(|result| result.as_ref().is_some_and(Result::is_err))>
+            <p role="status">"Saved reports are unavailable."</p>
+        </Show>
+        {schedule_editor(report_choices.into(), None, mutation)}
         {ui::loaded(schedules, move |schedules| {
-            let reports = reports.get().and_then(Result::ok).unwrap_or_default();
             ui::table(&["Schedule", "Source", "Cadence", "Next run (UTC)", "Last run", "Actions"],
                 schedules.into_iter().map(|schedule| {
                     let id = schedule.id;
-                    let edit = schedule_editor(&reports, Some(&schedule), mutation);
+                    let edit = schedule_editor(report_choices.into(), Some(&schedule), mutation);
                     let send = view! { <TestSend id mutation /> };
                     let delete = ui::action(mutation, "Delete", Some("Delete this report schedule?"), move |api| async move {
                         api.delete_report_schedule(id).await
@@ -54,14 +73,15 @@ fn Schedules() -> impl IntoView {
 }
 
 fn schedule_editor(
-    reports: &[SavedReport],
+    report_choices: Signal<Vec<(String, String)>>,
     schedule: Option<&ReportSchedule>,
     mutation: ui::Mutation,
 ) -> AnyView {
     let id = schedule.map(|schedule| schedule.id);
     let mut initial = schedule.map(|schedule| json!(schedule)).unwrap_or_else(|| {
         json!({
-            "source":"custom", "frequency":"weekly", "weekday":1, "day_of_month":1,
+            "source": if ui::can("reports.read") { "custom" } else { "helpdesk" },
+            "frequency":"weekly", "weekday":1, "day_of_month":1,
             "format":"csv", "send_time":"07:00", "time_zone":"Europe/Brussels", "active":true,
         })
     });
@@ -76,12 +96,10 @@ fn schedule_editor(
             [("custom", "Saved report"), ("helpdesk", "Helpdesk")],
         )
         .required(),
-        Field::select(
+        Field::new(
             "report_id",
             "Saved report",
-            reports
-                .iter()
-                .map(|report| (report.id, report.name.clone())),
+            FieldType::SelectLive(report_choices),
         ),
         Field::new(
             "helpdesk",
