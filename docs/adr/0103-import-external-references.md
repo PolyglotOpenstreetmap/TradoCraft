@@ -73,3 +73,15 @@ entity gains references by setting `EXTERNAL_REFS` and implementing `keys_of`, n
 Applying a changed key through `match_on = external_id` (renaming by import) is deliberately not
 supported; if it is wanted later it needs the entity to carry the key in its change and check its
 uniqueness, which no generic rule can do.
+
+**Interaction with row filters (ADR 0102).** A run works in a fixed order: the conditions skip
+rows of the file first, then the duplicate rule runs on the key columns as the file writes them,
+and only the remaining rows are matched (on the key or on their external reference). So a skipped
+row never names an external id (it is not "a second use" of an id, and no reference is stored for
+it), and `first`/`last` pick among rows with the same code in the file, not among rows that name
+the same record. Two rows that reach the matching with the same reference, or that find the same
+record (one through its reference, one through its code), stay errors whatever `on_duplicate` says:
+the rule is about duplicate keys in the file, not about conflicting ids. A saved mapping stores
+`filters`, `on_duplicate` and `match_on` independently; a save that leaves one of them out keeps
+the stored value, except that a kept `match_on = external_id` falls back to `key` when the new
+columns no longer map `external_id`.
