@@ -5,6 +5,7 @@ use tradocraft_api_client::configurator::*;
 use uuid::Uuid;
 
 use super::{display, ui, values};
+use crate::components::async_ops::RequestGuard;
 use crate::components::files::{begin_file_read, save_file};
 
 fn model_link(id: Uuid) -> String {
@@ -20,6 +21,7 @@ pub fn ConfiguratorBuilder() -> impl IntoView {
     let reload = RwSignal::new(0);
     let mutation = ui::Mutation::new(reload);
     let navigate = StoredValue::new_local(use_navigate());
+    let import_requests = RequestGuard::new();
     let models = ui::load(
         reload,
         |api| async move { api.list_configurator_models().await },
@@ -51,18 +53,24 @@ pub fn ConfiguratorBuilder() -> impl IntoView {
             {create}
             <label>"Import model JSON"
                 <input type="file" accept=".json,application/json" disabled=move || mutation.pending.get()
-                    on:change=move |ev| begin_file_read(ev, 5_000_000, "Select a JSON file smaller than 5 MB.", move |file| {
-                        let result = file.and_then(|file| serde_json::from_slice::<ModelExport>(&file.bytes).map_err(|err| err.to_string()));
-                        match result {
-                            Ok(input) => mutation.run(move |api| async move { api.import_configurator_model(&input).await },
-                                move |revision| {
-                                    navigate.with_value(|go| go(&revision_link(revision.id), Default::default()));
-                                    Ok(())
-                                }),
-                            Err(error) if !error.is_empty() => { let _ = mutation.message.try_set(Some(Err(error))); }
-                            Err(_) => {}
-                        }
-                    }) />
+                    on:change=move |ev| {
+                        let request = import_requests.bump();
+                        begin_file_read(ev, 5_000_000, "Select a JSON file smaller than 5 MB.", move |file| {
+                            if !import_requests.is_current(request) {
+                                return;
+                            }
+                            let result = file.and_then(|file| serde_json::from_slice::<ModelExport>(&file.bytes).map_err(|err| err.to_string()));
+                            match result {
+                                Ok(input) => mutation.run(move |api| async move { api.import_configurator_model(&input).await },
+                                    move |revision| {
+                                        navigate.with_value(|go| go(&revision_link(revision.id), Default::default()));
+                                        Ok(())
+                                    }),
+                                Err(error) if !error.is_empty() => mutation.message.set(Some(Err(error))),
+                                Err(_) => {}
+                            }
+                        });
+                    } />
             </label>
         </div>
         <ui::Status mutation=mutation />
@@ -168,9 +176,11 @@ fn RevisionEditor(revision: Revision) -> impl IntoView {
             document.with(|doc| doc != definition) || notes.with(|notes| notes != old_notes)
         })
     };
-    let editable = Signal::derive(move || status.with(|value| value == "draft"));
     let mutation = ui::Mutation::new(RwSignal::new(0));
+    let editable =
+        Signal::derive(move || !mutation.pending.get() && status.with(|value| value == "draft"));
     let tab = RwSignal::new("General");
+    let formulas_active = Signal::derive(move || tab.get() == "Formulas");
     let save_result = move |updated: Revision| {
         original.set((updated.definition.clone(), updated.notes.clone()));
         document.set(updated.definition);
@@ -196,13 +206,13 @@ fn RevisionEditor(revision: Revision) -> impl IntoView {
         <h1 class="tc-page-title">{title}" · Revision "{number}</h1><p>{move || status.get()}</p>
         <div class="tc-phase-actions">
             <button type="button" class="tc-btn tc-btn-primary"
-                disabled=move || !editable.get() || !dirty() || mutation.pending.get()
+                disabled=move || !editable.get() || !dirty()
                 on:click=move |_| {
                     let input = RevisionUpdate { definition: document.get_untracked(), notes: Some(notes.get_untracked()) };
                     mutation.run(move |api| async move { api.update_configurator_revision(id, &input).await },
                         move |updated| { save_result(updated); mutation.saved("Revision saved."); Ok(()) });
                 }>"Save revision"</button>
-            <button type="button" class="tc-btn" disabled=move || !editable.get() || dirty() || errors.with(|e| !e.is_empty()) || mutation.pending.get()
+            <button type="button" class="tc-btn" disabled=move || !editable.get() || dirty() || errors.with(|e| !e.is_empty())
                 on:click=move |_| mutation.run(move |api| async move { api.activate_configurator_revision(id).await },
                     move |updated| { save_result(updated); mutation.saved("Revision activated."); Ok(()) })>"Activate revision"</button>
             <button type="button" class="tc-btn" disabled=move || mutation.pending.get() || dirty()
@@ -231,12 +241,14 @@ fn RevisionEditor(revision: Revision) -> impl IntoView {
             }).collect_view()}
         </nav>
         <section class="tc-card">
-            <div hidden=move || tab.get() != "General">{general}</div>
-            <div hidden=move || tab.get() != "Fields"><FieldsEditor editor /></div>
-            <div hidden=move || tab.get() != "Lookup tables"><LookupEditor editor /></div>
-            <Show when=move || tab.get() == "Formulas"><FormulaEditor editor /></Show>
-            <div hidden=move || tab.get() != "Outputs">{editor.json("Output rules", "outputs", json!([]))}</div>
-            <div hidden=move || tab.get() != "Validation">{editor.json("Validation rules", "validations", json!([]))}</div>
+            <fieldset class="tc-configurator-inputs" disabled=move || mutation.pending.get()>
+                <div hidden=move || tab.get() != "General">{general}</div>
+                <div hidden=move || tab.get() != "Fields"><FieldsEditor editor /></div>
+                <div hidden=move || tab.get() != "Lookup tables"><LookupEditor editor /></div>
+                <div hidden=move || !formulas_active.get()><FormulaEditor editor active=formulas_active /></div>
+                <div hidden=move || tab.get() != "Outputs">{editor.json("Output rules", "outputs", json!([]))}</div>
+                <div hidden=move || tab.get() != "Validation">{editor.json("Validation rules", "validations", json!([]))}</div>
+            </fieldset>
         </section>
     }
 }
@@ -321,15 +333,19 @@ fn FieldsEditor(editor: DocumentEditor) -> impl IntoView {
             .unwrap_or_else(|| json!([]))
     };
     let write = move |fields| {
-        editor.document.update(|doc| {
-            if let Some(scope) = scope_document_mut(doc, &scope.get_untracked()) {
-                scope["fields"] = fields;
-            }
-        })
+        editor
+            .document
+            .try_update(|doc| {
+                let part = scope_document_mut(doc, &scope.get_untracked())
+                    .ok_or("The selected scope is unavailable.")?;
+                part["fields"] = fields;
+                Ok(())
+            })
+            .unwrap_or(Err("The selected scope is unavailable."))
     };
     view! {
         {scope_picker(editor, scope)}
-        <CollectionEditor title="Field" editor read=Callback::new(read) write=Callback::new(write) initial=json!({"name":"","type":"text"})
+        <CollectionEditor title="Field" editor scope read=Callback::new(read) write=Callback::new(write) initial=json!({"name":"","type":"text"})
             fields=vec![ui::Field::text("name","Name").required(), ui::Field::text("label","Label"),
                 ui::Field::select("type", "Type", ["text","integer","number","boolean","choice","product"].map(|kind| (kind,kind))),
                 ui::Field::new("help", "Help", ui::FieldType::Multiline), ui::Field::new("required", "Required", ui::FieldType::Toggle)] />
@@ -343,7 +359,10 @@ fn LookupEditor(editor: DocumentEditor) -> impl IntoView {
     view! {
         <CollectionEditor title="Lookup table" editor
             read=Callback::new(|doc: Value| doc.get("tables").cloned().unwrap_or_else(|| json!([])))
-            write=Callback::new(move |tables| editor.document.update(|doc| doc["tables"] = tables))
+            write=Callback::new(move |tables| {
+                editor.document.update(|doc| doc["tables"] = tables);
+                Ok(())
+            })
             initial=json!({"name":"","kind":"exact","columns":[],"rows":[]})
             fields=vec![ui::Field::text("name","Name").required(), ui::Field::text("label","Label"),
                 ui::Field::select("kind", "Kind", [("exact","Exact"),("range","Range")]),
@@ -355,13 +374,19 @@ fn LookupEditor(editor: DocumentEditor) -> impl IntoView {
 fn CollectionEditor(
     title: &'static str,
     editor: DocumentEditor,
+    #[prop(optional)] scope: Option<RwSignal<String>>,
     read: Callback<Value, Value>,
-    write: Callback<Value>,
+    write: Callback<Value, Result<(), &'static str>>,
     initial: Value,
     fields: Vec<ui::Field>,
 ) -> impl IntoView {
     let editing = RwSignal::new(None::<(Option<usize>, Value)>);
-    let collection = Memo::new(move |_| read.run(editor.document.get()));
+    let collection = Memo::new(move |_| {
+        (
+            scope.map(|scope| scope.get()),
+            read.run(editor.document.get()),
+        )
+    });
     let initial = StoredValue::new(initial);
     let fields = StoredValue::new(fields);
     Effect::new(move |_| {
@@ -370,15 +395,17 @@ fn CollectionEditor(
     });
     view! {
         <h3>{format!("{title}s")}</h3>
-        {move || collection.with(|list| ui::table(&["Name", "Edit", "Remove"],
+        {move || collection.with(|(_, list)| ui::table(&["Name", "Edit", "Remove"],
             values(list).iter().cloned().enumerate().map(|(index, entry)| {
                 let name = display(&entry["name"]);
                 let remove = view! {
                     <button type="button" class="tc-btn" disabled=move || !editor.editable.get() || editing.with(Option::is_some)
                         on:click=move |_| {
-                            let mut list = collection.get_untracked();
-                            if let Some(entries) = list.as_array_mut() { entries.remove(index); }
-                            write.run(list);
+                            let (_, mut list) = collection.get_untracked();
+                            if let Some(entries) = list.as_array_mut().filter(|entries| index < entries.len()) {
+                                entries.remove(index);
+                                let _ = write.run(list);
+                            }
                         }>{format!("Remove {name}")}</button>
                 }.into_any();
                 let label = format!("Edit {name}");
@@ -391,6 +418,7 @@ fn CollectionEditor(
         <button type="button" class="tc-btn" disabled=move || !editor.editable.get()
             on:click=move |_| editing.set(Some((None, initial.get_value())))>{format!("Add {}", title.to_lowercase())}</button>
         {move || editing.get().map(|(index, entry)| {
+            let original = collection.get_untracked();
             let draft = RwSignal::new(ui::form_value(&fields.get_value(), &entry));
             let json_text = RwSignal::new(serde_json::to_string_pretty(&entry).unwrap_or_default());
             let error = RwSignal::new(None::<String>);
@@ -399,6 +427,9 @@ fn CollectionEditor(
                     <h3>{title}</h3>
                     <form on:submit=move |ev| {
                         ev.prevent_default();
+                        if !editor.editable.get_untracked() {
+                            return;
+                        }
                         let document = json_text.get_untracked();
                         let mut parsed = match serde_json::from_str::<serde_json::Map<String, Value>>(&document) {
                             Ok(obj) => obj,
@@ -420,23 +451,43 @@ fn CollectionEditor(
                             error.set(Some("Enter a name.".into()));
                             return;
                         }
-                        let mut list = collection.get_untracked();
-                        if let Some(entries) = list.as_array_mut() {
-                            if let Some(index) = index { entries[index] = Value::Object(parsed); }
-                            else { entries.push(Value::Object(parsed)); }
-                            write.run(list);
+                        let current = collection.get_untracked();
+                        if current != original {
+                            error.set(Some("The collection has changed. Reopen the editor to continue.".into()));
+                            return;
                         }
-                        editing.set(None);
+                        let (_, mut list) = current;
+                        let Some(entries) = list.as_array_mut() else {
+                            error.set(Some(format!("The {title} collection must be a JSON array.")));
+                            return;
+                        };
+                        let parsed = Value::Object(parsed);
+                        match index {
+                            Some(index) => {
+                                let Some(entry) = entries.get_mut(index) else {
+                                    error.set(Some("The selected entry is unavailable.".into()));
+                                    return;
+                                };
+                                *entry = parsed;
+                            }
+                            None => entries.push(parsed),
+                        }
+                        match write.run(list) {
+                            Ok(()) => editing.set(None),
+                            Err(message) => error.set(Some(message.into())),
+                        }
                     }>
-                        <div class="tc-phase-form">{ui::form_fields(fields.get_value(), draft)}</div>
-                        <details><summary>"Advanced properties (JSON)"</summary>
-                            <label class="tc-phase-field">"JSON properties"
-                                <textarea rows="10" prop:value=move || json_text.get()
-                                    on:input=move |ev| json_text.set(event_target_value(&ev)) />
-                            </label>
-                        </details>
-                        {move || error.get().map(|error| view! { <p role="alert">{error}</p> })}
-                        <button type="submit" class="tc-btn tc-btn-primary">"Apply"</button>
+                        <fieldset class="tc-configurator-inputs" disabled=move || !editor.editable.get()>
+                            <div class="tc-phase-form">{ui::form_fields(fields.get_value(), draft)}</div>
+                            <details><summary>"Advanced properties (JSON)"</summary>
+                                <label class="tc-phase-field">"JSON properties"
+                                    <textarea rows="10" prop:value=move || json_text.get()
+                                        on:input=move |ev| json_text.set(event_target_value(&ev)) />
+                                </label>
+                            </details>
+                            {move || error.get().map(|error| view! { <p role="alert">{error}</p> })}
+                            <button type="submit" class="tc-btn tc-btn-primary">"Apply"</button>
+                        </fieldset>
                         <button type="button" class="tc-btn" on:click=move |_| editing.set(None)>"Cancel"</button>
                     </form>
                 </ui::DialogPanel>
@@ -446,6 +497,15 @@ fn CollectionEditor(
 }
 
 fn scope_picker(editor: DocumentEditor, scope: RwSignal<String>) -> AnyView {
+    Effect::new(move |_| {
+        let selected = scope.get();
+        if !editor
+            .document
+            .with(|doc| !selected.starts_with("item:") || scope_document(doc, &selected).is_some())
+        {
+            scope.set("project".to_owned());
+        }
+    });
     view! {
         <label class="tc-phase-field">"Scope"
             <select prop:value=move || scope.get() on:change=move |ev| scope.set(event_target_value(&ev))>
@@ -489,7 +549,7 @@ fn scope_document_mut<'a>(doc: &'a mut Value, scope: &str) -> Option<&'a mut Val
 }
 
 #[component]
-fn FormulaEditor(editor: DocumentEditor) -> impl IntoView {
+fn FormulaEditor(editor: DocumentEditor, active: Signal<bool>) -> impl IntoView {
     let scope = RwSignal::new("project".to_owned());
     let source = RwSignal::new(String::new());
     let name = RwSignal::new(String::new());
@@ -511,9 +571,6 @@ fn FormulaEditor(editor: DocumentEditor) -> impl IntoView {
             && result.with(|value| value.as_ref().is_some_and(|value| value.ok))
     };
     let mutation = ui::Mutation::new(RwSignal::new(0));
-    let functions = ui::load(RwSignal::new(0), |api| async move {
-        api.list_configurator_functions().await
-    });
     view! {
         {scope_picker(editor, scope)}
         <ul>{move || editor.document.with(|doc| scope_document(doc, &scope.get())
@@ -576,6 +633,16 @@ fn FormulaEditor(editor: DocumentEditor) -> impl IntoView {
                     <li>{format!("{}–{}: {}", error.start, error.end, error.message)}</li>
                 }).collect_view()}</ul> }.into_any()
             })}
+        <Show when=move || active.get()><FunctionReference /></Show>
+    }
+}
+
+#[component]
+fn FunctionReference() -> impl IntoView {
+    let functions = ui::load(RwSignal::new(0), |api| async move {
+        api.list_configurator_functions().await
+    });
+    view! {
         <details><summary>"Function reference"</summary>
             {ui::loaded(functions, |functions| ui::table(&["Function", "Description"],
                 functions.into_iter().map(|function| vec![ui::text(function.usage), ui::text(function.description)]).collect(),

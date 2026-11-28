@@ -157,10 +157,7 @@ fn Runner(revision: Revision, saved: Option<Configuration>) -> impl IntoView {
     };
     let quote = RwSignal::new(saved.and_then(|row| row.quotation_id.zip(row.quotation_number)));
     let definition = revision.definition;
-    let editors = RunnerFields {
-        inputs,
-        evaluated: RwSignal::new(None),
-    };
+    let editors = RunnerFields::new(inputs);
     let evaluation_error = RwSignal::new(None::<String>);
     let evaluating = RwSignal::new(true);
     let requests = RequestGuard::new();
@@ -168,11 +165,13 @@ fn Runner(revision: Revision, saved: Option<Configuration>) -> impl IntoView {
         let input = inputs.get();
         ctx.session.track();
         let token = requests.bump();
+        evaluation_error.set(None);
         evaluating.set(true);
         let run = move || {
-            if !requests.is_current(token) {
+            if !requests.is_current(token) || inputs.with_untracked(|current| *current != input) {
                 return;
             }
+            let evaluated_inputs = input.clone();
             spawn_api(
                 ctx,
                 move |api| async move {
@@ -180,14 +179,16 @@ fn Runner(revision: Revision, saved: Option<Configuration>) -> impl IntoView {
                         .await
                 },
                 move |response| {
-                    if !requests.is_current(token) {
+                    if !requests.is_current(token)
+                        || inputs.with_untracked(|current| *current != evaluated_inputs)
+                    {
                         return;
                     }
                     evaluating.set(false);
                     match response {
                         Ok(result) => {
                             evaluation_error.set(None);
-                            editors.evaluated.set(Some(result));
+                            editors.evaluated.set(Some((evaluated_inputs, result)));
                         }
                         Err(error) => evaluation_error.set(Some(error.to_string())),
                     }
@@ -200,6 +201,22 @@ fn Runner(revision: Revision, saved: Option<Configuration>) -> impl IntoView {
         run();
     });
     let mutation = ui::Mutation::new(RwSignal::new(0));
+    let can_quote = move || {
+        is_clean()
+            && read_customer().is_some()
+            && !mutation.pending.get()
+            && !evaluating.get()
+            && evaluation_error.with(Option::is_none)
+            && editors.with_evaluation(|result| {
+                result.is_some_and(|evaluation| {
+                    !evaluation.lines.is_empty()
+                        && !evaluation
+                            .issues
+                            .iter()
+                            .any(|issue| issue.severity == IssueSeverity::Error)
+                })
+            })
+    };
     let project = render_fields(
         values(&definition["project"]["fields"]),
         Scope::Project,
@@ -239,32 +256,33 @@ fn Runner(revision: Revision, saved: Option<Configuration>) -> impl IntoView {
                 Ok(())
             });
         }>
-            <div class="tc-phase-form">
-                <label class="tc-phase-field">"Configuration name"
-                    <input required prop:value=move || name.get() on:input=move |ev| name.set(event_target_value(&ev)) />
-                </label>
-                {ui::form_fields(vec![ui::Field::lookup("customer_id", "Customer", ui::Lookup::Customer,
-                    customer_name.into_iter().collect())], customer)}
-            </div>
-            <fieldset><legend>"Project"</legend>
-                <div class="tc-phase-form">{project}</div>
-                <ComputedValues editors scope=Scope::Project />
+            <fieldset class="tc-configurator-inputs" disabled=move || id.is_none() && mutation.pending.get()>
+                <div class="tc-phase-form">
+                    <label class="tc-phase-field">"Configuration name"
+                        <input required prop:value=move || name.get() on:input=move |ev| name.set(event_target_value(&ev)) />
+                    </label>
+                    {ui::form_fields(vec![ui::Field::lookup("customer_id", "Customer", ui::Lookup::Customer,
+                        customer_name.into_iter().collect())], customer)}
+                </div>
+                <fieldset><legend>"Project"</legend>
+                    <div class="tc-phase-form">{project}</div>
+                    <ComputedValues editors scope=Scope::Project />
+                </fieldset>
+                {tables}
+                <For each=move || editors.group_names()
+                    key=Clone::clone
+                    children=move |name: String| {
+                        let scope = Scope::Group(name.clone());
+                        let fields = group_fields.with_value(|fields| render_fields(fields, scope.clone(), editors));
+                        view! { <fieldset><legend>{name}</legend><div class="tc-phase-form">{fields}</div>
+                            <ComputedValues editors scope />
+                        </fieldset> }
+                    } />
             </fieldset>
-            {tables}
-            <For each=move || editors.evaluated.with(|result| result.as_ref().map(|r| r.groups.iter()
-                .map(|group| group.name.clone()).collect::<Vec<_>>()).unwrap_or_default())
-                key=Clone::clone
-                children=move |name: String| {
-                    let scope = Scope::Group(name.clone());
-                    let fields = group_fields.with_value(|fields| render_fields(fields, scope.clone(), editors));
-                    view! { <fieldset><legend>{name}</legend><div class="tc-phase-form">{fields}</div>
-                        <ComputedValues editors scope />
-                    </fieldset> }
-                } />
             <div class="tc-phase-actions">
                 <button type="submit" class="tc-btn tc-btn-primary" disabled=move || mutation.pending.get()>"Save configuration"</button>
                 {id.filter(|_| ui::can("quotations.write")).map(|_| view! { <button type="button" class="tc-btn"
-                    disabled=move || !is_clean() || read_customer().is_none() || mutation.pending.get() || evaluating.get() || evaluation_error.get().is_some()
+                    disabled=move || !can_quote()
                     on:click=move |_| quote_open.set(true)>"Convert to quotation"</button> })}
                 {move || quote.get().map(|(id, number)| ui::link(number, &format!("/quotations/{id}")))}
             </div>
@@ -300,7 +318,7 @@ fn Runner(revision: Revision, saved: Option<Configuration>) -> impl IntoView {
             <h3>"Evaluation"</h3>
             <Show when=move || evaluating.get()><p role="status">"Evaluating…"</p></Show>
             {move || evaluation_error.get().map(|error| view! { <p role="alert" class="tc-alert-error">{error}</p> })}
-            {move || editors.evaluated.get().map(|result| view! {
+            {move || editors.with_evaluation(|result| result.cloned()).map(|result| view! {
                 <ul>{result.issues.into_iter().map(|issue| view! {
                     <li>{issue.scope}" — "{issue.message}</li>
                 }).collect_view()}</ul>
@@ -392,18 +410,72 @@ impl Scope {
 #[derive(Clone, Copy)]
 struct RunnerFields {
     inputs: RwSignal<Inputs>,
-    evaluated: RwSignal<Option<Evaluation>>,
+    evaluated: RwSignal<Option<(Inputs, Evaluation)>>,
+    evaluation_is_current: Memo<bool>,
+}
+
+impl RunnerFields {
+    fn new(inputs: RwSignal<Inputs>) -> Self {
+        let evaluated = RwSignal::new(None::<(Inputs, Evaluation)>);
+        let evaluation_is_current = Memo::new(move |_| {
+            evaluated.with(|snapshot| {
+                inputs.with(|current| {
+                    snapshot
+                        .as_ref()
+                        .is_some_and(|(evaluated, _)| evaluated == current)
+                })
+            })
+        });
+        Self {
+            inputs,
+            evaluated,
+            evaluation_is_current,
+        }
+    }
+
+    /// Membership depends on item rows. Keep groups mounted while editing their own fields.
+    fn group_names(self) -> Vec<String> {
+        self.evaluated.with(|snapshot| {
+            let groups = snapshot
+                .as_ref()
+                .filter(|(evaluated, _)| {
+                    self.inputs.with(|current| current.items == evaluated.items)
+                })
+                .map(|(_, evaluation)| &evaluation.groups);
+            groups
+                .into_iter()
+                .flatten()
+                .map(|group| group.name.clone())
+                .collect()
+        })
+    }
+
+    fn with_evaluation<T>(self, read: impl FnOnce(Option<&Evaluation>) -> T) -> T {
+        if self.evaluation_is_current.get() {
+            self.evaluated
+                .with(|evaluated| read(evaluated.as_ref().map(|(_, result)| result)))
+        } else {
+            read(None)
+        }
+    }
 }
 
 #[component]
 fn ComputedValues(editors: RunnerFields, scope: Scope) -> impl IntoView {
     move || {
-        editors.evaluated.with(|result| {
-        result.as_ref().and_then(|result| scope.results(result)).unwrap_or_default().iter()
-            .filter(|value| value.kind == "computed" && value.visible)
-            .map(|value| view! { <p><strong>{value.name.clone()}</strong>" "{display(&value.value)}</p> })
-            .collect_view()
-    })
+        editors.with_evaluation(|result| {
+            result
+                .and_then(|result| scope.results(result))
+                .unwrap_or_default()
+                .iter()
+                .filter(|value| value.kind == "computed" && value.visible)
+                .map(|value| {
+                    view! {
+                        <p><strong>{value.name.clone()}</strong>" "{display(&value.value)}</p>
+                    }
+                })
+                .collect_view()
+        })
     }
 }
 
@@ -428,12 +500,11 @@ fn DynamicField(field: Value, scope: Scope, editors: RunnerFields) -> impl IntoV
     let definition = StoredValue::new(field.clone());
     let result = Memo::new(move |_| {
         editors
-            .evaluated
-            .with(|evaluation| {
+            .with_evaluation(|evaluation| {
                 scope.with_value(|scope| {
                     name.with_value(|name| {
                         scope
-                            .results(evaluation.as_ref()?)?
+                            .results(evaluation?)?
                             .iter()
                             .find(|value| value.name == *name)
                             .cloned()
@@ -585,5 +656,47 @@ fn ItemTable(table: Value, editors: RunnerFields) -> impl IntoView {
                 "Add row"
             </button>
         </fieldset>
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn evaluation_and_group_membership_invalidate_after_input_changes() {
+        Owner::new().with(|| {
+            let mut evaluated_inputs = Inputs::default();
+            evaluated_inputs
+                .items
+                .insert("table".into(), vec![FieldValues::default()]);
+            let inputs = RwSignal::new(evaluated_inputs.clone());
+            let editors = RunnerFields::new(inputs);
+            editors.evaluated.set(Some((
+                evaluated_inputs,
+                Evaluation {
+                    groups: vec![GroupResult {
+                        name: "group".into(),
+                        values: vec![],
+                    }],
+                    issues: vec![],
+                    items: vec![],
+                    lines: vec![],
+                    project: vec![],
+                    steps: 0,
+                },
+            )));
+            assert!(editors.with_evaluation(|evaluation| evaluation.is_some()));
+            assert_eq!(editors.group_names(), ["group"]);
+
+            inputs.update(|input| {
+                Scope::Group("group".into()).set(input, "label", json!("edited"));
+            });
+            assert!(editors.with_evaluation(|evaluation| evaluation.is_none()));
+            assert_eq!(editors.group_names(), ["group"]);
+
+            inputs.update(|input| input.items.clear());
+            assert!(editors.group_names().is_empty());
+        });
     }
 }

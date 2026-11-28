@@ -1255,6 +1255,13 @@ select {
   min-width: 0;
 }
 
+.tc-configurator-inputs {
+  border: 0;
+  margin: 0;
+  min-width: 0;
+  padding: 0;
+}
+
 .tc-phase-form,
 .tc-phase-row {
   display: grid;
