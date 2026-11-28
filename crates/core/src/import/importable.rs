@@ -159,6 +159,10 @@ pub struct ImportDescription {
     /// Groups of fields of which a new record needs at least one (e.g. a VAT rate or a VAT
     /// category): no single field of a group is required on its own.
     pub required_any: Vec<Vec<String>>,
+    /// The entity keeps external references (ADR 0103): a mapping may use the reserved fields
+    /// `external_id` and `external_source`, and a run may match rows on `external_id`.
+    #[serde(default)]
+    pub external_refs: bool,
 }
 
 /// The key of a record from the trimmed values of its key columns (see
@@ -251,6 +255,23 @@ pub trait Importable: Send + Sync + 'static {
     /// Groups of fields of which a row that creates a record needs at least one; told to the
     /// mapping screen so it can warn before a file is read. The entity still checks the rows.
     const REQUIRED_ANY: &'static [&'static [&'static str]] = &[];
+    /// The entity keeps external references (ADR 0103): its import knows the reserved fields
+    /// [`EXTERNAL_ID`](crate::import::EXTERNAL_ID) and
+    /// [`EXTERNAL_SOURCE`](crate::import::EXTERNAL_SOURCE), which the engine handles. An entity
+    /// that opts in also implements [`Importable::keys_of`].
+    const EXTERNAL_REFS: bool = false;
+
+    /// The keys (as [`Importable::load`] takes them) of the stored records among `ids`; a record
+    /// that does not exist is left out. The engine uses it to find the record an external
+    /// reference names. None (the default) when the entity cannot do this: matching on external
+    /// ids is then refused and a stored reference counts as pointing at a record that exists.
+    fn keys_of(
+        _conn: &mut PgConnection,
+        _user: &CurrentUser,
+        _ids: &[Uuid],
+    ) -> impl Future<Output = AppResult<Option<Vec<(Uuid, String)>>>> + Send {
+        async { Ok(None) }
+    }
 
     /// The audit event of a written record (`id` is the record's id, `key` its key). By default
     /// `created` (with the key column) or `updated` of [`Importable::AUDIT_ENTITY`]; an entity whose
@@ -339,6 +360,7 @@ pub trait Importable: Send + Sync + 'static {
                 .iter()
                 .map(|g| g.iter().map(|f| f.to_string()).collect())
                 .collect(),
+            external_refs: Self::EXTERNAL_REFS,
         }
     }
 }

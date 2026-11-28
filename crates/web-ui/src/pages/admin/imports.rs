@@ -789,6 +789,7 @@ impl Wizard {
             columns,
             filters: Vec::new(),
             on_duplicate: Default::default(),
+            match_on: Default::default(),
         };
         spawn_api(
             self.ctx,
@@ -851,6 +852,7 @@ impl Wizard {
             dry_run: dry,
             filters: Vec::new(),
             on_duplicate: Default::default(),
+            match_on: Default::default(),
         };
         let gen = self.restart(dry);
         self.slot(dry).set(RunState {
@@ -2026,6 +2028,7 @@ mod tests {
             file_stem: "customers".into(),
             columns: vec![col("code", true), col("name", true), col("city", false)],
             required_any: vec![],
+            external_refs: false,
         }
     }
 
@@ -2042,6 +2045,7 @@ mod tests {
             on_duplicate: Default::default(),
             created_at: DateTime::UNIX_EPOCH,
             updated_at: DateTime::UNIX_EPOCH,
+            match_on: Default::default(),
         }
     }
 

@@ -14,7 +14,7 @@ use tradocraft_core::csv_io::{self, RowError};
 use tradocraft_core::files::clean_filename;
 use tradocraft_core::import::{
     download, read_raw, sheet_names, write, BinaryFile, ExportParams, Format, ImportDescription,
-    Limits, OnDuplicate, RowFilter,
+    Limits, MatchOn, OnDuplicate, RowFilter,
 };
 use tradocraft_core::{new_id, AppError, AppResult, AppState, CurrentUser, Permission};
 use utoipa::{IntoParams, ToSchema};
@@ -129,6 +129,10 @@ pub struct ImportMapping {
     pub on_duplicate: OnDuplicate,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
+    /// How a run with this mapping matches rows (ADR 0103).
+    #[serde(default)]
+    #[sqlx(try_from = "String")]
+    pub match_on: MatchOn,
 }
 
 #[derive(Debug, Deserialize, IntoParams)]
@@ -149,6 +153,9 @@ pub struct MappingInput {
     /// What to do with rows that have the same key; `error` when absent.
     #[serde(default)]
     pub on_duplicate: OnDuplicate,
+    /// How a run with this mapping matches rows; `key` when absent (ADR 0103).
+    #[serde(default)]
+    pub match_on: MatchOn,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -168,6 +175,10 @@ pub struct CreateJob {
     /// `last` uses that row and skips the others.
     #[serde(default)]
     pub on_duplicate: OnDuplicate,
+    /// How rows find their stored record; `key` when absent. `external_id` needs the field
+    /// `external_id` in the mapping (ADR 0103).
+    #[serde(default)]
+    pub match_on: MatchOn,
 }
 
 /// One import run.
@@ -204,6 +215,10 @@ pub struct ImportJob {
     pub created_at: DateTime<Utc>,
     pub started_at: Option<DateTime<Utc>>,
     pub finished_at: Option<DateTime<Utc>>,
+    /// How the rows found their stored record (ADR 0103).
+    #[serde(default)]
+    #[sqlx(try_from = "String")]
+    pub match_on: MatchOn,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -310,7 +325,7 @@ const SELECT_JOB: &str =
         j.updated_count AS updated, j.unchanged_count AS unchanged,
         j.skipped_count AS skipped, j.error_count,
         {errors} AS errors, j.message, j.requested_by, u.display_name AS requested_by_name,
-        j.created_at, j.started_at, j.finished_at
+        j.created_at, j.started_at, j.finished_at, j.match_on
      FROM core.import_jobs j LEFT JOIN core.users u ON u.id = j.requested_by";
 
 fn select_job(with_errors: bool) -> String {
@@ -589,7 +604,8 @@ async fn list_mappings(
     admin(&user)?;
     Ok(Json(
         sqlx::query_as(
-            "SELECT id, entity, name, columns, filters, on_duplicate, created_at, updated_at
+            "SELECT id, entity, name, columns, filters, on_duplicate, created_at, updated_at,
+                    match_on
              FROM core.import_mappings
              WHERE company_id = $1 AND ($2::text IS NULL OR entity = $2)
              ORDER BY entity, lower(name), name",
@@ -620,6 +636,7 @@ async fn save_mapping(
     let columns = mapping::validate(&entity, &input.columns)?;
     let filters = mapping::validate_filters(&input.filters)?;
     let on_duplicate = input.on_duplicate;
+    mapping::validate_match_on(&entity, Some(&columns), input.match_on)?;
     let mut tx = state.db.begin().await?;
     let (saved, inserted): (ImportMapping, bool) = {
         #[derive(FromRow)]
@@ -630,12 +647,15 @@ async fn save_mapping(
         }
         let row: Row = sqlx::query_as(
             "INSERT INTO core.import_mappings
-                (id, company_id, entity, name, columns, created_by, filters, on_duplicate)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+                (id, company_id, entity, name, columns, created_by, filters, on_duplicate,
+                 match_on)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
              ON CONFLICT (company_id, entity, name)
              DO UPDATE SET columns = EXCLUDED.columns, filters = EXCLUDED.filters,
-                           on_duplicate = EXCLUDED.on_duplicate, updated_at = now()
+                           on_duplicate = EXCLUDED.on_duplicate, match_on = EXCLUDED.match_on,
+                           updated_at = now()
              RETURNING id, entity, name, columns, filters, on_duplicate, created_at, updated_at,
+                       match_on,
                        (xmax = 0) AS inserted",
         )
         .bind(new_id())
@@ -646,6 +666,7 @@ async fn save_mapping(
         .bind(user.user_id)
         .bind(sqlx::types::Json(&filters))
         .bind(on_duplicate.as_str())
+        .bind(input.match_on.as_str())
         .fetch_one(&mut *tx)
         .await?;
         (row.mapping, row.inserted)
@@ -662,6 +683,7 @@ async fn save_mapping(
             "columns": columns,
             "filters": filters,
             "on_duplicate": on_duplicate,
+            "match_on": input.match_on,
         }),
     )
     .await?;
@@ -730,6 +752,7 @@ async fn create_job(
     };
     let filters = mapping::validate_filters(&input.filters)?;
     let on_duplicate = input.on_duplicate;
+    mapping::validate_match_on(&entity, columns.as_deref(), input.match_on)?;
     let inline = if file.size_bytes as usize > Limits::request().file_bytes {
         false
     } else {
@@ -746,12 +769,12 @@ async fn create_job(
             "INSERT INTO core.import_jobs
                 (id, company_id, entity, file_id, filename, format, sheet, columns, dry_run, status,
                  requested_by, started_at, heartbeat_at, attempts, phase, inline, claim_token,
-                 filters, on_duplicate)
+                 filters, on_duplicate, match_on)
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9,
                      CASE WHEN $10 THEN 'running' ELSE 'queued' END, $11,
                      CASE WHEN $10 THEN now() END, CASE WHEN $10 THEN now() END,
                      CASE WHEN $10 THEN 1 ELSE 0 END, CASE WHEN $10 THEN 'reading' END,
-                     $10, CASE WHEN $10 THEN $12 END, $13, $14)",
+                     $10, CASE WHEN $10 THEN $12 END, $13, $14, $15)",
         )
         .bind(id)
         .bind(user.company_id)
@@ -767,6 +790,7 @@ async fn create_job(
         .bind(claim)
         .bind(sqlx::types::Json(&filters))
         .bind(on_duplicate.as_str())
+        .bind(input.match_on.as_str())
         .execute(&pool)
         .await?;
         if inline {

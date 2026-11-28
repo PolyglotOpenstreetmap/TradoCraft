@@ -13,6 +13,7 @@ mod cell;
 pub mod csv;
 pub mod engine;
 pub mod entity;
+pub mod external_refs;
 mod filter;
 mod format;
 mod importable;
@@ -29,6 +30,7 @@ pub use engine::{
     ExportParams, RunOptions,
 };
 pub use entity::{BoxFuture, ImportEntity};
+pub use external_refs::{ExternalRef, MatchOn, EXTERNAL_ID, EXTERNAL_SOURCE};
 pub use filter::{
     clean_filters, keep_one_per_key, skip_filtered, FilterOp, OnDuplicate, RowFilter, MAX_FILTERS,
 };

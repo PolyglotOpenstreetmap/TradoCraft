@@ -4,7 +4,9 @@
 use std::collections::HashSet;
 
 use serde::{Deserialize, Serialize};
-use tradocraft_core::import::{clean_filters, is_known_field, ImportEntity, RowFilter};
+use tradocraft_core::import::{
+    clean_filters, is_known_field, ImportEntity, MatchOn, RowFilter, EXTERNAL_ID, EXTERNAL_SOURCE,
+};
 use tradocraft_core::AppError;
 use utoipa::ToSchema;
 
@@ -53,9 +55,10 @@ impl ColumnPair {
 }
 
 /// Checks a mapping against the entity and returns it with the file column names trimmed: at least
-/// one pair, every field a column of the entity, no field twice, no file column twice (trimmed,
-/// case-insensitive), no blank or overlong file column, and each pair either a column or a value
-/// that is not blank and not overlong.
+/// one pair, every field a column of the entity (or, for an entity with external references, one
+/// of the reserved fields `external_id` and `external_source`, which go together), no field twice,
+/// no file column twice (trimmed, case-insensitive), no blank or overlong file column, and each
+/// pair either a column or a value that is not blank and not overlong.
 pub fn validate(
     entity: &ImportEntity,
     columns: &[ColumnPair],
@@ -65,7 +68,7 @@ pub fn validate(
             "a mapping needs at least one column".into(),
         ));
     }
-    let known = entity.header();
+    let known = entity.fields();
     let known: Vec<&str> = known.iter().map(String::as_str).collect();
     let mut fields = HashSet::new();
     let mut files = HashSet::new();
@@ -127,7 +130,44 @@ pub fn validate(
             }
         }
     }
-    Ok(clean)
+    match (
+        fields.contains(EXTERNAL_ID),
+        fields.contains(EXTERNAL_SOURCE),
+    ) {
+        (true, false) => Err(AppError::Validation(format!(
+            "'{EXTERNAL_ID}' needs '{EXTERNAL_SOURCE}' (a file column or a fixed value)"
+        ))),
+        (false, true) => Err(AppError::Validation(format!(
+            "'{EXTERNAL_SOURCE}' is only used together with '{EXTERNAL_ID}'"
+        ))),
+        _ => Ok(clean),
+    }
+}
+
+/// Checks how a run or a saved mapping matches rows (ADR 0103): matching on external ids needs an
+/// entity with external references and, when a mapping is given, `external_id` in it.
+pub fn validate_match_on(
+    entity: &ImportEntity,
+    columns: Option<&[ColumnPair]>,
+    match_on: MatchOn,
+) -> Result<(), AppError> {
+    if match_on == MatchOn::Key {
+        return Ok(());
+    }
+    if !entity.external_refs() {
+        return Err(AppError::Validation(format!(
+            "{} cannot be matched on {EXTERNAL_ID}",
+            entity.describe().key
+        )));
+    }
+    match columns {
+        Some(columns) if !columns.iter().any(|c| c.field == EXTERNAL_ID) => {
+            Err(AppError::Validation(format!(
+                "matching on {EXTERNAL_ID} needs the field '{EXTERNAL_ID}' in the mapping"
+            )))
+        }
+        _ => Ok(()),
+    }
 }
 
 /// Checks the conditions that skip rows ([`clean_filters`]) and returns them with the file column
@@ -270,6 +310,62 @@ mod tests {
         let products = entity("products").unwrap();
         assert!(validate(&products, &[pair("Naam FR", "name_fr")]).is_ok());
         assert!(message(validate(&products, &[pair("X", "name_xx")])).contains("not a field"));
+    }
+
+    #[test]
+    fn external_references_are_fields_of_the_entities_that_keep_them() {
+        let products = entity("products").unwrap();
+        let ok = validate(
+            &products,
+            &[
+                pair("Article", "code"),
+                pair("Old id", EXTERNAL_ID),
+                ColumnPair::value("legacy", EXTERNAL_SOURCE),
+            ],
+        )
+        .unwrap();
+        assert_eq!(ok.len(), 3);
+        // Both or neither.
+        assert!(
+            message(validate(&products, &[pair("Old id", EXTERNAL_ID)])).contains(EXTERNAL_SOURCE)
+        );
+        assert!(message(validate(
+            &products,
+            &[ColumnPair::value("legacy", EXTERNAL_SOURCE)]
+        ))
+        .contains("only used together"));
+        // An entity without references does not know the fields.
+        let prices = entity("zone_prices").unwrap();
+        assert!(message(validate(
+            &prices,
+            &[
+                pair("Old id", EXTERNAL_ID),
+                ColumnPair::value("legacy", EXTERNAL_SOURCE)
+            ]
+        ))
+        .contains("not a field"));
+    }
+
+    #[test]
+    fn matching_on_external_ids_needs_the_field_and_an_entity_that_keeps_them() {
+        let products = entity("products").unwrap();
+        let with = [
+            pair("Old id", EXTERNAL_ID),
+            ColumnPair::value("legacy", EXTERNAL_SOURCE),
+        ];
+        let without = [pair("Article", "code")];
+        assert!(validate_match_on(&products, Some(&with), MatchOn::ExternalId).is_ok());
+        assert!(validate_match_on(&products, None, MatchOn::ExternalId).is_ok());
+        assert!(
+            validate_match_on(&products, Some(&without), MatchOn::ExternalId)
+                .unwrap_err()
+                .to_string()
+                .contains("needs the field")
+        );
+        assert!(validate_match_on(&products, Some(&without), MatchOn::Key).is_ok());
+        let prices = entity("zone_prices").unwrap();
+        assert!(validate_match_on(&prices, None, MatchOn::ExternalId).is_err());
+        assert!(validate_match_on(&prices, None, MatchOn::Key).is_ok());
     }
 
     #[test]

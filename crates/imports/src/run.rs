@@ -23,7 +23,7 @@ use tokio::sync::watch;
 use tokio::task::JoinHandle;
 use tradocraft_core::csv_io::{ImportReport, RowError};
 use tradocraft_core::import::{
-    bind_with_values, exceeds_limits, keep_one_per_key, read_raw, skip_filtered, Limits,
+    bind_with_values, exceeds_limits, keep_one_per_key, read_raw, skip_filtered, Limits, MatchOn,
     OnDuplicate, Phase, Progress, RowFilter, RunOptions,
 };
 use tradocraft_core::{AppError, AppResult, CurrentUser, Permission};
@@ -136,6 +136,8 @@ struct JobToRun {
     filters: Vec<RowFilter>,
     #[sqlx(try_from = "String")]
     on_duplicate: OnDuplicate,
+    #[sqlx(try_from = "String")]
+    match_on: MatchOn,
 }
 
 /// Why a job could not be carried out: the text stored as its `message`.
@@ -187,7 +189,8 @@ pub async fn run_job(
     limits: &Limits,
 ) -> AppResult<()> {
     let job: JobToRun = sqlx::query_as(
-        "SELECT entity, file_id, sheet, columns, dry_run, requested_by, filters, on_duplicate
+        "SELECT entity, file_id, sheet, columns, dry_run, requested_by, filters, on_duplicate,
+                match_on
          FROM core.import_jobs
          WHERE id = $1 AND company_id = $2 AND status = 'running' AND claim_token = $3",
     )
@@ -267,7 +270,8 @@ async fn execute(
     let limits = *limits;
     let reader = entity.clone();
     let read = tokio::task::spawn_blocking(move || {
-        let known = reader.header();
+        // The reserved fields of external references (ADR 0103) too.
+        let known = reader.fields();
         let known: Vec<&str> = known.iter().map(String::as_str).collect();
         let required: Vec<&str> = reader
             .describe()
@@ -314,6 +318,7 @@ async fn execute(
         .dry_run(job.dry_run)
         .import_job(job_id)
         .claim(claim)
+        .match_on(job.match_on)
         .progress(&sink);
     let result = entity.run(pool, user, &table, &options).await;
     // Nothing may write the row after the outcome has been written.

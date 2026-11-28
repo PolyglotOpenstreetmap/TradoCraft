@@ -17,6 +17,7 @@ use crate::auth::{CurrentUser, Permission};
 use crate::csv_io::ImportReport;
 use crate::error::AppResult;
 use crate::import::engine::{self, RunOptions};
+use crate::import::external_refs::RESERVED_FIELDS;
 use crate::import::importable::{ImportDescription, Importable};
 use crate::import::{ExportTable, Table};
 
@@ -80,6 +81,21 @@ impl ImportEntity {
     /// per-language family (see [`crate::import::is_known_field`]).
     pub fn header(&self) -> Vec<String> {
         self.description.columns.iter().map(|c| c.field()).collect()
+    }
+
+    /// The fields a file or a mapping may name: [`ImportEntity::header`] and, for an entity with
+    /// external references, the reserved fields `external_id` and `external_source` (ADR 0103).
+    pub fn fields(&self) -> Vec<String> {
+        let mut fields = self.header();
+        if self.description.external_refs {
+            fields.extend(RESERVED_FIELDS.iter().map(|f| f.to_string()));
+        }
+        fields
+    }
+
+    /// Whether the entity keeps external references (ADR 0103).
+    pub fn external_refs(&self) -> bool {
+        self.description.external_refs
     }
 
     /// Needed to export the entity.
@@ -206,8 +222,11 @@ mod tests {
                     {"name": "label", "kind": "text", "required": false, "per_language": true},
                 ],
                 "required_any": [],
+                "external_refs": false,
             })
         );
+        assert_eq!(entity.fields(), entity.header());
+        assert!(!entity.external_refs());
         assert_eq!(format!("{entity:?}"), "ImportEntity { key: \"dummies\" }");
     }
 }

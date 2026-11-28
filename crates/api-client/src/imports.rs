@@ -32,6 +32,35 @@ pub struct ImportColumn {
     pub per_language: bool,
 }
 
+/// How an import finds the stored record of a row (OpenAPI schema `MatchOn`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MatchOn {
+    /// By the key columns.
+    #[default]
+    Key,
+    /// By `(external_source, external_id)` when known, by the key otherwise.
+    ExternalId,
+}
+
+impl MatchOn {
+    /// The default, left out of a request.
+    pub fn is_key(&self) -> bool {
+        *self == MatchOn::Key
+    }
+}
+
+/// An id a record had in another system (OpenAPI schema `ExternalRef`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ExternalRef {
+    pub id: Uuid,
+    pub entity: String,
+    pub record_id: Uuid,
+    pub source: String,
+    pub external_id: String,
+    pub created_at: DateTime<Utc>,
+}
+
 /// An importable entity (OpenAPI schema `ImportDescription`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ImportDescription {
@@ -48,6 +77,9 @@ pub struct ImportDescription {
     /// Groups of fields of which a new record needs at least one.
     #[serde(default)]
     pub required_any: Vec<Vec<String>>,
+    /// The entity keeps external references (`external_id`, `external_source`).
+    #[serde(default)]
+    pub external_refs: bool,
 }
 
 /// An uploaded file (OpenAPI schema `ImportFile`).
@@ -125,6 +157,8 @@ pub struct ImportJob {
     pub started_at: Option<DateTime<Utc>>,
     #[serde(default)]
     pub finished_at: Option<DateTime<Utc>>,
+    #[serde(default)]
+    pub match_on: MatchOn,
 }
 
 impl ImportJob {
@@ -211,6 +245,8 @@ pub struct ImportMapping {
     pub on_duplicate: OnDuplicate,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
+    #[serde(default)]
+    pub match_on: MatchOn,
 }
 
 /// Saves a mapping; an existing one with the same name is replaced (OpenAPI schema `MappingInput`).
@@ -223,6 +259,8 @@ pub struct MappingInput {
     pub filters: Vec<RowFilter>,
     #[serde(default, skip_serializing_if = "OnDuplicate::is_error")]
     pub on_duplicate: OnDuplicate,
+    #[serde(default, skip_serializing_if = "MatchOn::is_key")]
+    pub match_on: MatchOn,
 }
 
 /// Starts a run (OpenAPI schema `CreateJob`).
@@ -242,6 +280,9 @@ pub struct CreateJob {
     pub filters: Vec<RowFilter>,
     #[serde(default, skip_serializing_if = "OnDuplicate::is_error")]
     pub on_duplicate: OnDuplicate,
+    /// `external_id` needs the field `external_id` in `columns`.
+    #[serde(default, skip_serializing_if = "MatchOn::is_key")]
+    pub match_on: MatchOn,
 }
 
 /// Query parameters of `GET /api/v1/imports/jobs`.
@@ -269,6 +310,12 @@ struct SheetQuery<'a> {
 #[derive(Debug, Serialize)]
 struct EntityQuery<'a> {
     entity: &'a str,
+}
+
+#[derive(Debug, Serialize)]
+struct RecordQuery<'a> {
+    entity: &'a str,
+    record_id: Uuid,
 }
 
 impl Client {
@@ -343,6 +390,22 @@ impl Client {
             .await
     }
 
+    /// The external references of a record (`GET /api/v1/external-refs`).
+    pub async fn list_external_refs(
+        &self,
+        entity: &str,
+        record_id: Uuid,
+    ) -> Result<Vec<ExternalRef>, ApiError> {
+        self.get_json("/api/v1/external-refs", &RecordQuery { entity, record_id })
+            .await
+    }
+
+    /// Removes one external reference (`DELETE /api/v1/external-refs/{id}`).
+    pub async fn delete_external_ref(&self, id: Uuid) -> Result<(), ApiError> {
+        self.delete_empty(&format!("/api/v1/external-refs/{id}"))
+            .await
+    }
+
     /// The error report of a run as CSV bytes (`GET /api/v1/imports/jobs/{id}/errors`).
     pub async fn download_import_errors(&self, id: Uuid) -> Result<Vec<u8>, ApiError> {
         self.get_bytes(&format!("/api/v1/imports/jobs/{id}/errors"))
@@ -364,6 +427,7 @@ mod tests {
             dry_run: true,
             filters: Vec::new(),
             on_duplicate: OnDuplicate::Error,
+            match_on: MatchOn::Key,
         };
         assert_eq!(
             serde_json::to_string(&job).unwrap(),
@@ -376,7 +440,7 @@ mod tests {
                 value: Some("active".into()),
             }],
             on_duplicate: OnDuplicate::Last,
-            ..job
+            ..job.clone()
         };
         let v = serde_json::to_value(&filtered).unwrap();
         assert_eq!(
@@ -396,5 +460,13 @@ mod tests {
         )
         .unwrap();
         assert_eq!(d.columns[0].kind, ColumnKind::Code);
+        assert!(!d.external_refs);
+        let by_ref = CreateJob {
+            match_on: MatchOn::ExternalId,
+            ..job
+        };
+        assert!(serde_json::to_string(&by_ref)
+            .unwrap()
+            .contains(r#""match_on":"external_id""#));
     }
 }

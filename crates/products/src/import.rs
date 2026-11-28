@@ -339,6 +339,22 @@ impl Importable for Products {
     const REQUIRED_ANY: &'static [&'static [&'static str]] =
         &[&["vat_rate", "vat_category", "vat_rate_override"]];
     const COLUMNS: &'static [Column] = &COLUMNS;
+    const EXTERNAL_REFS: bool = true;
+
+    async fn keys_of(
+        conn: &mut PgConnection,
+        _user: &CurrentUser,
+        ids: &[Uuid],
+    ) -> AppResult<Option<Vec<(Uuid, String)>>> {
+        // Products are shared master data: no company column (ADR 0103 keeps the references
+        // per company).
+        Ok(Some(
+            sqlx::query_as("SELECT id, code FROM products.products WHERE id = ANY($1)")
+                .bind(ids)
+                .fetch_all(conn)
+                .await?,
+        ))
+    }
 
     async fn context(
         conn: &mut PgConnection,

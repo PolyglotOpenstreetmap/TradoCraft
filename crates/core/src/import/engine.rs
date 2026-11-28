@@ -16,9 +16,10 @@ use uuid::Uuid;
 use crate::auth::CurrentUser;
 use crate::csv_io::{self, ImportParams, ImportReport, RowError};
 use crate::error::{AppError, AppResult};
+use crate::import::external_refs::{self, KnownRef, MatchOn, RefKey, EXTERNAL_ID, EXTERNAL_SOURCE};
 use crate::import::importable::{Importable, NoProgress, Phase, Progress};
 use crate::import::{
-    composite_key, download, key_parts, read_table, write, Cells, ExportTable, Format, Limits,
+    composite_key, download, key_parts, read_table, write, Cells, ExportTable, Format, Limits, Row,
     Table,
 };
 use crate::{audit, new_id};
@@ -40,6 +41,8 @@ pub struct RunOptions<'a> {
     pub claim: Option<Uuid>,
     /// Told how far the run is (see [`Progress`]).
     pub progress: &'a dyn Progress,
+    /// How a row finds its stored record (ADR 0103); [`MatchOn::Key`] by default.
+    pub match_on: MatchOn,
 }
 
 impl RunOptions<'static> {
@@ -51,6 +54,7 @@ impl RunOptions<'static> {
             import_job: None,
             claim: None,
             progress: &NoProgress,
+            match_on: MatchOn::Key,
         }
     }
 }
@@ -78,7 +82,13 @@ impl<'a> RunOptions<'a> {
             import_job: self.import_job,
             claim: self.claim,
             progress,
+            match_on: self.match_on,
         }
+    }
+
+    pub fn match_on(mut self, match_on: MatchOn) -> Self {
+        self.match_on = match_on;
+        self
     }
 }
 
@@ -89,16 +99,25 @@ fn tick(progress: &dyn Progress, phase: Phase, done: usize, total: usize) {
     }
 }
 
+/// An external reference a row stores once it is written (ADR 0103).
+struct NewRef {
+    key: RefKey,
+    /// A stored reference with the same key whose record is gone: it is replaced.
+    stale: Option<Uuid>,
+}
+
 /// What an import does with one valid row.
 enum Action<E: Importable> {
     Create {
         key: String,
         change: E::Change,
+        new_ref: Option<NewRef>,
     },
     Update {
         id: Uuid,
         key: String,
         change: E::Change,
+        new_ref: Option<NewRef>,
     },
 }
 
@@ -106,9 +125,90 @@ enum Action<E: Importable> {
 struct Plan<E: Importable> {
     actions: Vec<Action<E>>,
     unchanged: usize,
+    /// Unchanged records that get a new external reference.
+    attach: Vec<(Uuid, NewRef)>,
     errors: Vec<RowError>,
     /// Planning stopped at [`csv_io::MAX_REPORTED_ERRORS`] errors; later rows were not checked.
     stopped: bool,
+}
+
+/// The record a stored external reference names.
+enum Target {
+    /// The record exists; its key when the entity can tell it ([`Importable::keys_of`]).
+    Record { id: Uuid, key: Option<String> },
+    /// The record is gone.
+    Gone,
+}
+
+/// The external references of one run: those the file names that are stored, and the rows that
+/// named each reference so far.
+struct Refs {
+    known: HashMap<RefKey, (KnownRef, Target)>,
+    seen: HashMap<RefKey, usize>,
+    /// Rows are matched on their reference first ([`MatchOn::ExternalId`]).
+    by_ref: bool,
+}
+
+/// The external reference of a row: None when the row has no external id, the checked
+/// `(source, external_id)` or the column and message of what is wrong with it.
+fn row_ref(row: &Row) -> Option<Result<RefKey, (&'static str, String)>> {
+    let id = row.get_trimmed(EXTERNAL_ID)?;
+    Some(external_refs::check(row.get_trimmed(EXTERNAL_SOURCE), id))
+}
+
+/// Reads and locks the stored references the file names, and finds their records.
+async fn load_refs<E: Importable>(
+    conn: &mut PgConnection,
+    user: &CurrentUser,
+    table: &Table,
+    match_on: MatchOn,
+) -> AppResult<Refs> {
+    let mut wanted: Vec<RefKey> = table
+        .rows
+        .iter()
+        .filter_map(row_ref)
+        .filter_map(Result::ok)
+        .collect();
+    wanted.sort();
+    wanted.dedup();
+    let stored = external_refs::load(conn, user, E::KEY, &wanted).await?;
+    let mut ids: Vec<Uuid> = stored.values().map(|r| r.record_id).collect();
+    ids.sort();
+    ids.dedup();
+    let keys: Option<HashMap<Uuid, String>> = E::keys_of(conn, user, &ids)
+        .await?
+        .map(|k| k.into_iter().collect());
+    let by_ref = match_on == MatchOn::ExternalId;
+    if by_ref && keys.is_none() {
+        return Err(AppError::Validation(format!(
+            "{} cannot be matched on {EXTERNAL_ID}",
+            E::KEY
+        )));
+    }
+    let known = stored
+        .into_iter()
+        .map(|(k, r)| {
+            let target = match &keys {
+                None => Target::Record {
+                    id: r.record_id,
+                    key: None,
+                },
+                Some(keys) => match keys.get(&r.record_id) {
+                    Some(key) => Target::Record {
+                        id: r.record_id,
+                        key: Some(key.clone()),
+                    },
+                    None => Target::Gone,
+                },
+            };
+            (k, (r, target))
+        })
+        .collect();
+    Ok(Refs {
+        known,
+        seen: HashMap::new(),
+        by_ref,
+    })
 }
 
 /// Whether the first [`csv_io::MAX_REPORTED_ERRORS`] problems in file order are known once the row
@@ -139,9 +239,22 @@ async fn plan<E: Importable>(
     conn: &mut PgConnection,
     user: &CurrentUser,
     table: &Table,
-    progress: &dyn Progress,
+    options: &RunOptions<'_>,
 ) -> AppResult<Plan<E>> {
-    let keys: Vec<String> = table.rows.iter().filter_map(row_key::<E>).collect();
+    let progress = options.progress;
+    let mut refs = if E::EXTERNAL_REFS && table.has(EXTERNAL_ID) {
+        Some(load_refs::<E>(conn, user, table, options.match_on).await?)
+    } else {
+        None
+    };
+    let mut keys: Vec<String> = table.rows.iter().filter_map(row_key::<E>).collect();
+    // The records the rows' references name are rows of this run too.
+    if let Some(refs) = refs.as_ref().filter(|r| r.by_ref) {
+        keys.extend(refs.known.values().filter_map(|(_, t)| match t {
+            Target::Record { key, .. } => key.clone(),
+            Target::Gone => None,
+        }));
+    }
     let stored: HashMap<String, E::Stored> =
         E::load(conn, user, &keys).await?.into_iter().collect();
     let mut context = E::context(conn, user, table).await?;
@@ -149,13 +262,19 @@ async fn plan<E: Importable>(
     let mut plan = Plan {
         actions: Vec::new(),
         unchanged: 0,
+        attach: Vec::new(),
         errors: Vec::new(),
         stopped: false,
     };
     let mut seen: HashMap<String, usize> = HashMap::new();
     let total = table.rows.len();
     for (n, row) in table.rows.iter().enumerate() {
-        plan_one::<E>(conn, user, &mut context, &stored, &mut seen, row, &mut plan).await?;
+        let state = RowState {
+            stored: &stored,
+            seen: &mut seen,
+            refs: refs.as_mut(),
+        };
+        plan_one::<E>(conn, user, &mut context, state, row, &mut plan).await?;
         tick(progress, Phase::Validating, n + 1, total);
         // A file this wrong is refused whatever else is in it; do not keep collecting.
         if limit_reached(&table.width_errors, plan.errors.len(), row.line) && n + 1 < total {
@@ -166,16 +285,25 @@ async fn plan<E: Importable>(
     Ok(plan)
 }
 
-/// The shared part of one row: the key is present and unique, the rest is the entity's.
+/// What the rows of a run share: the stored records by key, the keys seen so far and the
+/// external references.
+struct RowState<'a, E: Importable> {
+    stored: &'a HashMap<String, E::Stored>,
+    seen: &'a mut HashMap<String, usize>,
+    refs: Option<&'a mut Refs>,
+}
+
+/// The shared part of one row: the key is present and unique, the external reference (if any)
+/// is consistent, the rest is the entity's.
 async fn plan_one<E: Importable>(
     conn: &mut PgConnection,
     user: &CurrentUser,
     context: &mut E::Context,
-    stored: &HashMap<String, E::Stored>,
-    seen: &mut HashMap<String, usize>,
-    row: &crate::import::Row,
+    state: RowState<'_, E>,
+    row: &Row,
     plan: &mut Plan<E>,
 ) -> AppResult<()> {
+    let RowState { stored, seen, refs } = state;
     let mut cells = Cells::new(row, &mut plan.errors);
     let before = cells.error_count();
     let mut missing = false;
@@ -185,9 +313,61 @@ async fn plan_one<E: Importable>(
             missing = true;
         }
     }
-    let Some(key) = row_key::<E>(row).filter(|_| !missing) else {
+    let Some(mut key) = row_key::<E>(row).filter(|_| !missing) else {
         return Ok(());
     };
+    // The external reference of the row (ADR 0103): the record it names, or the one to store.
+    let mut named: Option<(RefKey, Uuid, Option<String>)> = None;
+    let mut new_ref = None;
+    if let Some(refs) = refs {
+        match row_ref(row) {
+            None => {}
+            Some(Err((column, message))) => {
+                cells.error(Some(column), message);
+                return Ok(());
+            }
+            Some(Ok(rk)) => {
+                if let Some(first) = refs.seen.insert(rk.clone(), row.line) {
+                    cells.error(
+                        Some(EXTERNAL_ID),
+                        format!(
+                            "{EXTERNAL_ID} {} of {} appears twice (first on line {first})",
+                            rk.1, rk.0
+                        ),
+                    );
+                    return Ok(());
+                }
+                match refs.known.get(&rk) {
+                    Some((
+                        _,
+                        Target::Record {
+                            id,
+                            key: record_key,
+                        },
+                    )) => {
+                        if refs.by_ref {
+                            if let Some(k) = record_key {
+                                key = k.clone();
+                            }
+                        }
+                        named = Some((rk, *id, record_key.clone()));
+                    }
+                    Some((stale, Target::Gone)) => {
+                        new_ref = Some(NewRef {
+                            key: rk,
+                            stale: Some(stale.id),
+                        })
+                    }
+                    None => {
+                        new_ref = Some(NewRef {
+                            key: rk,
+                            stale: None,
+                        })
+                    }
+                }
+            }
+        }
+    }
     if let Some(first) = seen.insert(key.clone(), row.line) {
         cells.error(
             Some(E::KEY_COLUMNS[0]),
@@ -200,19 +380,74 @@ async fn plan_one<E: Importable>(
         return Ok(());
     }
     let current = stored.get(&key);
+    if let Some((rk, id, record_key)) = &named {
+        if current.map(E::stored_id) != Some(*id) {
+            if record_key.as_ref() == Some(&key) {
+                // Matched by the reference, but the record was renamed after it was looked up:
+                // plan again against the committed data.
+                return Err(AppError::Conflict(format!(
+                    "{} {} changed while it was imported",
+                    E::AUDIT_ENTITY,
+                    shown_key(&key, E::KEY_COLUMNS.len())
+                )));
+            }
+            let owner = record_key
+                .as_deref()
+                .map(|k| format!(" ({})", shown_key(k, E::KEY_COLUMNS.len())))
+                .unwrap_or_default();
+            cells.error(
+                Some(EXTERNAL_ID),
+                format!(
+                    "{EXTERNAL_ID} {} of {} already belongs to another {}{owner}",
+                    rk.1,
+                    rk.0,
+                    E::AUDIT_ENTITY
+                ),
+            );
+            return Ok(());
+        }
+    }
     let change = E::plan_row(conn, user, context, &key, current, row, &mut cells).await?;
     if cells.error_count() > before {
         return Ok(());
     }
     match current {
-        Some(c) if E::unchanged(c, &change) => plan.unchanged += 1,
+        Some(c) if E::unchanged(c, &change) => {
+            plan.unchanged += 1;
+            if let Some(r) = new_ref {
+                plan.attach.push((E::stored_id(c), r));
+            }
+        }
         Some(c) => plan.actions.push(Action::Update {
             id: E::stored_id(c),
             key,
             change,
+            new_ref,
         }),
-        None => plan.actions.push(Action::Create { key, change }),
+        None => plan.actions.push(Action::Create {
+            key,
+            change,
+            new_ref,
+        }),
     }
+    Ok(())
+}
+
+/// Stores the external reference of a written record with its audit event.
+async fn store_ref<E: Importable>(
+    conn: &mut PgConnection,
+    user: &CurrentUser,
+    options: &RunOptions<'_>,
+    record_id: Uuid,
+    new_ref: &NewRef,
+) -> AppResult<()> {
+    let id =
+        external_refs::attach(conn, user, E::KEY, record_id, &new_ref.key, new_ref.stale).await?;
+    let data = audit_data(
+        options,
+        external_refs::audit_data(E::KEY, record_id, &new_ref.key),
+    );
+    audit::record(conn, user, external_refs::AUDIT_ENTITY, id, "created", data).await?;
     Ok(())
 }
 
@@ -271,7 +506,7 @@ async fn attempt<E: Importable>(
     options: &RunOptions<'_>,
 ) -> AppResult<ImportReport> {
     let mut tx = pool.begin().await?;
-    let plan = plan::<E>(&mut tx, user, table, options.progress).await?;
+    let plan = plan::<E>(&mut tx, user, table, options).await?;
     let more = plan.stopped || table.errors_truncated;
     let mut report = ImportReport::planned(plan.unchanged, &table.width_errors, plan.errors, more);
     for a in &plan.actions {
@@ -287,21 +522,39 @@ async fn attempt<E: Importable>(
     let total = plan.actions.len();
     for (n, a) in plan.actions.into_iter().enumerate() {
         match a {
-            Action::Create { key, change } => {
+            Action::Create {
+                key,
+                change,
+                new_ref,
+            } => {
                 let id = new_id();
                 E::create(&mut tx, user, id, &change).await?;
                 let event = E::audit_event(id, &key, &change, true);
                 let data = audit_data(options, event.data);
                 audit::record(&mut tx, user, event.entity, event.id, event.action, data).await?;
+                if let Some(r) = &new_ref {
+                    store_ref::<E>(&mut tx, user, options, id, r).await?;
+                }
             }
-            Action::Update { id, key, change } => {
+            Action::Update {
+                id,
+                key,
+                change,
+                new_ref,
+            } => {
                 E::update(&mut tx, user, id, &change).await?;
                 let event = E::audit_event(id, &key, &change, false);
                 let data = audit_data(options, event.data);
                 audit::record(&mut tx, user, event.entity, event.id, event.action, data).await?;
+                if let Some(r) = &new_ref {
+                    store_ref::<E>(&mut tx, user, options, id, r).await?;
+                }
             }
         }
         tick(options.progress, Phase::Writing, n + 1, total);
+    }
+    for (id, r) in &plan.attach {
+        store_ref::<E>(&mut tx, user, options, *id, r).await?;
     }
     still_claimed(&mut tx, options, true).await?;
     tx.commit().await?;
