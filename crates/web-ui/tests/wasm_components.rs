@@ -562,7 +562,7 @@ async fn modal_and_confirm_dialog_open_confirm_and_close() {
     open.set(true);
     tick().await;
     assert!(guard.query("[data-target=\"edit-modal\"]").is_some());
-    guard.press_key("[data-target=\"edit-modal\"]", "Escape");
+    guard.dispatch("[data-target=\"edit-modal-backdrop\"]", "cancel");
     tick().await;
     assert!(guard.query("[data-target=\"edit-modal\"]").is_none());
 
