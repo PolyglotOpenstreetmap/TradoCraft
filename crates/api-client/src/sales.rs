@@ -732,6 +732,95 @@ impl Client {
         self.post_json(&format!("/api/v1/orders/{id}/confirm"), req)
             .await
     }
+
+    /// Lists shipping quote requests (`GET /api/v1/shipping-requests`).
+    pub async fn list_shipping_requests(
+        &self,
+        params: &ListShippingRequestsParams,
+    ) -> Result<Vec<ShippingRequest>, ApiError> {
+        self.get_json("/api/v1/shipping-requests", params).await
+    }
+
+    /// Marks a shipping request as requested with a carrier
+    /// (`POST /api/v1/shipping-requests/{id}/request`).
+    pub async fn mark_shipping_requested(
+        &self,
+        id: Uuid,
+        req: &MarkShippingRequestedInput,
+    ) -> Result<ShippingRequest, ApiError> {
+        self.post_json(&format!("/api/v1/shipping-requests/{id}/request"), req)
+            .await
+    }
+
+    /// Submits a quoted freight cost on a shipping request
+    /// (`POST /api/v1/shipping-requests/{id}/quote`).
+    pub async fn quote_shipping_request(
+        &self,
+        id: Uuid,
+        req: &ShippingQuoteInput,
+    ) -> Result<ShippingRequest, ApiError> {
+        self.post_json(&format!("/api/v1/shipping-requests/{id}/quote"), req)
+            .await
+    }
+}
+
+/// Shipping quote request attached to a quotation (OpenAPI schema `ShippingRequest`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ShippingRequest {
+    pub id: Uuid,
+    pub quotation_id: Uuid,
+    pub quotation_number: String,
+    pub quotation_revision: i32,
+    pub customer_name: String,
+    #[serde(default)]
+    pub delivery_country_code: Option<String>,
+    /// `open | requested | quoted | cancelled`
+    pub status: String,
+    #[serde(default)]
+    pub carrier: Option<String>,
+    #[serde(default)]
+    pub quoted_amount: Option<Decimal>,
+    #[serde(default)]
+    pub currency: Option<String>,
+    pub notes: String,
+    #[serde(default)]
+    pub requested_at: Option<DateTime<Utc>>,
+    #[serde(default)]
+    pub requested_by: Option<Uuid>,
+    #[serde(default)]
+    pub quoted_at: Option<DateTime<Utc>>,
+    #[serde(default)]
+    pub quoted_by: Option<Uuid>,
+    pub created_at: DateTime<Utc>,
+}
+
+/// Query parameters for `GET /api/v1/shipping-requests`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct ListShippingRequestsParams {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub status: Option<String>,
+}
+
+/// Request payload for `POST /api/v1/shipping-requests/{id}/request`
+/// (OpenAPI schema `MarkShippingRequestedInput`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MarkShippingRequestedInput {
+    pub carrier: String,
+    #[serde(default)]
+    pub notes: String,
+}
+
+/// Request payload for `POST /api/v1/shipping-requests/{id}/quote`
+/// (OpenAPI schema `ShippingQuoteInput`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ShippingQuoteInput {
+    pub amount: Decimal,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub currency: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub carrier: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notes: Option<String>,
 }
 
 #[cfg(test)]
@@ -1090,5 +1179,36 @@ mod tests {
             o_req.url().query(),
             Some("q=SO-2026&status=confirmed&limit=10")
         );
+
+        let sr_json = r#"{
+            "id": "01900000-0000-7000-8000-000000000901",
+            "quotation_id": "01900000-0000-7000-8000-000000000501",
+            "quotation_number": "Q-2026-0001",
+            "quotation_revision": 1,
+            "customer_name": "Alpha Installaties NV",
+            "delivery_country_code": "BE",
+            "status": "requested",
+            "carrier": "DHL",
+            "quoted_amount": null,
+            "currency": "EUR",
+            "notes": "Call warehouse",
+            "requested_at": "2026-11-28T09:00:00Z",
+            "requested_by": "01900000-0000-7000-8000-000000000010",
+            "quoted_at": null,
+            "quoted_by": null,
+            "created_at": "2026-11-28T08:00:00Z"
+        }"#;
+        let sr: ShippingRequest = serde_json::from_str(sr_json).unwrap();
+        assert_eq!(sr.status, "requested");
+
+        let quote = ShippingQuoteInput {
+            amount: Decimal::from_str("180.00").unwrap(),
+            currency: Some("EUR".to_string()),
+            carrier: None,
+            notes: None,
+        };
+        let quote_val = serde_json::to_value(&quote).unwrap();
+        assert_eq!(quote_val["amount"], "180.00");
+        assert!(quote_val.get("carrier").is_none());
     }
 }

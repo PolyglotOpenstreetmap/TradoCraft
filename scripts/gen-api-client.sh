@@ -546,6 +546,45 @@ endpoints = [
     ("/api/v1/chatter/{kind}/{id}/followers/{user_id}", "delete", None, None, "Followers"),
     ("/api/v1/chatter/{kind}/{id}/read", "post", None, None, ""),
     ("/api/v1/chatter/inbox", "get", None, None, "Inbox"),
+    # Delivery & Shipping Requests
+    (
+        "/api/v1/deliveries",
+        "get",
+        ["status", "q", "customer_id", "planned_from", "planned_to", "limit", "offset"],
+        None,
+        "DeliveryPage",
+    ),
+    ("/api/v1/deliveries/{id}", "get", None, None, "DeliveryNote"),
+    ("/api/v1/deliveries/{id}", "put", None, "UpdateDeliveryInput", "DeliveryNote"),
+    ("/api/v1/deliveries/{id}/ship", "post", None, "ShipDeliveryInput", "DeliveryNote"),
+    ("/api/v1/deliveries/{id}/cancel", "post", None, "CancelDeliveryInput", "DeliveryNote"),
+    (
+        "/api/v1/deliveries/{id}/lines/{line_id}/serial-units",
+        "get",
+        ["q"],
+        None,
+        "[SerialChoice]",
+    ),
+    ("/api/v1/deliveries/{id}/pdf", "get", ["lang"], None, None),
+    ("/api/v1/delivery/settings", "get", None, None, "DeliverySettings"),
+    ("/api/v1/delivery/settings", "put", None, "DeliverySettings", "DeliverySettings"),
+    ("/api/v1/orders/{id}/deliveries", "get", None, None, "[DeliverySummary]"),
+    ("/api/v1/orders/{id}/deliveries", "post", None, "CreateDeliveryInput", "DeliveryNote"),
+    ("/api/v1/shipping-requests", "get", ["status"], None, "[ShippingRequest]"),
+    (
+        "/api/v1/shipping-requests/{id}/request",
+        "post",
+        None,
+        "MarkShippingRequestedInput",
+        "ShippingRequest",
+    ),
+    (
+        "/api/v1/shipping-requests/{id}/quote",
+        "post",
+        None,
+        "ShippingQuoteInput",
+        "ShippingRequest",
+    ),
 ]
 
 for path, method, query_params, req_schema, resp_schema in endpoints:
@@ -759,6 +798,25 @@ checks = [
     ("crates/api-client/src/chatter.rs", "InboxRecord", "InboxRecord"),
     ("crates/api-client/src/chatter.rs", "InboxActivity", "InboxActivity"),
     ("crates/api-client/src/chatter.rs", "Inbox", "Inbox"),
+    # Delivery & Shipping Requests
+    ("crates/api-client/src/delivery.rs", "Closure", "Closure"),
+    ("crates/api-client/src/delivery.rs", "ClosureWarning", "ClosureWarning"),
+    ("crates/api-client/src/delivery.rs", "DeliveryShipTo", "DeliveryShipTo"),
+    ("crates/api-client/src/delivery.rs", "DeliveryShipToInput", "DeliveryShipToInput"),
+    ("crates/api-client/src/delivery.rs", "DeliverySummary", "DeliverySummary"),
+    ("crates/api-client/src/delivery.rs", "DeliveryPage", "DeliveryPage"),
+    ("crates/api-client/src/delivery.rs", "DeliveryNoteLine", "DeliveryNoteLine"),
+    ("crates/api-client/src/delivery.rs", "DeliveryNote", "DeliveryNote"),
+    ("crates/api-client/src/delivery.rs", "DeliveryLineInput", "DeliveryLineInput"),
+    ("crates/api-client/src/delivery.rs", "CreateDeliveryInput", "CreateDeliveryInput"),
+    ("crates/api-client/src/delivery.rs", "UpdateDeliveryInput", "UpdateDeliveryInput"),
+    ("crates/api-client/src/delivery.rs", "ShipDeliveryInput", "ShipDeliveryInput"),
+    ("crates/api-client/src/delivery.rs", "CancelDeliveryInput", "CancelDeliveryInput"),
+    ("crates/api-client/src/delivery.rs", "SerialChoice", "SerialChoice"),
+    ("crates/api-client/src/delivery.rs", "DeliverySettings", "DeliverySettings"),
+    ("crates/api-client/src/sales.rs", "ShippingRequest", "ShippingRequest"),
+    ("crates/api-client/src/sales.rs", "MarkShippingRequestedInput", "MarkShippingRequestedInput"),
+    ("crates/api-client/src/sales.rs", "ShippingQuoteInput", "ShippingQuoteInput"),
 ]
 
 rust_to_schema = {struct_name: schema_name for _, struct_name, schema_name in checks}

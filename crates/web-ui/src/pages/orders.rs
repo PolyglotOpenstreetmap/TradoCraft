@@ -797,6 +797,23 @@ pub fn OrdersPage() -> impl IntoView {
                                     })
                                 />
 
+                                <crate::pages::delivery::order_deliveries_panel::OrderDeliveriesPanel
+                                    order_id=Signal::derive(move || {
+                                        tab_id_sv
+                                            .with_value(|tid| read_order_tab(&open_tabs, tid, |t| t.order_id))
+                                            .unwrap_or_else(Uuid::nil)
+                                    })
+                                    order_status=Signal::derive(move || {
+                                        tab_id_sv
+                                            .with_value(|tid| {
+                                                read_order_tab(&open_tabs, tid, |t| {
+                                                    t.summary.status.clone()
+                                                })
+                                            })
+                                            .unwrap_or_default()
+                                    })
+                                />
+
                                 <div class="tc-form-actions">
                                     <button
                                         type="button"

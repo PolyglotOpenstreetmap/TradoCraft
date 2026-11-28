@@ -1,6 +1,7 @@
 pub mod admin;
 pub mod answers;
 pub mod customers;
+pub mod delivery;
 pub mod helpdesk;
 pub mod home;
 pub mod inventory;
@@ -15,6 +16,7 @@ pub mod purchasing;
 pub mod quotations;
 pub mod record_detail;
 pub mod setup;
+pub mod shipping;
 pub mod suppliers;
 pub mod todo;
 

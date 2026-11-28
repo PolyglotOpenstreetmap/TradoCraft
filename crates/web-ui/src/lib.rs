@@ -16,6 +16,9 @@ use crate::components::todo_widgets::setup_todo_counts_probe;
 use crate::pages::admin::AdminPage;
 use crate::pages::answers::AnswersPage;
 use crate::pages::customers::CustomersPage;
+use crate::pages::delivery::detail::DeliveryDetailPage;
+use crate::pages::delivery::settings::DeliverySettingsPage;
+use crate::pages::delivery::DeliveriesPage;
 use crate::pages::helpdesk::HelpdeskPage;
 use crate::pages::home::HomePage;
 use crate::pages::inventory::counts::{StockCountDetailPage, StockCountsPage};
@@ -34,6 +37,7 @@ use crate::pages::purchasing::PurchasingPage;
 use crate::pages::quotations::QuotationsPage;
 use crate::pages::record_detail::{DetailKind, RecordDetailPage};
 use crate::pages::setup::SetupPage;
+use crate::pages::shipping::ShippingPage;
 use crate::pages::todo::TodoPage;
 use crate::state::{apply_theme_to_dom, AppContext};
 
@@ -175,7 +179,23 @@ pub fn App() -> impl IntoView {
                     path=path!("/delivery")
                     view=|| view! {
                         <AppShell>
-                            <PlaceholderPage title="Delivery" route="/delivery" />
+                            <DeliveriesPage />
+                        </AppShell>
+                    }
+                />
+                <Route
+                    path=path!("/delivery/settings")
+                    view=|| view! {
+                        <AppShell>
+                            <DeliverySettingsPage />
+                        </AppShell>
+                    }
+                />
+                <Route
+                    path=path!("/delivery/:id")
+                    view=|| view! {
+                        <AppShell>
+                            <DeliveryDetailPage />
                         </AppShell>
                     }
                 />
@@ -183,7 +203,7 @@ pub fn App() -> impl IntoView {
                     path=path!("/shipping")
                     view=|| view! {
                         <AppShell>
-                            <PlaceholderPage title="Shipping" route="/shipping" />
+                            <ShippingPage />
                         </AppShell>
                     }
                 />

@@ -10,6 +10,7 @@ pub mod auth;
 pub mod chatter;
 pub mod client;
 pub mod customers;
+pub mod delivery;
 pub mod engineering;
 pub mod error;
 pub mod helpdesk;
@@ -53,6 +54,12 @@ pub use customers::{
     CreateCustomerRequest, Customer, CustomerInput, CustomerPage, ListCustomersParams,
     UpdateCustomerRequest,
 };
+pub use delivery::{
+    CancelDeliveryInput, Closure, ClosureWarning, CreateDeliveryInput, DeliveryLineInput,
+    DeliveryNote, DeliveryNoteLine, DeliveryPage, DeliveryPdfParams, DeliverySettings,
+    DeliveryShipTo, DeliveryShipToInput, DeliverySummary, ListDeliveriesParams, SerialChoice,
+    SerialUnitParams, ShipDeliveryInput, UpdateDeliveryInput,
+};
 pub use error::{ApiError, ErrorBody};
 pub use helpdesk::{
     AnswerText, CreateTicketInput, EscalateInput, LibraryPdf, ListPreparedAnswersParams,
@@ -90,10 +97,11 @@ pub use products::{
 };
 pub use sales::{
     ConfirmOrderInput, ConfirmOrderRequest, ConvertInput, ConvertQuotationRequest,
-    CreateQuotationRequest, ListOrdersParams, ListQuotationsParams, Order, OrderEditInput,
-    OrderLine, OrderLineEdit, OrderPage, OrderRevisionInfo, OrderSummary, PercentBase, Quotation,
-    QuotationInput, QuotationLine, QuotationLineInput, QuotationPage, QuotationStatus,
-    QuotationSummary, SalesSuggestion, SalesWarning, UpdateQuotationRequest, VatGroup,
+    CreateQuotationRequest, ListOrdersParams, ListQuotationsParams, ListShippingRequestsParams,
+    MarkShippingRequestedInput, Order, OrderEditInput, OrderLine, OrderLineEdit, OrderPage,
+    OrderRevisionInfo, OrderSummary, PercentBase, Quotation, QuotationInput, QuotationLine,
+    QuotationLineInput, QuotationPage, QuotationStatus, QuotationSummary, SalesSuggestion,
+    SalesWarning, ShippingQuoteInput, ShippingRequest, UpdateQuotationRequest, VatGroup,
 };
 pub use setup::{AdminSummary, BootstrapRequest, BootstrapResult, ProvisionSpec, SetupStatus};
 pub use suppliers::{
