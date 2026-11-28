@@ -9438,6 +9438,58 @@ class AppLocalizationsEs extends AppLocalizations {
   String get impPickDate => 'Elegir una fecha';
 
   @override
+  String get impSkipRows => 'Omitir filas';
+
+  @override
+  String get impSkipHelp =>
+      'Las filas en las que se cumple alguna condición quedan fuera de la comprobación y de la importación.';
+
+  @override
+  String get impAddCondition => 'Añadir condición';
+
+  @override
+  String get impConditionColumn => 'Columna del archivo';
+
+  @override
+  String get impConditionOp => 'Condición';
+
+  @override
+  String get impOpEquals => 'es';
+
+  @override
+  String get impOpNotEquals => 'no es';
+
+  @override
+  String get impOpEmpty => 'está vacía';
+
+  @override
+  String get impOpNotEmpty => 'no está vacía';
+
+  @override
+  String impRemoveCondition(String column) {
+    return 'Quitar la condición sobre $column';
+  }
+
+  @override
+  String get impDuplicateKeys => 'Claves duplicadas';
+
+  @override
+  String get impDuplicateKeysHelp =>
+      'Qué hacer cuando varias filas tienen la misma clave.';
+
+  @override
+  String get impDupError => 'Notificar como error';
+
+  @override
+  String get impDupFirst => 'Usar la primera fila';
+
+  @override
+  String get impDupLast => 'Usar la última fila';
+
+  @override
+  String get impSkippedRows => 'Filas omitidas';
+
+  @override
   String impNeedOneOf(String fields) {
     return 'Necesario para crear registros: uno de $fields (una columna o un valor fijo)';
   }

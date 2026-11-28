@@ -9393,6 +9393,58 @@ class AppLocalizationsEn extends AppLocalizations {
   String get impPickDate => 'Pick a date';
 
   @override
+  String get impSkipRows => 'Skip rows';
+
+  @override
+  String get impSkipHelp =>
+      'Rows where any condition holds are left out of the check and the import.';
+
+  @override
+  String get impAddCondition => 'Add condition';
+
+  @override
+  String get impConditionColumn => 'File column';
+
+  @override
+  String get impConditionOp => 'Condition';
+
+  @override
+  String get impOpEquals => 'is';
+
+  @override
+  String get impOpNotEquals => 'is not';
+
+  @override
+  String get impOpEmpty => 'is empty';
+
+  @override
+  String get impOpNotEmpty => 'is not empty';
+
+  @override
+  String impRemoveCondition(String column) {
+    return 'Remove the condition on $column';
+  }
+
+  @override
+  String get impDuplicateKeys => 'Duplicate keys';
+
+  @override
+  String get impDuplicateKeysHelp =>
+      'What to do when several rows have the same key.';
+
+  @override
+  String get impDupError => 'Report as error';
+
+  @override
+  String get impDupFirst => 'Use the first row';
+
+  @override
+  String get impDupLast => 'Use the last row';
+
+  @override
+  String get impSkippedRows => 'Rows skipped';
+
+  @override
   String impNeedOneOf(String fields) {
     return 'Needed to create new records: one of $fields (a column or a fixed value)';
   }

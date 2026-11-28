@@ -9449,6 +9449,58 @@ class AppLocalizationsFr extends AppLocalizations {
   String get impPickDate => 'Choisir une date';
 
   @override
+  String get impSkipRows => 'Ignorer des lignes';
+
+  @override
+  String get impSkipHelp =>
+      'Les lignes pour lesquelles une des conditions est remplie sont exclues du contrôle et de l\'import.';
+
+  @override
+  String get impAddCondition => 'Ajouter une condition';
+
+  @override
+  String get impConditionColumn => 'Colonne du fichier';
+
+  @override
+  String get impConditionOp => 'Condition';
+
+  @override
+  String get impOpEquals => 'est';
+
+  @override
+  String get impOpNotEquals => 'n\'est pas';
+
+  @override
+  String get impOpEmpty => 'est vide';
+
+  @override
+  String get impOpNotEmpty => 'n\'est pas vide';
+
+  @override
+  String impRemoveCondition(String column) {
+    return 'Supprimer la condition sur $column';
+  }
+
+  @override
+  String get impDuplicateKeys => 'Clés en double';
+
+  @override
+  String get impDuplicateKeysHelp =>
+      'Que faire quand plusieurs lignes ont la même clé.';
+
+  @override
+  String get impDupError => 'Signaler comme erreur';
+
+  @override
+  String get impDupFirst => 'Utiliser la première ligne';
+
+  @override
+  String get impDupLast => 'Utiliser la dernière ligne';
+
+  @override
+  String get impSkippedRows => 'Lignes ignorées';
+
+  @override
   String impNeedOneOf(String fields) {
     return 'Nécessaire pour créer des enregistrements : l\'un de $fields (une colonne ou une valeur fixe)';
   }

@@ -142,6 +142,8 @@ class JobCounts extends StatelessWidget {
         row(planned ? l.csvToCreate : l.csvCreated, job.created),
         row(planned ? l.csvToUpdate : l.csvUpdated, job.updated),
         row(l.csvUnchanged, job.unchanged),
+        // Left out by the conditions or the duplicate rule of the run.
+        if ((job.skipped ?? 0) > 0) row(l.impSkippedRows, job.skipped!),
       ],
     );
   }

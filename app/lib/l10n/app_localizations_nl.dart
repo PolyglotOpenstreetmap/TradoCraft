@@ -9436,6 +9436,58 @@ class AppLocalizationsNl extends AppLocalizations {
   String get impPickDate => 'Kies een datum';
 
   @override
+  String get impSkipRows => 'Rijen overslaan';
+
+  @override
+  String get impSkipHelp =>
+      'Rijen waarvoor een van de voorwaarden geldt, blijven buiten de controle en de import.';
+
+  @override
+  String get impAddCondition => 'Voorwaarde toevoegen';
+
+  @override
+  String get impConditionColumn => 'Kolom van het bestand';
+
+  @override
+  String get impConditionOp => 'Voorwaarde';
+
+  @override
+  String get impOpEquals => 'is';
+
+  @override
+  String get impOpNotEquals => 'is niet';
+
+  @override
+  String get impOpEmpty => 'is leeg';
+
+  @override
+  String get impOpNotEmpty => 'is niet leeg';
+
+  @override
+  String impRemoveCondition(String column) {
+    return 'Voorwaarde op $column verwijderen';
+  }
+
+  @override
+  String get impDuplicateKeys => 'Dubbele sleutels';
+
+  @override
+  String get impDuplicateKeysHelp =>
+      'Wat te doen als meerdere rijen dezelfde sleutel hebben.';
+
+  @override
+  String get impDupError => 'Als fout melden';
+
+  @override
+  String get impDupFirst => 'De eerste rij gebruiken';
+
+  @override
+  String get impDupLast => 'De laatste rij gebruiken';
+
+  @override
+  String get impSkippedRows => 'Rijen overgeslagen';
+
+  @override
   String impNeedOneOf(String fields) {
     return 'Nodig om nieuwe records te maken: één van $fields (een kolom of een vaste waarde)';
   }

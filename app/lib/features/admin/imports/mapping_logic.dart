@@ -237,6 +237,8 @@ String runSignature({
   required String entity,
   required String? sheet,
   required List<ColumnPair>? columns,
+  List<RowFilter> filters = const [],
+  OnDuplicate onDuplicate = OnDuplicate.error,
 }) => jsonEncode([
   fileId,
   entity,
@@ -246,4 +248,42 @@ String runSignature({
       : [
           for (final p in columns) [p.column, p.value, p.field],
         ],
+  filtersKey(filters),
+  onDuplicate.json,
 ]);
+
+/// Whether a condition compares the cell with a value (`is`, `is not`).
+bool filterTakesValue(FilterOp op) =>
+    op == FilterOp.equals || op == FilterOp.notEquals;
+
+/// A condition as the server takes it: the column trimmed, a value only where one is compared.
+RowFilter rowFilter(String column, FilterOp op, [String? value]) => RowFilter(
+  column: column.trim(),
+  op: op,
+  value: filterTakesValue(op) ? value : null,
+);
+
+/// The conditions as comparable text: two lists with the same conditions give the same text.
+String filtersKey(List<RowFilter> filters) => jsonEncode([
+  for (final f in filters) [normalizeName(f.column), f.op.json, f.value],
+]);
+
+/// The conditions of a saved mapping that still make sense for a file with [header]: those on a
+/// column the file does not have are left out (the server would refuse them).
+List<RowFilter> filtersFromMapping(ImportMapping m, List<String> header) {
+  final present = {for (final h in header) normalizeName(h)};
+  return [
+    for (final f in m.filters ?? const <RowFilter>[])
+      if (f.op != FilterOp.$unknown &&
+          present.contains(normalizeName(f.column)))
+        f,
+  ];
+}
+
+/// The duplicate rule of a saved mapping; `error` for an old mapping or an unknown rule.
+OnDuplicate onDuplicateFromMapping(ImportMapping m) {
+  final rule = m.onDuplicate;
+  return rule == null || rule == OnDuplicate.$unknown
+      ? OnDuplicate.error
+      : rule;
+}

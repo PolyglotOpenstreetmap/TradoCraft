@@ -32,6 +32,7 @@ class ImportJob {
     this.requestedBy,
     this.requestedByName,
     this.sheet,
+    this.skipped,
     this.startedAt,
   });
   
@@ -70,6 +71,11 @@ class ImportJob {
   final String? requestedByName;
   @JsonKey(includeIfNull: false)
   final String? sheet;
+
+  /// Rows left out by the conditions of the run or by its duplicate rule (absent from older.
+  /// servers: 0).
+  @JsonKey(includeIfNull: false)
+  final int? skipped;
   @JsonKey(includeIfNull: false,name: 'started_at')
   final DateTime? startedAt;
 

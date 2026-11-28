@@ -64,6 +64,8 @@ class WizardState {
     this.savedError,
     this.fields = const [],
     this.fixed = const {},
+    this.filters = const [],
+    this.onDuplicate = OnDuplicate.error,
     this.proposedFrom,
     this.dry = const RunState(),
     this.apply = const RunState(),
@@ -88,6 +90,12 @@ class WizardState {
 
   /// Fields that get a fixed value in every row instead of a file column: field -> value.
   final Map<String, String> fixed;
+
+  /// Conditions on file columns: a row for which any holds is skipped.
+  final List<RowFilter> filters;
+
+  /// What a run does with rows that have the same key.
+  final OnDuplicate onDuplicate;
 
   /// Name of the saved mapping the columns were taken from; null when paired by name.
   final String? proposedFrom;
@@ -118,6 +126,8 @@ class WizardState {
           entity: entity!.key,
           sheet: sheet,
           columns: columns,
+          filters: filters,
+          onDuplicate: onDuplicate,
         )
       : null;
 
@@ -145,6 +155,8 @@ class WizardState {
     Object? savedError = _keep,
     List<String?>? fields,
     Map<String, String>? fixed,
+    List<RowFilter>? filters,
+    OnDuplicate? onDuplicate,
     Object? proposedFrom = _keep,
     RunState? dry,
     RunState? apply,
@@ -168,6 +180,8 @@ class WizardState {
     savedError: identical(savedError, _keep) ? this.savedError : savedError,
     fields: fields ?? this.fields,
     fixed: fixed ?? this.fixed,
+    filters: filters ?? this.filters,
+    onDuplicate: onDuplicate ?? this.onDuplicate,
     proposedFrom: identical(proposedFrom, _keep)
         ? this.proposedFrom
         : proposedFrom as String?,
@@ -207,6 +221,9 @@ class ImportWizard extends Notifier<WizardState> {
   List<String?>? _proposedFields;
   // The fixed values of the last proposal: other fixed values were entered by the person.
   Map<String, String> _proposedFixed = const {};
+  // The conditions and duplicate rule of the last proposal: others were chosen by the person.
+  List<RowFilter> _proposedFilters = const [];
+  OnDuplicate _proposedOnDuplicate = OnDuplicate.error;
 
   ImportsClient get _api => ref.read(apiProvider).imports;
 
@@ -252,7 +269,13 @@ class ImportWizard extends Notifier<WizardState> {
     _entitySeq++;
     _proposedFields = null;
     _proposedFixed = const {};
+    _resetProposedRules();
     state = WizardState(entity: state.entity, saved: state.saved);
+  }
+
+  void _resetProposedRules() {
+    _proposedFilters = const [];
+    _proposedOnDuplicate = OnDuplicate.error;
   }
 
   void fail(Object error) => state = state.copyWith(uploadError: error);
@@ -266,6 +289,7 @@ class ImportWizard extends Notifier<WizardState> {
     _previewSeq++;
     _proposedFields = null;
     _proposedFixed = const {};
+    _resetProposedRules();
     state = WizardState(
       entity: state.entity,
       saved: state.saved,
@@ -310,12 +334,15 @@ class ImportWizard extends Notifier<WizardState> {
     _restartAll();
     _proposedFields = null;
     _proposedFixed = const {};
+    _resetProposedRules();
     state = state.copyWith(
       entity: e,
       saved: const [],
       savedError: null,
       fields: const [],
       fixed: const {},
+      filters: const [],
+      onDuplicate: OnDuplicate.error,
       proposedFrom: null,
       dry: const RunState(),
       apply: const RunState(),
@@ -378,9 +405,14 @@ class ImportWizard extends Notifier<WizardState> {
 
   bool get _fixedEdited => !mapEquals(state.fixed, _proposedFixed);
 
-  /// The person changed the columns or the fixed values since the last proposal.
+  bool get _rulesEdited =>
+      filtersKey(state.filters) != filtersKey(_proposedFilters) ||
+      state.onDuplicate != _proposedOnDuplicate;
+
+  /// The person changed the columns, the fixed values or the rules for rows since the last
+  /// proposal.
   bool get _edited {
-    if (_fixedEdited) return true;
+    if (_fixedEdited || _rulesEdited) return true;
     final f = state.fields;
     final p = _proposedFields;
     if (f.isEmpty) return false;
@@ -408,9 +440,21 @@ class ImportWizard extends Notifier<WizardState> {
     if (!keepFixed) {
       _proposedFixed = from == null ? const {} : fixedFromMapping(e, from);
     }
+    // So do conditions and a duplicate rule the person chose.
+    final keepRules = _rulesEdited;
+    if (!keepRules) {
+      _proposedFilters = from == null
+          ? const []
+          : filtersFromMapping(from, p.columns);
+      _proposedOnDuplicate = from == null
+          ? OnDuplicate.error
+          : onDuplicateFromMapping(from);
+    }
     state = state.copyWith(
       fields: proposal.fields,
       fixed: keepFixed ? state.fixed : _proposedFixed,
+      filters: keepRules ? state.filters : _proposedFilters,
+      onDuplicate: keepRules ? state.onDuplicate : _proposedOnDuplicate,
       proposedFrom: from?.name,
     );
   }
@@ -423,8 +467,30 @@ class ImportWizard extends Notifier<WizardState> {
     state = state.copyWith(
       fields: fieldsFromMapping(p.columns, e, m),
       fixed: fixedFromMapping(e, m),
+      filters: filtersFromMapping(m, p.columns),
+      onDuplicate: onDuplicateFromMapping(m),
       proposedFrom: m.name,
     );
+  }
+
+  /// Adds a condition that skips the rows for which it holds.
+  void addFilter(RowFilter f) {
+    state = state.copyWith(filters: [...state.filters, f], proposedFrom: null);
+  }
+
+  void removeFilter(int index) {
+    state = state.copyWith(
+      filters: [...state.filters]..removeAt(index),
+      proposedFrom: null,
+    );
+  }
+
+  OnDuplicate? get _sentRule =>
+      state.onDuplicate == OnDuplicate.error ? null : state.onDuplicate;
+
+  void setOnDuplicate(OnDuplicate rule) {
+    if (rule == state.onDuplicate) return;
+    state = state.copyWith(onDuplicate: rule, proposedFrom: null);
   }
 
   void setField(int index, String? field) {
@@ -459,7 +525,14 @@ class ImportWizard extends Notifier<WizardState> {
         ColumnPair(value: e.value, field: e.key),
     ];
     await _api.saveImportMapping(
-      body: MappingInput(columns: pairs, entity: e.key, name: name),
+      body: MappingInput(
+        columns: pairs,
+        entity: e.key,
+        name: name,
+        // Absent means none and `error` to the server; old servers do not know them.
+        filters: state.filters.isEmpty ? null : state.filters,
+        onDuplicate: _sentRule,
+      ),
     );
     if (ref.mounted) await refreshSaved();
   }
@@ -486,6 +559,8 @@ class ImportWizard extends Notifier<WizardState> {
           sheet: state.sheet,
           columns: state.columns,
           dryRun: dryRun,
+          filters: state.filters.isEmpty ? null : state.filters,
+          onDuplicate: _sentRule,
         ),
       );
       // The settings changed or another run was started meanwhile: this job is not the slot's.

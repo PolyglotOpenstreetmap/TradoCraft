@@ -9459,6 +9459,58 @@ class AppLocalizationsDe extends AppLocalizations {
   String get impPickDate => 'Datum wählen';
 
   @override
+  String get impSkipRows => 'Zeilen überspringen';
+
+  @override
+  String get impSkipHelp =>
+      'Zeilen, für die eine der Bedingungen zutrifft, werden bei der Prüfung und beim Import ausgelassen.';
+
+  @override
+  String get impAddCondition => 'Bedingung hinzufügen';
+
+  @override
+  String get impConditionColumn => 'Spalte der Datei';
+
+  @override
+  String get impConditionOp => 'Bedingung';
+
+  @override
+  String get impOpEquals => 'ist';
+
+  @override
+  String get impOpNotEquals => 'ist nicht';
+
+  @override
+  String get impOpEmpty => 'ist leer';
+
+  @override
+  String get impOpNotEmpty => 'ist nicht leer';
+
+  @override
+  String impRemoveCondition(String column) {
+    return 'Bedingung für $column entfernen';
+  }
+
+  @override
+  String get impDuplicateKeys => 'Doppelte Schlüssel';
+
+  @override
+  String get impDuplicateKeysHelp =>
+      'Was geschieht, wenn mehrere Zeilen denselben Schlüssel haben.';
+
+  @override
+  String get impDupError => 'Als Fehler melden';
+
+  @override
+  String get impDupFirst => 'Die erste Zeile verwenden';
+
+  @override
+  String get impDupLast => 'Die letzte Zeile verwenden';
+
+  @override
+  String get impSkippedRows => 'Übersprungene Zeilen';
+
+  @override
   String impNeedOneOf(String fields) {
     return 'Nötig für neue Datensätze: eines von $fields (eine Spalte oder ein fester Wert)';
   }

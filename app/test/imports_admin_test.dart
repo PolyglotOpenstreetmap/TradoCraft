@@ -910,6 +910,233 @@ void main() {
     });
   });
 
+  group('skipping rows and duplicate keys', () {
+    Map<String, Object?> cityValues(Object? _) => {
+      'values': [
+        {'value': 'Gent', 'label': null, 'rows': 1},
+        {'value': 'Luik', 'label': null, 'rows': 1},
+      ],
+      'truncated': false,
+    };
+
+    Future<void> addCondition(
+      WidgetTester tester, {
+      required String column,
+      String op = 'is',
+      String? typed,
+      String? choose,
+    }) async {
+      await tester.tap(find.byKey(const ValueKey('imp-add-filter')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('imp-filter-column')));
+      await tester.pumpAndSettle();
+      await tapText(tester, column);
+      if (op != 'is') {
+        await tester.tap(find.byKey(const ValueKey('imp-filter-op')));
+        await tester.pumpAndSettle();
+        await tapText(tester, op);
+      }
+      if (typed != null) {
+        await tester.tap(find.byKey(const ValueKey('imp-filter-value')));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.byKey(const ValueKey('imp-filter-value')),
+          typed,
+        );
+        await tester.pumpAndSettle();
+      }
+      if (choose != null) await tapText(tester, choose);
+      await tester.tap(find.byKey(const ValueKey('imp-filter-ok')));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> chooseRule(WidgetTester tester, String label) async {
+      await tester.tap(find.byType(DropdownButtonFormField<OnDuplicate>));
+      await tester.pumpAndSettle();
+      await tapText(tester, label);
+    }
+
+    testWidgets(
+      'conditions offer the values of the file, are removed and sent',
+      (tester) async {
+        final s = ImportsServer();
+        s.http.routes['GET /api/v1/imports/files/f1/values'] = cityValues;
+        await pump(tester, s, picked: _xlsx);
+        await toColumns(tester);
+        expect(find.text('Skip rows'), findsOneWidget);
+        expect(
+          find.text(
+            'Rows where any condition holds are left out of the check and the import.',
+          ),
+          findsOneWidget,
+        );
+
+        await tester.tap(find.byKey(const ValueKey('imp-add-filter')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('imp-filter-column')));
+        await tester.pumpAndSettle();
+        await tapText(tester, 'city');
+        // Nothing typed yet: no value, no condition.
+        expect(
+          tester
+              .widget<FilledButton>(find.byKey(const ValueKey('imp-filter-ok')))
+              .onPressed,
+          isNull,
+        );
+        // The preview behind the dialog shows the cells too: count what the field adds.
+        int shown(String v) => tester.widgetList(find.text(v)).length;
+        final (gent, luik) = (shown('Gent'), shown('Luik'));
+        await tester.tap(find.byKey(const ValueKey('imp-filter-value')));
+        await tester.pumpAndSettle();
+        // The values of the chosen column are offered.
+        expect(shown('Gent'), gent + 1);
+        expect(shown('Luik'), luik + 1);
+        expect(s.http.queries.last['column'], 'city');
+        await tester.enterText(
+          find.byKey(const ValueKey('imp-filter-value')),
+          'lu',
+        );
+        await tester.pumpAndSettle();
+        expect(shown('Gent'), gent);
+        expect(shown('Luik'), luik + 1);
+        await tapText(tester, 'Luik');
+        await tester.tap(find.byKey(const ValueKey('imp-filter-ok')));
+        await tester.pumpAndSettle();
+        expect(find.text('city is Luik'), findsOneWidget);
+
+        // An empty check takes no value.
+        await tester.tap(find.byKey(const ValueKey('imp-add-filter')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('imp-filter-op')));
+        await tester.pumpAndSettle();
+        await tapText(tester, 'is empty');
+        expect(find.byKey(const ValueKey('imp-filter-value')), findsNothing);
+        await tester.tap(find.byKey(const ValueKey('imp-filter-column')));
+        await tester.pumpAndSettle();
+        await tapText(tester, 'name');
+        await tester.tap(find.byKey(const ValueKey('imp-filter-ok')));
+        await tester.pumpAndSettle();
+        expect(find.text('name is empty'), findsOneWidget);
+
+        await tester.tap(find.byTooltip('Remove the condition on city'));
+        await tester.pumpAndSettle();
+        expect(find.text('city is Luik'), findsNothing);
+        await chooseRule(tester, 'Use the last row');
+
+        await tester.tap(checkButton());
+        await tester.pumpAndSettle();
+        expect(s.jobBody['filters'], [
+          {'column': 'name', 'op': 'empty'},
+        ]);
+        expect(s.jobBody['on_duplicate'], 'last');
+      },
+    );
+
+    testWidgets('a changed condition or rule makes the check outdated', (
+      tester,
+    ) async {
+      final s = ImportsServer();
+      s.http.routes['GET /api/v1/imports/files/f1/values'] = cityValues;
+      await pump(tester, s, picked: _xlsx);
+      await toColumns(tester);
+      await tester.tap(checkButton());
+      await tester.pumpAndSettle();
+      expect(s.jobBody.containsKey('filters'), isFalse);
+      expect(s.jobBody.containsKey('on_duplicate'), isFalse);
+      expect(enabled(tester, applyButton()), isTrue);
+      await addCondition(tester, column: 'city', typed: 'Ge', choose: 'Gent');
+      expect(find.text('city is Gent'), findsOneWidget);
+      expect(enabled(tester, applyButton()), isFalse);
+      await tester.tap(find.byKey(const ValueKey('imp-filter-remove-0')));
+      await tester.pumpAndSettle();
+      expect(enabled(tester, applyButton()), isTrue);
+      await chooseRule(tester, 'Use the first row');
+      expect(enabled(tester, applyButton()), isFalse);
+      await chooseRule(tester, 'Report as error');
+      expect(enabled(tester, applyButton()), isTrue);
+    });
+
+    testWidgets('a mapping is saved with its conditions and restores them', (
+      tester,
+    ) async {
+      final saved = {
+        ...mappingJson('m1', 'Filtered', {
+          'code': 'code',
+          'name': 'name',
+          'city': 'city',
+        }),
+        'filters': [
+          {'column': 'City', 'op': 'equals', 'value': 'Gent'},
+          // The file has no such column: not taken.
+          {'column': 'gone', 'op': 'not_empty'},
+        ],
+        'on_duplicate': 'first',
+      };
+      final s = ImportsServer(saved: [saved]);
+      s.http.routes['GET /api/v1/imports/files/f1/values'] = cityValues;
+      await pump(tester, s, picked: _xlsx);
+      await toColumns(tester);
+      expect(find.text('City is Gent'), findsOneWidget);
+      expect(find.textContaining('gone'), findsNothing);
+      expect(
+        find.byKey(const ValueKey('imp-on-duplicate-first')),
+        findsOneWidget,
+      );
+
+      await addCondition(tester, column: 'name', op: 'is not empty');
+      await chooseRule(tester, 'Use the last row');
+      await tester.tap(find.byKey(const ValueKey('imp-save-mapping')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('imp-mapping-name')),
+        'Mine',
+      );
+      await tester.tap(find.byKey(const ValueKey('imp-mapping-name-ok')));
+      await tester.pumpAndSettle();
+      final body = s.http.bodies['PUT /api/v1/imports/mappings'] as Map;
+      expect(body['filters'], [
+        {'column': 'City', 'op': 'equals', 'value': 'Gent'},
+        {'column': 'name', 'op': 'not_empty'},
+      ]);
+      expect(body['on_duplicate'], 'last');
+
+      // Taking the saved mapping again brings its own conditions back.
+      await tester.tap(find.byKey(const ValueKey('imp-saved-mappings')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('imp-mapping-Filtered')));
+      await tester.pumpAndSettle();
+      expect(find.text('City is Gent'), findsOneWidget);
+      expect(find.text('name is not empty'), findsNothing);
+      expect(
+        find.byKey(const ValueKey('imp-on-duplicate-first')),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('skipped rows are counted in the result', (tester) async {
+      await pump(
+        tester,
+        ImportsServer(
+          dryRun: () => {...jobJson(created: 2, unchanged: 1), 'skipped': 7},
+        ),
+        picked: _xlsx,
+      );
+      await toColumns(tester);
+      await tester.tap(checkButton());
+      await tester.pumpAndSettle();
+      expect(find.text('Rows skipped'), findsOneWidget);
+      expect(find.text('7'), findsOneWidget);
+    });
+
+    testWidgets('without skipped rows there is no such line', (tester) async {
+      await pump(tester, ImportsServer(), picked: _xlsx);
+      await toColumns(tester);
+      await tester.tap(checkButton());
+      await tester.pumpAndSettle();
+      expect(find.text('Rows skipped'), findsNothing);
+    });
+  });
+
   group('check and import', () {
     testWidgets('identity mapping sends no columns', (tester) async {
       final s = ImportsServer();
@@ -1945,6 +2172,71 @@ void main() {
         ],
       });
       expect(fieldsFromMapping(['Naam FR'], products, saved), ['name_fr']);
+    });
+
+    test('conditions keep a value only where one is compared', () {
+      expect(filterTakesValue(FilterOp.equals), isTrue);
+      expect(filterTakesValue(FilterOp.notEquals), isTrue);
+      expect(filterTakesValue(FilterOp.empty), isFalse);
+      expect(filterTakesValue(FilterOp.notEmpty), isFalse);
+      final f = rowFilter(' status ', FilterOp.empty, 'x');
+      expect(f.column, 'status');
+      expect(f.value, isNull);
+      expect(
+        rowFilter('status', FilterOp.equals, 'archived').value,
+        'archived',
+      );
+    });
+
+    test('conditions and the duplicate rule are part of the run signature', () {
+      String sig({
+        List<RowFilter> filters = const [],
+        OnDuplicate rule = OnDuplicate.error,
+      }) => runSignature(
+        fileId: 'f1',
+        entity: 'customers',
+        sheet: null,
+        columns: null,
+        filters: filters,
+        onDuplicate: rule,
+      );
+      final archived = rowFilter('status', FilterOp.equals, 'archived');
+      expect(sig(), sig());
+      expect(sig(filters: [archived]), isNot(sig()));
+      expect(
+        sig(filters: [archived]),
+        sig(filters: [rowFilter('STATUS', FilterOp.equals, 'archived')]),
+      );
+      expect(
+        sig(filters: [archived]),
+        isNot(sig(filters: [rowFilter('status', FilterOp.equals, 'active')])),
+      );
+      expect(sig(rule: OnDuplicate.last), isNot(sig()));
+      expect(sig(rule: OnDuplicate.last), isNot(sig(rule: OnDuplicate.first)));
+    });
+
+    test('a saved mapping gives back the conditions the file can take', () {
+      final m = ImportMapping.fromJson({
+        ...mappingJson('id-f', 'f', {'code': 'code'}),
+        'filters': [
+          {'column': 'Status', 'op': 'equals', 'value': 'archived'},
+          {'column': 'other', 'op': 'empty'},
+          {'column': 'status', 'op': 'contains', 'value': 'x'},
+        ],
+        'on_duplicate': 'last',
+      });
+      final got = filtersFromMapping(m, ['code', ' status ']);
+      expect(got.map((f) => f.column), ['Status']);
+      expect(onDuplicateFromMapping(m), OnDuplicate.last);
+      // An old mapping has neither.
+      final old = ImportMapping.fromJson(mappingJson('id-o', 'o', {}));
+      expect(filtersFromMapping(old, ['code']), isEmpty);
+      expect(onDuplicateFromMapping(old), OnDuplicate.error);
+      final odd = ImportMapping.fromJson({
+        ...mappingJson('id-x', 'x', {}),
+        'on_duplicate': 'newest',
+      });
+      expect(onDuplicateFromMapping(odd), OnDuplicate.error);
     });
   });
 }

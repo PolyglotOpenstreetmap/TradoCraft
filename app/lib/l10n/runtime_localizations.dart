@@ -8643,6 +8643,55 @@ class RuntimeAppLocalizations extends AppLocalizations {
   String get impPickDate => _m('impPickDate', const {}) ?? this.base.impPickDate;
 
   @override
+  String get impSkipRows => _m('impSkipRows', const {}) ?? this.base.impSkipRows;
+
+  @override
+  String get impSkipHelp => _m('impSkipHelp', const {}) ?? this.base.impSkipHelp;
+
+  @override
+  String get impAddCondition => _m('impAddCondition', const {}) ?? this.base.impAddCondition;
+
+  @override
+  String get impConditionColumn => _m('impConditionColumn', const {}) ?? this.base.impConditionColumn;
+
+  @override
+  String get impConditionOp => _m('impConditionOp', const {}) ?? this.base.impConditionOp;
+
+  @override
+  String get impOpEquals => _m('impOpEquals', const {}) ?? this.base.impOpEquals;
+
+  @override
+  String get impOpNotEquals => _m('impOpNotEquals', const {}) ?? this.base.impOpNotEquals;
+
+  @override
+  String get impOpEmpty => _m('impOpEmpty', const {}) ?? this.base.impOpEmpty;
+
+  @override
+  String get impOpNotEmpty => _m('impOpNotEmpty', const {}) ?? this.base.impOpNotEmpty;
+
+  @override
+  String impRemoveCondition(String column) =>
+      _m('impRemoveCondition', {'column': column}) ?? this.base.impRemoveCondition(column);
+
+  @override
+  String get impDuplicateKeys => _m('impDuplicateKeys', const {}) ?? this.base.impDuplicateKeys;
+
+  @override
+  String get impDuplicateKeysHelp => _m('impDuplicateKeysHelp', const {}) ?? this.base.impDuplicateKeysHelp;
+
+  @override
+  String get impDupError => _m('impDupError', const {}) ?? this.base.impDupError;
+
+  @override
+  String get impDupFirst => _m('impDupFirst', const {}) ?? this.base.impDupFirst;
+
+  @override
+  String get impDupLast => _m('impDupLast', const {}) ?? this.base.impDupLast;
+
+  @override
+  String get impSkippedRows => _m('impSkippedRows', const {}) ?? this.base.impSkippedRows;
+
+  @override
   String impNeedOneOf(String fields) =>
       _m('impNeedOneOf', {'fields': fields}) ?? this.base.impNeedOneOf(fields);
 
@@ -13941,6 +13990,22 @@ const runtimeMessageKeys = <String>[
   'impWaitCheck',
   'impFixedDateHint',
   'impPickDate',
+  'impSkipRows',
+  'impSkipHelp',
+  'impAddCondition',
+  'impConditionColumn',
+  'impConditionOp',
+  'impOpEquals',
+  'impOpNotEquals',
+  'impOpEmpty',
+  'impOpNotEmpty',
+  'impRemoveCondition',
+  'impDuplicateKeys',
+  'impDuplicateKeysHelp',
+  'impDupError',
+  'impDupFirst',
+  'impDupLast',
+  'impSkippedRows',
   'impNeedOneOf',
   'impZonesTruncated',
   'impEntityZonePrices',

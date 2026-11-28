@@ -31,6 +31,7 @@ ImportJob _$ImportJobFromJson(Map<String, dynamic> json) => ImportJob(
   requestedBy: json['requested_by'] as String?,
   requestedByName: json['requested_by_name'] as String?,
   sheet: json['sheet'] as String?,
+  skipped: (json['skipped'] as num?)?.toInt(),
   startedAt: json['started_at'] == null
       ? null
       : DateTime.parse(json['started_at'] as String),
@@ -53,6 +54,7 @@ Map<String, dynamic> _$ImportJobToJson(ImportJob instance) => <String, dynamic>{
   'requested_by': ?instance.requestedBy,
   'requested_by_name': ?instance.requestedByName,
   'sheet': ?instance.sheet,
+  'skipped': ?instance.skipped,
   'started_at': ?instance.startedAt?.toIso8601String(),
   'status': instance.status,
   'total_rows': instance.totalRows,

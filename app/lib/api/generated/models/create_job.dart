@@ -5,6 +5,8 @@
 import 'package:json_annotation/json_annotation.dart';
 
 import 'column_pair.dart';
+import 'on_duplicate.dart';
+import 'row_filter.dart';
 
 part 'create_job.g.dart';
 
@@ -15,6 +17,8 @@ class CreateJob {
     required this.entity,
     required this.fileId,
     this.columns,
+    this.filters,
+    this.onDuplicate,
     this.sheet,
   });
   
@@ -30,6 +34,15 @@ class CreateJob {
   final String entity;
   @JsonKey(name: 'file_id')
   final String fileId;
+
+  /// Rows for which any of these conditions holds are skipped: not checked, not imported.
+  @JsonKey(includeIfNull: false)
+  final List<RowFilter>? filters;
+
+  /// What to do with rows that have the same key: `error` (default) reports them, `first` or.
+  /// `last` uses that row and skips the others.
+  @JsonKey(includeIfNull: false,name: 'on_duplicate')
+  final OnDuplicate? onDuplicate;
 
   /// The sheet of a workbook; the first one when absent.
   @JsonKey(includeIfNull: false)

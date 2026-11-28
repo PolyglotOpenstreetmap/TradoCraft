@@ -16692,6 +16692,102 @@ abstract class AppLocalizations {
   /// **'Pick a date'**
   String get impPickDate;
 
+  /// No description provided for @impSkipRows.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip rows'**
+  String get impSkipRows;
+
+  /// No description provided for @impSkipHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Rows where any condition holds are left out of the check and the import.'**
+  String get impSkipHelp;
+
+  /// No description provided for @impAddCondition.
+  ///
+  /// In en, this message translates to:
+  /// **'Add condition'**
+  String get impAddCondition;
+
+  /// No description provided for @impConditionColumn.
+  ///
+  /// In en, this message translates to:
+  /// **'File column'**
+  String get impConditionColumn;
+
+  /// No description provided for @impConditionOp.
+  ///
+  /// In en, this message translates to:
+  /// **'Condition'**
+  String get impConditionOp;
+
+  /// No description provided for @impOpEquals.
+  ///
+  /// In en, this message translates to:
+  /// **'is'**
+  String get impOpEquals;
+
+  /// No description provided for @impOpNotEquals.
+  ///
+  /// In en, this message translates to:
+  /// **'is not'**
+  String get impOpNotEquals;
+
+  /// No description provided for @impOpEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'is empty'**
+  String get impOpEmpty;
+
+  /// No description provided for @impOpNotEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'is not empty'**
+  String get impOpNotEmpty;
+
+  /// No description provided for @impRemoveCondition.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove the condition on {column}'**
+  String impRemoveCondition(String column);
+
+  /// No description provided for @impDuplicateKeys.
+  ///
+  /// In en, this message translates to:
+  /// **'Duplicate keys'**
+  String get impDuplicateKeys;
+
+  /// No description provided for @impDuplicateKeysHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'What to do when several rows have the same key.'**
+  String get impDuplicateKeysHelp;
+
+  /// No description provided for @impDupError.
+  ///
+  /// In en, this message translates to:
+  /// **'Report as error'**
+  String get impDupError;
+
+  /// No description provided for @impDupFirst.
+  ///
+  /// In en, this message translates to:
+  /// **'Use the first row'**
+  String get impDupFirst;
+
+  /// No description provided for @impDupLast.
+  ///
+  /// In en, this message translates to:
+  /// **'Use the last row'**
+  String get impDupLast;
+
+  /// No description provided for @impSkippedRows.
+  ///
+  /// In en, this message translates to:
+  /// **'Rows skipped'**
+  String get impSkippedRows;
+
   /// No description provided for @impNeedOneOf.
   ///
   /// In en, this message translates to:

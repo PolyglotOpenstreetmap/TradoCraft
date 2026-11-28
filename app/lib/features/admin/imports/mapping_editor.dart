@@ -7,6 +7,7 @@ import '../../../shared/actions.dart';
 import '../../../shared/app_icons.dart';
 import 'import_wizard.dart';
 import 'mapping_logic.dart';
+import 'missing_zones.dart' show importColumnValuesProvider;
 
 /// Step 3: one row per file column with the field it fills, saved mappings and the rules that
 /// block continuing (the key column must be mapped, a field only once).
@@ -224,6 +225,10 @@ class MappingEditor extends ConsumerWidget {
         const SizedBox(height: 8),
         const SizedBox(height: 8),
         _FixedValues(entity: entity, fixed: s.fixed),
+        const SizedBox(height: 16),
+        _SkipRows(header: preview.columns, filters: s.filters),
+        const SizedBox(height: 16),
+        _DuplicateRule(rule: s.onDuplicate),
         const SizedBox(height: 8),
         if (check.keyMissing)
           _Note(
@@ -422,6 +427,270 @@ class _FixedValueDialogState extends State<_FixedValueDialog> {
               ? () => Navigator.pop(context, (_field!.name, _value.text.trim()))
               : null,
           child: Text(l.save),
+        ),
+      ],
+    );
+  }
+}
+
+/// The words of a condition.
+String filterOpLabel(AppLocalizations l, FilterOp op) => switch (op) {
+  FilterOp.equals => l.impOpEquals,
+  FilterOp.notEquals => l.impOpNotEquals,
+  FilterOp.empty => l.impOpEmpty,
+  FilterOp.notEmpty => l.impOpNotEmpty,
+  FilterOp.$unknown => op.name,
+};
+
+/// A condition as a person reads it: `status is archived`.
+String filterLabel(AppLocalizations l, RowFilter f) => [
+  f.column,
+  filterOpLabel(l, f.op),
+  if (filterTakesValue(f.op) && f.value != null) f.value!,
+].join(' ');
+
+/// Conditions on file columns: rows for which any holds are not checked and not imported.
+class _SkipRows extends ConsumerWidget {
+  const _SkipRows({required this.header, required this.filters});
+  final List<String> header;
+  final List<RowFilter> filters;
+
+  Future<void> _add(BuildContext context, WidgetRef ref) async {
+    final s = ref.read(importWizardProvider);
+    final file = s.file;
+    if (file == null) return;
+    final f = await showDialog<RowFilter>(
+      context: context,
+      builder: (_) =>
+          _FilterDialog(header: header, fileId: file.id, sheet: s.sheet),
+    );
+    if (f == null) return;
+    ref.read(importWizardProvider.notifier).addFilter(f);
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = context.l10n;
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(l.impSkipRows, style: theme.textTheme.titleSmall),
+        Text(
+          l.impSkipHelp,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+        for (var i = 0; i < filters.length; i++)
+          ListTile(
+            key: ValueKey('imp-filter-$i'),
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            title: Text(
+              filterLabel(l, filters[i]),
+              overflow: TextOverflow.ellipsis,
+            ),
+            trailing: IconButton(
+              key: ValueKey('imp-filter-remove-$i'),
+              tooltip: l.impRemoveCondition(filters[i].column),
+              icon: const Icon(AppIcons.delete),
+              onPressed: () =>
+                  ref.read(importWizardProvider.notifier).removeFilter(i),
+            ),
+          ),
+        const SizedBox(height: 4),
+        OutlinedButton.icon(
+          key: const ValueKey('imp-add-filter'),
+          onPressed: header.isEmpty ? null : () => _add(context, ref),
+          icon: const Icon(AppIcons.add),
+          label: Text(l.impAddCondition),
+        ),
+      ],
+    );
+  }
+}
+
+/// Asks for a file column, a condition and, for `is` and `is not`, the value; the distinct
+/// values of the chosen column are offered as the value is typed.
+class _FilterDialog extends ConsumerStatefulWidget {
+  const _FilterDialog({
+    required this.header,
+    required this.fileId,
+    required this.sheet,
+  });
+  final List<String> header;
+  final String fileId;
+  final String? sheet;
+
+  @override
+  ConsumerState<_FilterDialog> createState() => _FilterDialogState();
+}
+
+class _FilterDialogState extends ConsumerState<_FilterDialog> {
+  late String _column = widget.header.first;
+  FilterOp _op = FilterOp.equals;
+  String _value = '';
+
+  bool get _ok => !filterTakesValue(_op) || _value.trim().isNotEmpty;
+
+  /// The distinct values of the chosen column; empty while loading or when they cannot be read.
+  List<String> get _choices {
+    final answer = ref
+        .watch(
+          importColumnValuesProvider((
+            fileId: widget.fileId,
+            sheet: widget.sheet,
+            column: _column,
+            label: null,
+          )),
+        )
+        .value;
+    return [for (final v in answer?.values ?? const <ColumnValue>[]) v.value];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final takesValue = filterTakesValue(_op);
+    final choices = takesValue ? _choices : const <String>[];
+    return AlertDialog(
+      title: Text(l.impAddCondition),
+      content: SizedBox(
+        width: 420,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            DropdownButtonFormField<String>(
+              key: const ValueKey('imp-filter-column'),
+              isExpanded: true,
+              initialValue: _column,
+              decoration: InputDecoration(labelText: l.impConditionColumn),
+              items: [
+                for (final h in widget.header.toSet())
+                  DropdownMenuItem(
+                    value: h,
+                    child: Text(h, overflow: TextOverflow.ellipsis),
+                  ),
+              ],
+              onChanged: (v) => setState(() {
+                if (v == null || v == _column) return;
+                _column = v;
+                // The typed value belonged to the other column.
+                _value = '';
+              }),
+            ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<FilterOp>(
+              key: const ValueKey('imp-filter-op'),
+              isExpanded: true,
+              initialValue: _op,
+              decoration: InputDecoration(labelText: l.impConditionOp),
+              items: [
+                for (final op in FilterOp.$valuesDefined)
+                  DropdownMenuItem(
+                    value: op,
+                    child: Text(filterOpLabel(l, op)),
+                  ),
+              ],
+              onChanged: (v) => setState(() => _op = v ?? _op),
+            ),
+            if (takesValue) ...[
+              const SizedBox(height: 12),
+              Autocomplete<String>(
+                // A new column brings its own values.
+                key: ValueKey('imp-filter-values-$_column'),
+                optionsBuilder: (v) {
+                  final typed = normalizeName(v.text);
+                  return choices.where(
+                    (c) => typed.isEmpty || c.toLowerCase().contains(typed),
+                  );
+                },
+                onSelected: (v) => setState(() => _value = v),
+                fieldViewBuilder: (context, controller, focus, submit) =>
+                    TextField(
+                      key: const ValueKey('imp-filter-value'),
+                      controller: controller,
+                      focusNode: focus,
+                      decoration: InputDecoration(labelText: l.impFixedValue),
+                      onChanged: (v) => setState(() => _value = v),
+                      onSubmitted: (_) => submit(),
+                    ),
+              ),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(l.cancel),
+        ),
+        FilledButton(
+          key: const ValueKey('imp-filter-ok'),
+          onPressed: _ok
+              ? () => Navigator.pop(
+                  context,
+                  rowFilter(_column, _op, _value.trim()),
+                )
+              : null,
+          child: Text(l.save),
+        ),
+      ],
+    );
+  }
+}
+
+/// What a run does with rows that have the same key.
+class _DuplicateRule extends ConsumerWidget {
+  const _DuplicateRule({required this.rule});
+  final OnDuplicate rule;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = context.l10n;
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(l.impDuplicateKeys, style: theme.textTheme.titleSmall),
+        Text(
+          l.impDuplicateKeysHelp,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 8),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 360),
+          child: DropdownButtonFormField<OnDuplicate>(
+            key: ValueKey('imp-on-duplicate-${rule.json}'),
+            isExpanded: true,
+            initialValue: rule,
+            decoration: InputDecoration(
+              labelText: l.impDuplicateKeys,
+              isDense: true,
+            ),
+            items: [
+              DropdownMenuItem(
+                value: OnDuplicate.error,
+                child: Text(l.impDupError),
+              ),
+              DropdownMenuItem(
+                value: OnDuplicate.first,
+                child: Text(l.impDupFirst),
+              ),
+              DropdownMenuItem(
+                value: OnDuplicate.last,
+                child: Text(l.impDupLast),
+              ),
+            ],
+            onChanged: (v) {
+              if (v != null) {
+                ref.read(importWizardProvider.notifier).setOnDuplicate(v);
+              }
+            },
+          ),
         ),
       ],
     );
