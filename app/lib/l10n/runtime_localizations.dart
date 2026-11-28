@@ -8705,6 +8705,38 @@ class RuntimeAppLocalizations extends AppLocalizations {
   String get impEntityPriceListItems => _m('impEntityPriceListItems', const {}) ?? this.base.impEntityPriceListItems;
 
   @override
+  String get impExtRefsHint => _m('impExtRefsHint', const {}) ?? this.base.impExtRefsHint;
+
+  @override
+  String get impExtSourceMissing => _m('impExtSourceMissing', const {}) ?? this.base.impExtSourceMissing;
+
+  @override
+  String get impMatchOn => _m('impMatchOn', const {}) ?? this.base.impMatchOn;
+
+  @override
+  String get impMatchOnKey => _m('impMatchOnKey', const {}) ?? this.base.impMatchOnKey;
+
+  @override
+  String get impMatchOnExternalId => _m('impMatchOnExternalId', const {}) ?? this.base.impMatchOnExternalId;
+
+  @override
+  String get impMatchOnHelp => _m('impMatchOnHelp', const {}) ?? this.base.impMatchOnHelp;
+
+  @override
+  String get extRefsTitle => _m('extRefsTitle', const {}) ?? this.base.extRefsTitle;
+
+  @override
+  String extRefsDelete(String id) =>
+      _m('extRefsDelete', {'id': id}) ?? this.base.extRefsDelete(id);
+
+  @override
+  String extRefsDeleteConfirm(String id, String source) =>
+      _m('extRefsDeleteConfirm', {'id': id, 'source': source}) ?? this.base.extRefsDeleteConfirm(id, source);
+
+  @override
+  String get extRefsDeleted => _m('extRefsDeleted', const {}) ?? this.base.extRefsDeleted;
+
+  @override
   String get impQueuedNote => _m('impQueuedNote', const {}) ?? this.base.impQueuedNote;
 
   @override
@@ -14010,6 +14042,16 @@ const runtimeMessageKeys = <String>[
   'impZonesTruncated',
   'impEntityZonePrices',
   'impEntityPriceListItems',
+  'impExtRefsHint',
+  'impExtSourceMissing',
+  'impMatchOn',
+  'impMatchOnKey',
+  'impMatchOnExternalId',
+  'impMatchOnHelp',
+  'extRefsTitle',
+  'extRefsDelete',
+  'extRefsDeleteConfirm',
+  'extRefsDeleted',
   'impQueuedNote',
   'impNoWorker',
   'impZonesMissing',

@@ -5,8 +5,7 @@
 import 'package:json_annotation/json_annotation.dart';
 
 import 'column_pair.dart';
-import 'on_duplicate.dart';
-import 'row_filter.dart';
+import 'match_on.dart';
 
 part 'import_mapping.g.dart';
 
@@ -20,8 +19,7 @@ class ImportMapping {
     required this.id,
     required this.name,
     required this.updatedAt,
-    this.filters,
-    this.onDuplicate,
+    this.matchOn,
   });
   
   factory ImportMapping.fromJson(Map<String, Object?> json) => _$ImportMappingFromJson(json);
@@ -30,16 +28,12 @@ class ImportMapping {
   @JsonKey(name: 'created_at')
   final DateTime createdAt;
   final String entity;
-
-  /// Conditions that skip a row of the file (absent from older servers: none).
-  @JsonKey(includeIfNull: false)
-  final List<RowFilter>? filters;
   final String id;
-  final String name;
 
-  /// What to do with rows that have the same key (absent from older servers: `error`).
-  @JsonKey(includeIfNull: false,name: 'on_duplicate')
-  final OnDuplicate? onDuplicate;
+  /// How a run with this mapping matches rows (ADR 0103).
+  @JsonKey(includeIfNull: false,name: 'match_on')
+  final MatchOn? matchOn;
+  final String name;
   @JsonKey(name: 'updated_at')
   final DateTime updatedAt;
 

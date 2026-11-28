@@ -9517,6 +9517,43 @@ class AppLocalizationsFr extends AppLocalizations {
       'Lignes de liste de prix (positions et titres de groupe)';
 
   @override
+  String get impExtRefsHint =>
+      'Ce type d\'enregistrement conserve les identifiants d\'un autre système : associez l\'ancien identifiant à external_id et donnez à external_source une valeur fixe qui nomme le système (par exemple legacy). Les imports suivants retrouvent les enregistrements par ces identifiants.';
+
+  @override
+  String get impExtSourceMissing =>
+      'external_id nécessite external_source : associez-lui une colonne ou donnez-lui une valeur fixe.';
+
+  @override
+  String get impMatchOn => 'Faire correspondre les lignes sur';
+
+  @override
+  String get impMatchOnKey => 'Clé';
+
+  @override
+  String get impMatchOnExternalId => 'Identifiant externe';
+
+  @override
+  String get impMatchOnHelp =>
+      'Une ligne dont l\'identifiant externe est déjà connu met à jour cet enregistrement, même si son code dans le fichier diffère (l\'enregistrement garde son propre code). Les autres lignes sont rapprochées par la clé et reçoivent l\'identifiant.';
+
+  @override
+  String get extRefsTitle => 'Références externes';
+
+  @override
+  String extRefsDelete(String id) {
+    return 'Supprimer la référence $id';
+  }
+
+  @override
+  String extRefsDeleteConfirm(String id, String source) {
+    return 'Supprimer la référence $id ($source) ? Les imports ne retrouveront plus cet enregistrement par elle.';
+  }
+
+  @override
+  String get extRefsDeleted => 'Référence supprimée';
+
+  @override
   String get impQueuedNote =>
       'En attente du traitement en arrière-plan : les fichiers de plus de 5 Mo ou 20 000 lignes y sont vérifiés et importés, les plus petits immédiatement.';
 

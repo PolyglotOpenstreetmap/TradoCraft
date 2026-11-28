@@ -9506,6 +9506,43 @@ class AppLocalizationsEs extends AppLocalizations {
       'Líneas de lista de precios (posiciones y títulos de grupo)';
 
   @override
+  String get impExtRefsHint =>
+      'Este tipo de registro guarda los identificadores de otro sistema: asigne el identificador antiguo a external_id y dé a external_source un valor fijo que nombre el sistema (por ejemplo legacy). Las importaciones posteriores encuentran los registros por estos identificadores.';
+
+  @override
+  String get impExtSourceMissing =>
+      'external_id necesita external_source: asígnele una columna o dele un valor fijo.';
+
+  @override
+  String get impMatchOn => 'Emparejar filas por';
+
+  @override
+  String get impMatchOnKey => 'Clave';
+
+  @override
+  String get impMatchOnExternalId => 'Identificador externo';
+
+  @override
+  String get impMatchOnHelp =>
+      'Una fila cuyo identificador externo ya se conoce actualiza ese registro, aunque su código en el archivo sea distinto (el registro conserva su propio código). Las demás filas se emparejan por la clave y reciben el identificador.';
+
+  @override
+  String get extRefsTitle => 'Referencias externas';
+
+  @override
+  String extRefsDelete(String id) {
+    return 'Quitar la referencia $id';
+  }
+
+  @override
+  String extRefsDeleteConfirm(String id, String source) {
+    return '¿Quitar la referencia $id ($source)? Las importaciones ya no encontrarán este registro por ella.';
+  }
+
+  @override
+  String get extRefsDeleted => 'Referencia quitada';
+
+  @override
   String get impQueuedNote =>
       'Esperando al proceso en segundo plano: los archivos de más de 5 MB o 20 000 filas se comprueban e importan allí, los más pequeños de inmediato.';
 

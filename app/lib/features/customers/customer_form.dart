@@ -18,6 +18,7 @@ import 'customer_repository.dart';
 import 'rebates_dialog.dart';
 import '../../l10n/l10n.dart';
 import '../../shared/app_icons.dart';
+import '../../shared/external_refs_section.dart';
 import '../tutorial/targets.dart';
 
 final customerCountsProvider = FutureProvider.autoDispose
@@ -645,9 +646,21 @@ class _CustomerFormState extends ConsumerState<CustomerForm> {
           ),
         ],
       ],
-      body: _fields(context),
+      body: c == null
+          ? _fields(context)
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [_fields(context), _externalRefs(c)],
+            ),
     );
   }
+
+  /// The ids the customer had in other systems (ADR 0103); nothing while there are none.
+  Widget _externalRefs(Customer c) => ExternalRefsSection(
+    entity: 'customers',
+    recordId: c.id,
+    canWrite: !widget.readOnly,
+  );
 
   Widget _dialog(BuildContext context, Customer? c) {
     const gap = SizedBox(width: 12, height: 12);
@@ -667,6 +680,7 @@ class _CustomerFormState extends ConsumerState<CustomerForm> {
               gap,
             ],
             _fields(context),
+            if (c != null) _externalRefs(c),
             if (_form.error != null) ...[
               gap,
               Text(

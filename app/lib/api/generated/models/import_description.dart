@@ -19,6 +19,7 @@ class ImportDescription {
     required this.keyColumn,
     required this.keyColumns,
     required this.requiredAny,
+    this.externalRefs,
   });
   
   factory ImportDescription.fromJson(Map<String, Object?> json) => _$ImportDescriptionFromJson(json);
@@ -27,6 +28,11 @@ class ImportDescription {
   @JsonKey(name: 'audit_entity')
   final String auditEntity;
   final List<ImportColumn> columns;
+
+  /// The entity keeps external references (ADR 0103): a mapping may use the reserved fields.
+  /// `external_id` and `external_source`, and a run may match rows on `external_id`.
+  @JsonKey(includeIfNull: false,name: 'external_refs')
+  final bool? externalRefs;
 
   /// File stem of an export and name of its sheet.
   @JsonKey(name: 'file_stem')

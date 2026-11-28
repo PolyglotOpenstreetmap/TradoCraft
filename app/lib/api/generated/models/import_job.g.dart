@@ -26,6 +26,9 @@ ImportJob _$ImportJobFromJson(Map<String, dynamic> json) => ImportJob(
   finishedAt: json['finished_at'] == null
       ? null
       : DateTime.parse(json['finished_at'] as String),
+  matchOn: json['match_on'] == null
+      ? null
+      : MatchOn.fromJson(json['match_on'] as String),
   message: json['message'] as String?,
   phase: json['phase'] as String?,
   requestedBy: json['requested_by'] as String?,
@@ -48,6 +51,7 @@ Map<String, dynamic> _$ImportJobToJson(ImportJob instance) => <String, dynamic>{
   'finished_at': ?instance.finishedAt?.toIso8601String(),
   'format': instance.format,
   'id': instance.id,
+  'match_on': ?instance.matchOn,
   'message': ?instance.message,
   'phase': ?instance.phase,
   'processed_rows': instance.processedRows,

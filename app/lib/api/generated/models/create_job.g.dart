@@ -13,12 +13,9 @@ CreateJob _$CreateJobFromJson(Map<String, dynamic> json) => CreateJob(
   columns: (json['columns'] as List<dynamic>?)
       ?.map((e) => ColumnPair.fromJson(e as Map<String, dynamic>))
       .toList(),
-  filters: (json['filters'] as List<dynamic>?)
-      ?.map((e) => RowFilter.fromJson(e as Map<String, dynamic>))
-      .toList(),
-  onDuplicate: json['on_duplicate'] == null
+  matchOn: json['match_on'] == null
       ? null
-      : OnDuplicate.fromJson(json['on_duplicate'] as String),
+      : MatchOn.fromJson(json['match_on'] as String),
   sheet: json['sheet'] as String?,
 );
 
@@ -27,7 +24,6 @@ Map<String, dynamic> _$CreateJobToJson(CreateJob instance) => <String, dynamic>{
   'dry_run': instance.dryRun,
   'entity': instance.entity,
   'file_id': instance.fileId,
-  'filters': ?instance.filters,
-  'on_duplicate': ?instance.onDuplicate,
+  'match_on': ?instance.matchOn,
   'sheet': ?instance.sheet,
 };

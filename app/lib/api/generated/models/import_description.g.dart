@@ -21,12 +21,14 @@ ImportDescription _$ImportDescriptionFromJson(Map<String, dynamic> json) =>
       requiredAny: (json['required_any'] as List<dynamic>)
           .map((e) => (e as List<dynamic>).map((e) => e as String).toList())
           .toList(),
+      externalRefs: json['external_refs'] as bool?,
     );
 
 Map<String, dynamic> _$ImportDescriptionToJson(ImportDescription instance) =>
     <String, dynamic>{
       'audit_entity': instance.auditEntity,
       'columns': instance.columns,
+      'external_refs': ?instance.externalRefs,
       'file_stem': instance.fileStem,
       'key': instance.key,
       'key_column': instance.keyColumn,

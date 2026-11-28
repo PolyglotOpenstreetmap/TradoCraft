@@ -9527,6 +9527,43 @@ class AppLocalizationsDe extends AppLocalizations {
       'Preislisteneinträge (Positionen und Gruppentitel)';
 
   @override
+  String get impExtRefsHint =>
+      'Diese Art von Datensatz speichert die IDs eines anderen Systems: Ordnen Sie die alte ID external_id zu und geben Sie external_source einen festen Wert, der das System benennt (zum Beispiel legacy). Spätere Importe finden die Datensätze über diese IDs.';
+
+  @override
+  String get impExtSourceMissing =>
+      'external_id braucht external_source: Ordnen Sie eine Spalte zu oder geben Sie einen festen Wert an.';
+
+  @override
+  String get impMatchOn => 'Zeilen zuordnen über';
+
+  @override
+  String get impMatchOnKey => 'Schlüssel';
+
+  @override
+  String get impMatchOnExternalId => 'Externe ID';
+
+  @override
+  String get impMatchOnHelp =>
+      'Eine Zeile, deren externe ID bereits bekannt ist, aktualisiert diesen Datensatz, auch wenn ihr Code in der Datei abweicht (der Datensatz behält seinen Code). Andere Zeilen werden über den Schlüssel zugeordnet und erhalten die ID.';
+
+  @override
+  String get extRefsTitle => 'Externe Referenzen';
+
+  @override
+  String extRefsDelete(String id) {
+    return 'Referenz $id entfernen';
+  }
+
+  @override
+  String extRefsDeleteConfirm(String id, String source) {
+    return 'Die Referenz $id ($source) entfernen? Importe finden diesen Datensatz dann nicht mehr darüber.';
+  }
+
+  @override
+  String get extRefsDeleted => 'Referenz entfernt';
+
+  @override
   String get impQueuedNote =>
       'Wartet auf die Hintergrundverarbeitung: Dateien über 5 MB oder 20.000 Zeilen werden dort geprüft und importiert, kleinere sofort.';
 

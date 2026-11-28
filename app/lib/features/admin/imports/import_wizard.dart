@@ -66,6 +66,7 @@ class WizardState {
     this.fixed = const {},
     this.filters = const [],
     this.onDuplicate = OnDuplicate.error,
+    this.matchOn = matchOnKey,
     this.proposedFrom,
     this.dry = const RunState(),
     this.apply = const RunState(),
@@ -96,6 +97,13 @@ class WizardState {
 
   /// What a run does with rows that have the same key.
   final OnDuplicate onDuplicate;
+
+  /// How rows find their record as chosen ([matchOnKey] or [matchOnExternalId], ADR 0103); see
+  /// [effectiveMatchOn] for what is sent.
+  final String matchOn;
+
+  /// The chosen way to match rows, as far as the mapping allows it.
+  String get sentMatchOn => effectiveMatchOn(matchOn, fields, fixed: fixed);
 
   /// Name of the saved mapping the columns were taken from; null when paired by name.
   final String? proposedFrom;
@@ -128,6 +136,7 @@ class WizardState {
           columns: columns,
           filters: filters,
           onDuplicate: onDuplicate,
+          matchOn: sentMatchOn,
         )
       : null;
 
@@ -157,6 +166,7 @@ class WizardState {
     Map<String, String>? fixed,
     List<RowFilter>? filters,
     OnDuplicate? onDuplicate,
+    String? matchOn,
     Object? proposedFrom = _keep,
     RunState? dry,
     RunState? apply,
@@ -182,6 +192,7 @@ class WizardState {
     fixed: fixed ?? this.fixed,
     filters: filters ?? this.filters,
     onDuplicate: onDuplicate ?? this.onDuplicate,
+    matchOn: matchOn ?? this.matchOn,
     proposedFrom: identical(proposedFrom, _keep)
         ? this.proposedFrom
         : proposedFrom as String?,
@@ -343,6 +354,7 @@ class ImportWizard extends Notifier<WizardState> {
       fixed: const {},
       filters: const [],
       onDuplicate: OnDuplicate.error,
+      matchOn: matchOnKey,
       proposedFrom: null,
       dry: const RunState(),
       apply: const RunState(),
@@ -455,6 +467,7 @@ class ImportWizard extends Notifier<WizardState> {
       fixed: keepFixed ? state.fixed : _proposedFixed,
       filters: keepRules ? state.filters : _proposedFilters,
       onDuplicate: keepRules ? state.onDuplicate : _proposedOnDuplicate,
+      matchOn: from == null ? null : matchOnOf(from),
       proposedFrom: from?.name,
     );
   }
@@ -469,6 +482,7 @@ class ImportWizard extends Notifier<WizardState> {
       fixed: fixedFromMapping(e, m),
       filters: filtersFromMapping(m, p.columns),
       onDuplicate: onDuplicateFromMapping(m),
+      matchOn: matchOnOf(m),
       proposedFrom: m.name,
     );
   }
@@ -491,6 +505,11 @@ class ImportWizard extends Notifier<WizardState> {
   void setOnDuplicate(OnDuplicate rule) {
     if (rule == state.onDuplicate) return;
     state = state.copyWith(onDuplicate: rule, proposedFrom: null);
+  }
+
+  /// How rows find their record: [matchOnKey] or [matchOnExternalId].
+  void setMatchOn(String matchOn) {
+    state = state.copyWith(matchOn: matchOn, proposedFrom: null);
   }
 
   void setField(int index, String? field) {
@@ -532,6 +551,7 @@ class ImportWizard extends Notifier<WizardState> {
         // Absent means none and `error` to the server; old servers do not know them.
         filters: state.filters.isEmpty ? null : state.filters,
         onDuplicate: _sentRule,
+        matchOn: matchOnValue(state.sentMatchOn),
       ),
     );
     if (ref.mounted) await refreshSaved();
@@ -561,6 +581,7 @@ class ImportWizard extends Notifier<WizardState> {
           dryRun: dryRun,
           filters: state.filters.isEmpty ? null : state.filters,
           onDuplicate: _sentRule,
+          matchOn: matchOnValue(state.sentMatchOn),
         ),
       );
       // The settings changed or another run was started meanwhile: this job is not the slot's.

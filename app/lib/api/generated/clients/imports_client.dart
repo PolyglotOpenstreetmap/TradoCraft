@@ -9,6 +9,7 @@ import 'package:retrofit/retrofit.dart';
 
 import '../models/column_values.dart';
 import '../models/create_job.dart';
+import '../models/external_ref.dart';
 import '../models/format.dart';
 import '../models/import_description.dart';
 import '../models/import_file.dart';
@@ -23,6 +24,23 @@ part 'imports_client.g.dart';
 @RestApi()
 abstract class ImportsClient {
   factory ImportsClient(Dio dio, {String? baseUrl}) = _ImportsClient;
+
+  /// The external references of one record, by source and id.
+  ///
+  /// [entity] - The key of the entity (`products`, `customers`).
+  ///
+  /// [recordId] - The record whose references are listed.
+  @GET('/api/v1/external-refs')
+  Future<List<ExternalRef>> listExternalRefs({
+    @Query('entity') required String entity,
+    @Query('record_id') required String recordId,
+  });
+
+  /// Removes one external reference; a later import may store the id again, for any record.
+  @DELETE('/api/v1/external-refs/{id}')
+  Future<void> deleteExternalRef({
+    @Path('id') required String id,
+  });
 
   /// The entities the caller may import, with their columns.
   @GET('/api/v1/imports/entities')

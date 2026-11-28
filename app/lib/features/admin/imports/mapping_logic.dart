@@ -18,18 +18,54 @@ String? familyField(ImportColumn column, String header) {
   return RegExp(r'^[a-z]{2}$').hasMatch(code) ? h : null;
 }
 
-/// Whether [field] is a field of [entity]: a column name or a member of a per-language family.
+/// The reserved field of the id a record had in another system (ADR 0103).
+const externalIdField = 'external_id';
+
+/// The reserved field of the label of that other system (ADR 0103).
+const externalSourceField = 'external_source';
+
+/// How a run finds the stored record of a row (ADR 0103).
+const matchOnKey = 'key';
+const matchOnExternalId = 'external_id';
+
+/// Whether [entity] keeps external references: its mapping knows [externalIdField] and
+/// [externalSourceField].
+bool keepsExternalRefs(ImportDescription entity) =>
+    entity.externalRefs ?? false;
+
+/// The reserved fields of [entity]: both external reference fields, or none.
+List<String> reservedFields(ImportDescription entity) =>
+    keepsExternalRefs(entity)
+    ? const [externalIdField, externalSourceField]
+    : const [];
+
+/// Whether [field] is a field of [entity]: a column name, a member of a per-language family or
+/// one of its reserved fields.
 bool isEntityField(ImportDescription entity, String field) =>
+    reservedFields(entity).contains(field) ||
     entity.columns.any(
       (c) =>
           (!c.perLanguage && c.name == field) || familyField(c, field) != null,
     );
+
+/// The way a run matches rows as it is sent: [matchOnExternalId] only while [externalIdField] has
+/// a file column or a fixed value, [matchOnKey] otherwise.
+String effectiveMatchOn(
+  String matchOn,
+  List<String?> fields, {
+  Map<String, String> fixed = const {},
+}) =>
+    matchOn == matchOnExternalId &&
+        (fields.contains(externalIdField) || fixed.containsKey(externalIdField))
+    ? matchOnExternalId
+    : matchOnKey;
 
 /// The fields offered for the file column [header]: the plain columns, and of a per-language
 /// family the member the header names.
 List<String> columnFieldOptions(ImportDescription entity, String header) => [
   for (final c in entity.columns)
     if (!c.perLanguage) c.name else ?familyOption(c, header),
+  ...reservedFields(entity),
 ];
 
 /// The member of the per-language family [column] that a file column offers: the member it names
@@ -42,10 +78,18 @@ String? familyOption(ImportColumn column, String header) {
   return m == null ? null : '${column.name}_${m.group(1)}';
 }
 
-/// The fields a fixed value can be given: every column that is not a per-language family.
+/// The fields a fixed value can be given: every column that is not a per-language family, and
+/// the reserved fields.
 List<ImportColumn> fixableColumns(ImportDescription entity) => [
   for (final c in entity.columns)
     if (!c.perLanguage) c,
+  for (final f in reservedFields(entity))
+    ImportColumn(
+      name: f,
+      kind: ColumnKind.text,
+      requiredValue: false,
+      perLanguage: false,
+    ),
 ];
 
 /// The columns that together identify a record.
@@ -99,6 +143,7 @@ List<String?> sameNameFields(List<String> header, ImportDescription entity) {
   final byName = {
     for (final c in entity.columns)
       if (!c.perLanguage) normalizeName(c.name): c.name,
+    for (final f in reservedFields(entity)) f: f,
   };
   String? field(String h) =>
       byName[normalizeName(h)] ??
@@ -152,6 +197,7 @@ class MappingCheck {
     required this.unmapped,
     required this.unmappedRequired,
     this.unmetGroups = const [],
+    this.externalSourceMissing = false,
   });
 
   /// The key fields that have neither a file column nor a fixed value.
@@ -172,7 +218,11 @@ class MappingCheck {
   /// Groups of fields of which a new record needs one, with none mapped or fixed.
   final List<List<String>> unmetGroups;
 
-  bool get blocked => keyMissing || duplicates.isNotEmpty;
+  /// [externalIdField] is mapped but [externalSourceField] is neither mapped nor fixed.
+  final bool externalSourceMissing;
+
+  bool get blocked =>
+      keyMissing || duplicates.isNotEmpty || externalSourceMissing;
 }
 
 MappingCheck checkMapping(
@@ -207,6 +257,8 @@ MappingCheck checkMapping(
       for (final g in entity.requiredAny)
         if (!g.any(seen.contains)) g,
     ],
+    externalSourceMissing:
+        seen.contains(externalIdField) && !seen.contains(externalSourceField),
   );
 }
 
@@ -239,6 +291,7 @@ String runSignature({
   required List<ColumnPair>? columns,
   List<RowFilter> filters = const [],
   OnDuplicate onDuplicate = OnDuplicate.error,
+  String matchOn = matchOnKey,
 }) => jsonEncode([
   fileId,
   entity,
@@ -250,6 +303,7 @@ String runSignature({
         ],
   filtersKey(filters),
   onDuplicate.json,
+  if (matchOn != matchOnKey) matchOn,
 ]);
 
 /// Whether a condition compares the cell with a value (`is`, `is not`).
@@ -287,3 +341,12 @@ OnDuplicate onDuplicateFromMapping(ImportMapping m) {
       ? OnDuplicate.error
       : rule;
 }
+
+/// How a saved mapping matches rows: [matchOnKey] unless it says [matchOnExternalId].
+String matchOnOf(ImportMapping m) =>
+    m.matchOn == MatchOn.externalId ? matchOnExternalId : matchOnKey;
+
+/// The value to send for [matchOn]: null (the server's default, `key`) unless it is
+/// [matchOnExternalId].
+MatchOn? matchOnValue(String matchOn) =>
+    matchOn == matchOnExternalId ? MatchOn.externalId : null;

@@ -223,6 +223,13 @@ class MappingEditor extends ConsumerWidget {
           style: Theme.of(context).textTheme.bodySmall,
         ),
         const SizedBox(height: 8),
+        if (keepsExternalRefs(entity))
+          _Note(
+            key: const ValueKey('imp-ext-refs-hint'),
+            icon: AppIcons.info,
+            color: scheme.onSurfaceVariant,
+            text: l.impExtRefsHint,
+          ),
         const SizedBox(height: 8),
         _FixedValues(entity: entity, fixed: s.fixed),
         const SizedBox(height: 16),
@@ -230,6 +237,15 @@ class MappingEditor extends ConsumerWidget {
         const SizedBox(height: 16),
         _DuplicateRule(rule: s.onDuplicate),
         const SizedBox(height: 8),
+        if (s.fields.contains(externalIdField) ||
+            s.fixed.containsKey(externalIdField))
+          _MatchOnChoice(value: s.matchOn),
+        if (check.externalSourceMissing)
+          _Note(
+            icon: AppIcons.error,
+            color: scheme.error,
+            text: l.impExtSourceMissing,
+          ),
         if (check.keyMissing)
           _Note(
             icon: AppIcons.error,
@@ -697,8 +713,65 @@ class _DuplicateRule extends ConsumerWidget {
   }
 }
 
+/// How rows find their record (ADR 0103): by the key, or by the external id when it is known.
+/// Shown only while `external_id` is mapped.
+class _MatchOnChoice extends ConsumerWidget {
+  const _MatchOnChoice({required this.value});
+  final String value;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = context.l10n;
+    final theme = Theme.of(context);
+    return Padding(
+      key: const ValueKey('imp-match-on'),
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(l.impMatchOn, style: theme.textTheme.titleSmall),
+          const SizedBox(height: 4),
+          SegmentedButton<String>(
+            segments: [
+              ButtonSegment(
+                value: matchOnKey,
+                label: Text(
+                  l.impMatchOnKey,
+                  key: const ValueKey('imp-match-on-key'),
+                ),
+              ),
+              ButtonSegment(
+                value: matchOnExternalId,
+                label: Text(
+                  l.impMatchOnExternalId,
+                  key: const ValueKey('imp-match-on-external-id'),
+                ),
+              ),
+            ],
+            selected: {value},
+            onSelectionChanged: (v) =>
+                ref.read(importWizardProvider.notifier).setMatchOn(v.first),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            l.impMatchOnHelp,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _Note extends StatelessWidget {
-  const _Note({required this.icon, required this.color, required this.text});
+  const _Note({
+    super.key,
+    required this.icon,
+    required this.color,
+    required this.text,
+  });
   final IconData icon;
   final Color color;
   final String text;

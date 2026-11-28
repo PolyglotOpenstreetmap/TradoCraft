@@ -9461,6 +9461,43 @@ class AppLocalizationsEn extends AppLocalizations {
       'Price list items (positions and group titles)';
 
   @override
+  String get impExtRefsHint =>
+      'This kind of record keeps the ids of another system: map the old id to external_id and give external_source a fixed value that names the system (for example legacy). Later imports can find the records by these ids.';
+
+  @override
+  String get impExtSourceMissing =>
+      'external_id needs external_source: map a column to it or give it a fixed value.';
+
+  @override
+  String get impMatchOn => 'Match rows on';
+
+  @override
+  String get impMatchOnKey => 'Key';
+
+  @override
+  String get impMatchOnExternalId => 'External id';
+
+  @override
+  String get impMatchOnHelp =>
+      'A row whose external id is already known updates that record, even when its code in the file differs (the record keeps its own code). Other rows are matched on the key and get the id.';
+
+  @override
+  String get extRefsTitle => 'External references';
+
+  @override
+  String extRefsDelete(String id) {
+    return 'Remove reference $id';
+  }
+
+  @override
+  String extRefsDeleteConfirm(String id, String source) {
+    return 'Remove the reference $id ($source)? Imports will no longer find this record by it.';
+  }
+
+  @override
+  String get extRefsDeleted => 'Reference removed';
+
+  @override
   String get impQueuedNote =>
       'Waiting for the background worker: files over 5 MB or 20,000 rows are checked and imported there, smaller ones right away.';
 

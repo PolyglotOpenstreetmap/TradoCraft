@@ -4,6 +4,7 @@
 
 import 'package:json_annotation/json_annotation.dart';
 
+import 'match_on.dart';
 import 'stored_error.dart';
 
 part 'import_job.g.dart';
@@ -27,6 +28,7 @@ class ImportJob {
     required this.unchanged,
     required this.updated,
     this.finishedAt,
+    this.matchOn,
     this.message,
     this.phase,
     this.requestedBy,
@@ -55,6 +57,10 @@ class ImportJob {
   final DateTime? finishedAt;
   final String format;
   final String id;
+
+  /// How the rows found their stored record (ADR 0103).
+  @JsonKey(includeIfNull: false,name: 'match_on')
+  final MatchOn? matchOn;
 
   /// Why a `failed` job could not be carried out.
   @JsonKey(includeIfNull: false)

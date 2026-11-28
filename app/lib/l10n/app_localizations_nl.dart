@@ -9504,6 +9504,43 @@ class AppLocalizationsNl extends AppLocalizations {
       'Prijslijstregels (posities en groepstitels)';
 
   @override
+  String get impExtRefsHint =>
+      'Dit soort record bewaart de id\'s van een ander systeem: koppel de oude id aan external_id en geef external_source een vaste waarde die het systeem benoemt (bijvoorbeeld legacy). Latere imports vinden de records terug via deze id\'s.';
+
+  @override
+  String get impExtSourceMissing =>
+      'external_id heeft external_source nodig: koppel er een kolom aan of geef het een vaste waarde.';
+
+  @override
+  String get impMatchOn => 'Rijen koppelen op';
+
+  @override
+  String get impMatchOnKey => 'Sleutel';
+
+  @override
+  String get impMatchOnExternalId => 'Externe id';
+
+  @override
+  String get impMatchOnHelp =>
+      'Een rij waarvan de externe id al gekend is, werkt dat record bij, ook als de code in het bestand verschilt (het record houdt zijn eigen code). Andere rijen worden op de sleutel gekoppeld en krijgen de id.';
+
+  @override
+  String get extRefsTitle => 'Externe referenties';
+
+  @override
+  String extRefsDelete(String id) {
+    return 'Referentie $id verwijderen';
+  }
+
+  @override
+  String extRefsDeleteConfirm(String id, String source) {
+    return 'De referentie $id ($source) verwijderen? Imports vinden dit record er dan niet meer mee terug.';
+  }
+
+  @override
+  String get extRefsDeleted => 'Referentie verwijderd';
+
+  @override
   String get impQueuedNote =>
       'Wacht op de achtergrondverwerking: bestanden boven 5 MB of 20.000 rijen worden daar gecontroleerd en geïmporteerd, kleinere meteen.';
 

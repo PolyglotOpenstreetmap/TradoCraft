@@ -16812,6 +16812,66 @@ abstract class AppLocalizations {
   /// **'Price list items (positions and group titles)'**
   String get impEntityPriceListItems;
 
+  /// No description provided for @impExtRefsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'This kind of record keeps the ids of another system: map the old id to external_id and give external_source a fixed value that names the system (for example legacy). Later imports can find the records by these ids.'**
+  String get impExtRefsHint;
+
+  /// No description provided for @impExtSourceMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'external_id needs external_source: map a column to it or give it a fixed value.'**
+  String get impExtSourceMissing;
+
+  /// No description provided for @impMatchOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Match rows on'**
+  String get impMatchOn;
+
+  /// No description provided for @impMatchOnKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Key'**
+  String get impMatchOnKey;
+
+  /// No description provided for @impMatchOnExternalId.
+  ///
+  /// In en, this message translates to:
+  /// **'External id'**
+  String get impMatchOnExternalId;
+
+  /// No description provided for @impMatchOnHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'A row whose external id is already known updates that record, even when its code in the file differs (the record keeps its own code). Other rows are matched on the key and get the id.'**
+  String get impMatchOnHelp;
+
+  /// No description provided for @extRefsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'External references'**
+  String get extRefsTitle;
+
+  /// No description provided for @extRefsDelete.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove reference {id}'**
+  String extRefsDelete(String id);
+
+  /// No description provided for @extRefsDeleteConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove the reference {id} ({source})? Imports will no longer find this record by it.'**
+  String extRefsDeleteConfirm(String id, String source);
+
+  /// No description provided for @extRefsDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Reference removed'**
+  String get extRefsDeleted;
+
   /// No description provided for @impQueuedNote.
   ///
   /// In en, this message translates to:

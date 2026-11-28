@@ -12,19 +12,15 @@ MappingInput _$MappingInputFromJson(Map<String, dynamic> json) => MappingInput(
       .toList(),
   entity: json['entity'] as String,
   name: json['name'] as String,
-  filters: (json['filters'] as List<dynamic>?)
-      ?.map((e) => RowFilter.fromJson(e as Map<String, dynamic>))
-      .toList(),
-  onDuplicate: json['on_duplicate'] == null
+  matchOn: json['match_on'] == null
       ? null
-      : OnDuplicate.fromJson(json['on_duplicate'] as String),
+      : MatchOn.fromJson(json['match_on'] as String),
 );
 
 Map<String, dynamic> _$MappingInputToJson(MappingInput instance) =>
     <String, dynamic>{
       'columns': instance.columns,
       'entity': instance.entity,
-      'filters': ?instance.filters,
+      'match_on': ?instance.matchOn,
       'name': instance.name,
-      'on_duplicate': ?instance.onDuplicate,
     };
