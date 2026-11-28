@@ -4,18 +4,16 @@ import { api, asAdmin, attachErrorCollector, openModule, signInAsAdmin, unique }
 test('activate a configurator draft, evaluate inputs, save and quote', async ({ page, request }) => {
   const errors = attachErrorCollector(page);
   const name = unique('Configurator verification');
-  const productCode = unique('CFG').replace(' ', '-');
-  const product = await request.post(`${api}/products`, {
-    headers: asAdmin, data: { code: productCode, name: productCode, product_type: 'purchased' },
-  });
-  expect(product.ok(), await product.text()).toBeTruthy();
-  const customers = await request.get(`${api}/customers?limit=1`, { headers: asAdmin });
+  // This pair from the development seed has a valid price in the customer's zone.
+  const productCode = 'MOT-055';
+  const modelCode = unique('CFG').replace(' ', '-');
+  const customers = await request.get(`${api}/customers?code=C0001&limit=1`, { headers: asAdmin });
   expect(customers.ok(), await customers.text()).toBeTruthy();
   const { items: [customer] } = await customers.json();
   const created = await request.post(`${api}/configurator/models`, {
     headers: asAdmin,
     data: {
-      code: productCode, name,
+      code: modelCode, name,
       definition: {
         name,
         project: { fields: [{ name: 'units', label: 'Units', type: 'integer', default: 1 }] },
