@@ -8730,6 +8730,60 @@ abstract class AppLocalizations {
   /// **'Import from file'**
   String get csvImport;
 
+  /// No description provided for @csvImportWizard.
+  ///
+  /// In en, this message translates to:
+  /// **'Import…'**
+  String get csvImportWizard;
+
+  /// No description provided for @csvImportWizardHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Any file: you match its columns to fields'**
+  String get csvImportWizardHint;
+
+  /// No description provided for @csvReimport.
+  ///
+  /// In en, this message translates to:
+  /// **'Re-import an exported file…'**
+  String get csvReimport;
+
+  /// No description provided for @csvReimportHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Only a file exported from here, columns unchanged'**
+  String get csvReimportHint;
+
+  /// No description provided for @csvHeaderMismatch.
+  ///
+  /// In en, this message translates to:
+  /// **'The columns of this file are not those of a file exported from here.'**
+  String get csvHeaderMismatch;
+
+  /// No description provided for @csvUnknownColumns.
+  ///
+  /// In en, this message translates to:
+  /// **'Unknown columns: {columns}.'**
+  String csvUnknownColumns(String columns);
+
+  /// No description provided for @csvUseWizard.
+  ///
+  /// In en, this message translates to:
+  /// **'To match your own columns to fields, use the import with column mapping.'**
+  String get csvUseWizard;
+
+  /// No description provided for @csvAskWizard.
+  ///
+  /// In en, this message translates to:
+  /// **'To match your own columns, ask an administrator to use Administration → Import.'**
+  String get csvAskWizard;
+
+  /// No description provided for @csvOpenWizard.
+  ///
+  /// In en, this message translates to:
+  /// **'Open import with column mapping'**
+  String get csvOpenWizard;
+
   /// No description provided for @csvExported.
   ///
   /// In en, this message translates to:

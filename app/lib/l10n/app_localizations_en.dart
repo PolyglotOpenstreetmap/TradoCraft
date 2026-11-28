@@ -4802,6 +4802,39 @@ class AppLocalizationsEn extends AppLocalizations {
   String get csvImport => 'Import from file';
 
   @override
+  String get csvImportWizard => 'Import…';
+
+  @override
+  String get csvImportWizardHint => 'Any file: you match its columns to fields';
+
+  @override
+  String get csvReimport => 'Re-import an exported file…';
+
+  @override
+  String get csvReimportHint =>
+      'Only a file exported from here, columns unchanged';
+
+  @override
+  String get csvHeaderMismatch =>
+      'The columns of this file are not those of a file exported from here.';
+
+  @override
+  String csvUnknownColumns(String columns) {
+    return 'Unknown columns: $columns.';
+  }
+
+  @override
+  String get csvUseWizard =>
+      'To match your own columns to fields, use the import with column mapping.';
+
+  @override
+  String get csvAskWizard =>
+      'To match your own columns, ask an administrator to use Administration → Import.';
+
+  @override
+  String get csvOpenWizard => 'Open import with column mapping';
+
+  @override
   String csvExported(String name) {
     return 'Saved $name';
   }

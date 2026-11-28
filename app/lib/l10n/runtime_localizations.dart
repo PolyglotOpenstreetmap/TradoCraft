@@ -4501,6 +4501,34 @@ class RuntimeAppLocalizations extends AppLocalizations {
   String get csvImport => _m('csvImport', const {}) ?? this.base.csvImport;
 
   @override
+  String get csvImportWizard => _m('csvImportWizard', const {}) ?? this.base.csvImportWizard;
+
+  @override
+  String get csvImportWizardHint => _m('csvImportWizardHint', const {}) ?? this.base.csvImportWizardHint;
+
+  @override
+  String get csvReimport => _m('csvReimport', const {}) ?? this.base.csvReimport;
+
+  @override
+  String get csvReimportHint => _m('csvReimportHint', const {}) ?? this.base.csvReimportHint;
+
+  @override
+  String get csvHeaderMismatch => _m('csvHeaderMismatch', const {}) ?? this.base.csvHeaderMismatch;
+
+  @override
+  String csvUnknownColumns(String columns) =>
+      _m('csvUnknownColumns', {'columns': columns}) ?? this.base.csvUnknownColumns(columns);
+
+  @override
+  String get csvUseWizard => _m('csvUseWizard', const {}) ?? this.base.csvUseWizard;
+
+  @override
+  String get csvAskWizard => _m('csvAskWizard', const {}) ?? this.base.csvAskWizard;
+
+  @override
+  String get csvOpenWizard => _m('csvOpenWizard', const {}) ?? this.base.csvOpenWizard;
+
+  @override
   String csvExported(String name) =>
       _m('csvExported', {'name': name}) ?? this.base.csvExported(name);
 
@@ -12567,6 +12595,15 @@ const runtimeMessageKeys = <String>[
   'eventWarrantyVoidRemoved',
   'csvMenu',
   'csvImport',
+  'csvImportWizard',
+  'csvImportWizardHint',
+  'csvReimport',
+  'csvReimportHint',
+  'csvHeaderMismatch',
+  'csvUnknownColumns',
+  'csvUseWizard',
+  'csvAskWizard',
+  'csvOpenWizard',
   'csvExported',
   'csvExportFailed',
   'csvImportTitle',

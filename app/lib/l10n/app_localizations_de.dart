@@ -4826,6 +4826,40 @@ class AppLocalizationsDe extends AppLocalizations {
   String get csvImport => 'Aus Datei importieren';
 
   @override
+  String get csvImportWizard => 'Importieren…';
+
+  @override
+  String get csvImportWizardHint =>
+      'Jede Datei: Sie ordnen ihre Spalten den Feldern zu';
+
+  @override
+  String get csvReimport => 'Exportierte Datei erneut importieren…';
+
+  @override
+  String get csvReimportHint =>
+      'Nur eine hier exportierte Datei mit unveränderten Spalten';
+
+  @override
+  String get csvHeaderMismatch =>
+      'Die Spalten dieser Datei sind nicht die einer hier exportierten Datei.';
+
+  @override
+  String csvUnknownColumns(String columns) {
+    return 'Unbekannte Spalten: $columns.';
+  }
+
+  @override
+  String get csvUseWizard =>
+      'Um Ihre eigenen Spalten Feldern zuzuordnen, nutzen Sie den Import mit Spaltenzuordnung.';
+
+  @override
+  String get csvAskWizard =>
+      'Um Ihre eigenen Spalten zuzuordnen, bitten Sie einen Administrator, Verwaltung → Import zu nutzen.';
+
+  @override
+  String get csvOpenWizard => 'Import mit Spaltenzuordnung öffnen';
+
+  @override
   String csvExported(String name) {
     return '$name gespeichert';
   }

@@ -3,6 +3,7 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:path/path.dart' as p;
 import 'package:share_plus/share_plus.dart';
 
@@ -44,17 +45,20 @@ typedef CsvImporter = Future<ImportReport> Function(
 
 /// Picks a CSV file only (the configurator tables).
 final csvPickerProvider = Provider<CsvPicker>(
-  (ref) => () => pickCsvFile(store: ref.read(kvStoreProvider)),
+  (ref) =>
+      () => pickCsvFile(store: ref.read(kvStoreProvider)),
 );
 
 /// Picks a CSV, XLSX or ODS file for an import.
 final importFilePickerProvider = Provider<CsvPicker>(
-  (ref) => () => pickImportFile(store: ref.read(kvStoreProvider)),
+  (ref) =>
+      () => pickImportFile(store: ref.read(kvStoreProvider)),
 );
 
 /// Picks a JSON file (a tower configurator export).
 final jsonPickerProvider = Provider<CsvPicker>(
-  (ref) => () => pickJsonFile(store: ref.read(kvStoreProvider)),
+  (ref) =>
+      () => pickJsonFile(store: ref.read(kvStoreProvider)),
 );
 final csvSaverProvider = Provider<CsvSaver>((_) => saveCsvFile);
 
@@ -249,7 +253,13 @@ class CsvMenu extends ConsumerWidget {
     required this.canExport,
     required this.canImport,
     required this.onImported,
+    this.wizardEntity,
   });
+
+  /// The key of the entity in the import wizard (Administration → Import), e.g. `products`.
+  /// With it and `imports.admin`, the menu offers the wizard, where a file's own columns are
+  /// mapped, next to the re-import of an exported file.
+  final String? wizardEntity;
 
   /// Plural name of what is transferred, for titles ("customers").
   final String entity;
@@ -292,12 +302,15 @@ class CsvMenu extends ConsumerWidget {
     }
   }
 
-  Future<void> _import(BuildContext context) async {
+  Future<void> _import(BuildContext context, {String? wizard}) async {
     await showDialog<bool>(
       context: context,
       builder: (_) => CsvImportDialog(
         entity: entity,
         importer: importer,
+        onOpenWizard: wizard == null
+            ? null
+            : () => openImportWizard(context, wizard),
         onImported: onImported,
       ),
     );
@@ -307,6 +320,7 @@ class CsvMenu extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     if (!canExport && !canImport) return const SizedBox.shrink();
     final l = context.l10n;
+    final wizard = canImport && can(ref, 'imports.admin') ? wizardEntity : null;
     return PopupMenuButton<String>(
       tooltip: l.csvMenu,
       icon: const Icon(AppIcons.moreVert),
@@ -314,7 +328,8 @@ class CsvMenu extends ConsumerWidget {
         'csv' => _export(context, ref, Format.csv),
         'xlsx' => _export(context, ref, Format.xlsx),
         'ods' => _export(context, ref, Format.ods),
-        _ => _import(context),
+        'wizard' => openImportWizard(context, wizard!),
+        _ => _import(context, wizard: wizard),
       },
       itemBuilder: (_) => [
         if (canExport) ...[
@@ -331,15 +346,37 @@ class CsvMenu extends ConsumerWidget {
               ),
             ),
         ],
+        if (wizard != null)
+          PopupMenuItem(
+            key: const ValueKey('csv-import-wizard'),
+            value: 'wizard',
+            child: ListTile(
+              leading: const Icon(AppIcons.fileUpload),
+              title: Text(l.csvImportWizard),
+              subtitle: Text(l.csvImportWizardHint),
+            ),
+          ),
         if (canImport)
           PopupMenuItem(
+            key: const ValueKey('csv-import'),
             value: 'import',
             child: ListTile(
               leading: const Icon(AppIcons.fileUpload),
-              title: Text(l.csvImport),
+              title: Text(l.csvReimport),
+              subtitle: Text(l.csvReimportHint),
             ),
           ),
       ],
     );
   }
+}
+
+/// Opens Administration → Import with [entity] chosen, where the columns of any file are mapped.
+void openImportWizard(BuildContext context, String entity) {
+  GoRouter.maybeOf(context)?.go(
+    Uri(
+      path: '/admin',
+      queryParameters: {'tab': 'import', 'entity': entity},
+    ).toString(),
+  );
 }

@@ -121,6 +121,13 @@ class WhatStep extends ConsumerWidget {
     final wizard = ref.read(importWizardProvider.notifier);
     final entities = ref.watch(importEntitiesProvider);
     final file = s.file!;
+    final loaded = entities.value;
+    if (s.entity == null && loaded != null) {
+      // An entity named by the link that opened the page is chosen for the person.
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => wizard.applyPreferredEntity(loaded),
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [

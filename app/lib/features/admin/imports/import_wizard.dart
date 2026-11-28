@@ -289,6 +289,21 @@ class ImportWizard extends Notifier<WizardState> {
     }
   }
 
+  String? _preferredEntity;
+
+  /// The entity to choose once the entities are known and none is chosen yet.
+  void preferEntity(String key) => _preferredEntity = key;
+
+  /// Chooses the preferred entity when it is among [list] and nothing is chosen yet; once.
+  void applyPreferredEntity(List<ImportDescription> list) {
+    final key = _preferredEntity;
+    if (key == null || state.entity != null) return;
+    final e = list.where((d) => d.key == key).firstOrNull;
+    if (e == null) return;
+    _preferredEntity = null;
+    selectEntity(e);
+  }
+
   Future<void> selectEntity(ImportDescription e) async {
     if (state.entity?.key == e.key) return;
     final seq = ++_entitySeq;

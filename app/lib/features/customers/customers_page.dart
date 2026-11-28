@@ -85,6 +85,7 @@ class _CustomersPageState extends ConsumerState<CustomersPage> {
             bytes,
             dryRun: dryRun,
           ),
+          wizardEntity: 'customers',
           onImported: () => _list.currentState?.reload(),
         ),
       ],

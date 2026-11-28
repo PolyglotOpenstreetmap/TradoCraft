@@ -2754,6 +2754,16 @@
   "eventWarrantyVoidRemoved": "Warranty override removed",
   "csvMenu": "Import and export",
   "csvImport": "Import from file",
+  "csvImportWizard": "Import…",
+  "csvImportWizardHint": "Any file: you match its columns to fields",
+  "csvReimport": "Re-import an exported file…",
+  "csvReimportHint": "Only a file exported from here, columns unchanged",
+  "csvHeaderMismatch": "The columns of this file are not those of a file exported from here.",
+  "csvUnknownColumns": "Unknown columns: {columns}.",
+  "@csvUnknownColumns": {"placeholders": {"columns": {"type": "String"}}},
+  "csvUseWizard": "To match your own columns to fields, use the import with column mapping.",
+  "csvAskWizard": "To match your own columns, ask an administrator to use Administration → Import.",
+  "csvOpenWizard": "Open import with column mapping",
   "csvExported": "Saved {name}",
   "@csvExported": {
     "placeholders": {

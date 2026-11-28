@@ -11,7 +11,10 @@ import 'mapping_editor.dart';
 /// Administration, tab "Import" (`imports.admin`): a new import in five numbered sections on one
 /// page (file, what and where, columns, check, import), and the history of the runs.
 class ImportsPage extends ConsumerStatefulWidget {
-  const ImportsPage({super.key});
+  const ImportsPage({super.key, this.initialEntity});
+
+  /// The entity chosen in step 2 once a file is uploaded, unless the person picks another.
+  final String? initialEntity;
 
   @override
   ConsumerState<ImportsPage> createState() => _ImportsPageState();
@@ -19,6 +22,13 @@ class ImportsPage extends ConsumerStatefulWidget {
 
 class _ImportsPageState extends ConsumerState<ImportsPage> {
   bool _history = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final e = widget.initialEntity;
+    if (e != null) ref.read(importWizardProvider.notifier).preferEntity(e);
+  }
 
   @override
   Widget build(BuildContext context) {

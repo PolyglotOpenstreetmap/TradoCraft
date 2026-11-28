@@ -4820,6 +4820,40 @@ class AppLocalizationsFr extends AppLocalizations {
   String get csvImport => 'Importer depuis un fichier';
 
   @override
+  String get csvImportWizard => 'Importer…';
+
+  @override
+  String get csvImportWizardHint =>
+      'Tout fichier : vous associez ses colonnes aux champs';
+
+  @override
+  String get csvReimport => 'Réimporter un fichier exporté…';
+
+  @override
+  String get csvReimportHint =>
+      'Uniquement un fichier exporté d\'ici, colonnes inchangées';
+
+  @override
+  String get csvHeaderMismatch =>
+      'Les colonnes de ce fichier ne sont pas celles d\'un fichier exporté d\'ici.';
+
+  @override
+  String csvUnknownColumns(String columns) {
+    return 'Colonnes inconnues : $columns.';
+  }
+
+  @override
+  String get csvUseWizard =>
+      'Pour associer vos propres colonnes aux champs, utilisez l\'import avec association des colonnes.';
+
+  @override
+  String get csvAskWizard =>
+      'Pour associer vos propres colonnes, demandez à un administrateur d\'utiliser Administration → Import.';
+
+  @override
+  String get csvOpenWizard => 'Ouvrir l\'import avec association des colonnes';
+
+  @override
   String csvExported(String name) {
     return '$name enregistré';
   }

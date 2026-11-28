@@ -18,7 +18,11 @@ class CsvImportDialog extends ConsumerStatefulWidget {
     required this.entity,
     required this.importer,
     this.onImported,
+    this.onOpenWizard,
   });
+
+  /// Opens the import wizard; offered when the file's columns are not those of an export.
+  final VoidCallback? onOpenWizard;
 
   /// Plural name of what is imported, for the title ("customers").
   final String entity;
@@ -181,7 +185,19 @@ class _CsvImportDialogState extends ConsumerState<CsvImportDialog> {
                 const SizedBox(height: 8),
                 _Counts(report: r, done: done),
               ],
-              if (r != null && _phase == _Phase.errors) _Errors(report: r),
+              if (r != null && _phase == _Phase.errors) ...[
+                if (headerMismatch(r) case final unknown?)
+                  _Mismatch(
+                    unknown: unknown,
+                    onOpenWizard: widget.onOpenWizard == null
+                        ? null
+                        : () {
+                            Navigator.pop(context, changed);
+                            widget.onOpenWizard!();
+                          },
+                  ),
+                _Errors(report: r),
+              ],
             ],
           ),
         ),
@@ -294,6 +310,70 @@ class _Errors extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// The file columns of [r] that are not columns of an export, when the report says the header
+/// does not match (an unknown or a missing required column); null otherwise. Relies on the header
+/// errors of the server (`unknown column…`, `required column is missing`).
+List<String>? headerMismatch(ImportReport r) {
+  var mismatch = false;
+  final unknown = <String>[];
+  for (final e in r.errors) {
+    final column = e.column;
+    if (column == null) continue;
+    if (e.message.startsWith('unknown column')) {
+      mismatch = true;
+      unknown.add(column);
+    } else if (e.message.startsWith('required column is missing')) {
+      mismatch = true;
+    }
+  }
+  return mismatch ? unknown : null;
+}
+
+/// Says the file is not in the format of an export and points to the import wizard.
+class _Mismatch extends StatelessWidget {
+  const _Mismatch({required this.unknown, required this.onOpenWizard});
+  final List<String> unknown;
+  final VoidCallback? onOpenWizard;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final scheme = Theme.of(context).colorScheme;
+    return Card(
+      key: const ValueKey('csv-header-mismatch'),
+      color: scheme.tertiaryContainer,
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                [
+                  l.csvHeaderMismatch,
+                  if (unknown.isNotEmpty)
+                    l.csvUnknownColumns(unknown.take(10).join(', ')),
+                  onOpenWizard != null ? l.csvUseWizard : l.csvAskWizard,
+                ].join(' '),
+                style: TextStyle(color: scheme.onTertiaryContainer),
+              ),
+            ),
+            if (onOpenWizard != null) ...[
+              const SizedBox(height: 8),
+              FilledButton.tonal(
+                key: const ValueKey('csv-open-wizard'),
+                onPressed: onOpenWizard,
+                child: Text(l.csvOpenWizard),
+              ),
+            ],
+          ],
+        ),
+      ),
     );
   }
 }

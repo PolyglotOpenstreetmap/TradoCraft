@@ -344,7 +344,14 @@ final routerProvider = Provider<GoRouter>((ref) {
               id: s.pathParameters['id']!,
             ),
           ),
-          GoRoute(path: '/admin', builder: (_, _) => const AdminPage()),
+          GoRoute(
+            path: '/admin',
+            builder: (_, state) => AdminPage(
+              key: ValueKey(state.uri.query),
+              initialTab: state.uri.queryParameters['tab'],
+              importEntity: state.uri.queryParameters['entity'],
+            ),
+          ),
           GoRoute(
             path: '/opportunities',
             builder: (_, _) => const OpportunitiesPage(),

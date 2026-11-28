@@ -4817,6 +4817,40 @@ class AppLocalizationsNl extends AppLocalizations {
   String get csvImport => 'Importeren uit bestand';
 
   @override
+  String get csvImportWizard => 'Importeren…';
+
+  @override
+  String get csvImportWizardHint =>
+      'Elk bestand: u koppelt de kolommen aan velden';
+
+  @override
+  String get csvReimport => 'Geëxporteerd bestand opnieuw importeren…';
+
+  @override
+  String get csvReimportHint =>
+      'Alleen een bestand dat hier is geëxporteerd, met ongewijzigde kolommen';
+
+  @override
+  String get csvHeaderMismatch =>
+      'De kolommen van dit bestand zijn niet die van een bestand dat hier is geëxporteerd.';
+
+  @override
+  String csvUnknownColumns(String columns) {
+    return 'Onbekende kolommen: $columns.';
+  }
+
+  @override
+  String get csvUseWizard =>
+      'Gebruik de import met kolomkoppeling om uw eigen kolommen aan velden te koppelen.';
+
+  @override
+  String get csvAskWizard =>
+      'Vraag een beheerder om uw eigen kolommen te koppelen via Beheer → Import.';
+
+  @override
+  String get csvOpenWizard => 'Import met kolomkoppeling openen';
+
+  @override
   String csvExported(String name) {
     return '$name opgeslagen';
   }

@@ -444,6 +444,23 @@ void main() {
       expect(find.text('Example: C1'), findsOneWidget);
     });
 
+    testWidgets('an entity named by the link is chosen after the upload', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        ImportsServer(),
+        picked: _xlsx,
+        home: const ImportsPage(initialEntity: 'customers'),
+      );
+      await upload(tester);
+      expect(
+        find.byKey(const ValueKey('imp-entity-customers')),
+        findsOneWidget,
+      );
+      expect(checkButton(), findsOneWidget);
+    });
+
     testWidgets('the key column unmapped blocks the check', (tester) async {
       final s = ImportsServer(
         preview: () => previewJson(columns: ['Kode', 'name', 'city']),
