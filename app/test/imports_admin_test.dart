@@ -622,6 +622,12 @@ void main() {
         ];
         s.http.routes['GET /api/v1/price-zones'] = (_) => zones;
         s.http.routes['POST /api/v1/price-zones'] = (b) {
+          // A code that exists already answers 409, like the server.
+          if (zones.any((z) => (z as Map)['code'] == (b as Map)['code'])) {
+            return const FakeStatus(409, {
+              'message': 'a price zone with this code already exists',
+            });
+          }
           final m = {
             'sort_order': 0,
             'default_multiplier': null,
@@ -707,6 +713,39 @@ void main() {
         expect((last['code'], last['name']), ('3', 'East'));
         expect(find.text('2 price zones created'), findsOneWidget);
         expect(find.byKey(const ValueKey('imp-missing-zones')), findsNothing);
+      });
+
+      testWidgets('a zone that exists already does not stop the others', (
+        tester,
+      ) async {
+        final s = zoneServer(['imports.admin', 'prices.write']);
+        // Zone 2 was created by an earlier attempt whose answer never arrived.
+        final post = s.http.routes['POST /api/v1/price-zones']!;
+        post({'code': '2', 'name': 'South'});
+        s.http.routes['GET /api/v1/price-zones'] = (_) => [
+          {
+            'id': 'z1',
+            'code': '1',
+            'name': 'North',
+            'sort_order': 0,
+            'default_multiplier': null,
+            'default_rounding': null,
+          },
+        ];
+        await pump(tester, s, picked: _xlsx, home: const ImportsPage());
+        await toZoneCheck(tester);
+        await tester.tap(find.byKey(const ValueKey('imp-create-zones')));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.byKey(const ValueKey('imp-zone-name-3')),
+          'East',
+        );
+        await tester.pump();
+        await tester.tap(find.byKey(const ValueKey('imp-zones-create')));
+        await tester.pumpAndSettle();
+        expect(s.count('POST /api/v1/price-zones'), 2);
+        expect((s.http.bodies['POST /api/v1/price-zones'] as Map)['code'], '3');
+        expect(find.text('2 price zones created'), findsOneWidget);
       });
 
       testWidgets('without prices.write the panel says who can create them', (

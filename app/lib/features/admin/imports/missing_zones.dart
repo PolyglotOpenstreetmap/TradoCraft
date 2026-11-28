@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -235,9 +236,15 @@ class _CreateZonesDialogState extends ConsumerState<CreateZonesDialog> {
     var created = 0;
     final ok = await runAction(context, () async {
       for (final e in _names.entries) {
-        await products.createPriceZone(
-          body: PriceZoneInput(code: e.key, name: e.value.text.trim()),
-        );
+        try {
+          await products.createPriceZone(
+            body: PriceZoneInput(code: e.key, name: e.value.text.trim()),
+          );
+        } on DioException catch (err) {
+          // 409: the code exists already, e.g. created by an earlier attempt whose answer was
+          // lost. The zone is there, which is all the import needs: go on with the others.
+          if (err.response?.statusCode != 409) rethrow;
+        }
         created++;
       }
     }, success: l.impZonesCreated(widget.missing.length));
