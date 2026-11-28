@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -311,6 +312,58 @@ void main() {
       expect(find.text('legacy: X-1'), findsNothing);
       expect(find.text('legacy: X-2'), findsOneWidget);
     });
+  });
+
+  testWidgets('a removal that ends after the section is gone does no harm', (
+    tester,
+  ) async {
+    final gate = Completer<void>();
+    final http = FakeHttp({
+      'GET /api/v1/me': (_) => meJson(['products.read', 'products.write']),
+      'GET /api/v1/external-refs': (_) => [
+        {
+          'id': 'r1',
+          'entity': 'products',
+          'record_id': 'p1',
+          'source': 'legacy',
+          'external_id': 'X-1',
+          'created_at': '2026-11-01T10:00:00Z',
+        },
+      ],
+      'DELETE /api/v1/external-refs/r1': (_) async {
+        await gate.future;
+        return null;
+      },
+    });
+    final shown = ValueNotifier(true);
+    addTearDown(shown.dispose);
+    await tester.pumpWidget(
+      app(
+        http,
+        ValueListenableBuilder<bool>(
+          valueListenable: shown,
+          builder: (_, show, _) => show
+              ? const ExternalRefsSection(
+                  entity: 'products',
+                  recordId: 'p1',
+                  canWrite: true,
+                )
+              : const SizedBox.shrink(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Remove reference X-1'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('ext-ref-delete-confirm')));
+    await tester.pump();
+    // The record is left while the removal is under way.
+    shown.value = false;
+    await tester.pump();
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(http.requests, contains('DELETE /api/v1/external-refs/r1'));
+    expect(tester.takeException(), isNull);
   });
 
   group('rules', () {

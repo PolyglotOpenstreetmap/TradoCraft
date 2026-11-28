@@ -69,7 +69,7 @@ class ExternalRefsSection extends ConsumerWidget {
       () => api.deleteExternalRef(id: r.id),
       success: l.extRefsDeleted,
     );
-    if (ok) ref.invalidate(externalRefsProvider(_key));
+    if (ok && context.mounted) ref.invalidate(externalRefsProvider(_key));
   }
 
   @override
