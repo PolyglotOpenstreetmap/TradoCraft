@@ -8643,6 +8643,9 @@ class RuntimeAppLocalizations extends AppLocalizations {
   String get impPickDate => _m('impPickDate', const {}) ?? this.base.impPickDate;
 
   @override
+  String get impZonesTruncated => _m('impZonesTruncated', const {}) ?? this.base.impZonesTruncated;
+
+  @override
   String get impEntityZonePrices => _m('impEntityZonePrices', const {}) ?? this.base.impEntityZonePrices;
 
   @override
@@ -13934,6 +13937,7 @@ const runtimeMessageKeys = <String>[
   'impWaitCheck',
   'impFixedDateHint',
   'impPickDate',
+  'impZonesTruncated',
   'impEntityZonePrices',
   'impEntityPriceListItems',
   'impQueuedNote',

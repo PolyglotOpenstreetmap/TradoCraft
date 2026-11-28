@@ -5236,6 +5236,7 @@
   "impWaitCheck": "Run the check in step 4 first.",
   "impFixedDateHint": "Pick a date",
   "impPickDate": "Pick a date",
+  "impZonesTruncated": "The file has more than 500 different zone codes: only the first 500 were compared, and the check reports any others that do not exist.",
   "impEntityZonePrices": "Prices per zone",
   "impEntityPriceListItems": "Price list items (positions and group titles)",
   "impQueuedNote": "Waiting for the background worker: files over 5 MB or 20,000 rows are checked and imported there, smaller ones right away.",

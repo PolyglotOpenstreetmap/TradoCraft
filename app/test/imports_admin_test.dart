@@ -748,6 +748,25 @@ void main() {
         expect(find.text('2 price zones created'), findsOneWidget);
       });
 
+      testWidgets('a cut-off list of codes is said, even with none missing', (
+        tester,
+      ) async {
+        final s = zoneServer(['imports.admin', 'prices.write']);
+        s.http.routes['GET /api/v1/imports/files/f1/values'] = (_) => {
+          'values': [
+            {'value': '1', 'label': 'North', 'rows': 4},
+          ],
+          'truncated': true,
+        };
+        await pump(tester, s, picked: _xlsx, home: const ImportsPage());
+        await toZoneCheck(tester);
+        expect(
+          find.textContaining('more than 500 different zone codes'),
+          findsOneWidget,
+        );
+        expect(find.byKey(const ValueKey('imp-create-zones')), findsNothing);
+      });
+
       testWidgets('without prices.write the panel says who can create them', (
         tester,
       ) async {

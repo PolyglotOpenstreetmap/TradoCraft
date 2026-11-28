@@ -72,9 +72,11 @@ class MissingZonesPanel extends ConsumerWidget {
     final i = s.fields.indexOf(zoneField);
     final fixed = s.fixed[zoneField]?.trim();
     final String? column = i < 0 ? null : s.header[i];
-    final AsyncValue<List<String>> values;
+    final List<String>? values;
+    // The server lists at most 500 distinct codes; with more, codes after those are unknown here.
+    var truncated = false;
     if (column != null) {
-      values = ref
+      final answer = ref
           .watch(
             importColumnValuesProvider((
               fileId: file.id,
@@ -83,15 +85,17 @@ class MissingZonesPanel extends ConsumerWidget {
               label: null,
             )),
           )
-          .whenData((v) => [for (final x in v.values) x.value]);
+          .value;
+      values = answer == null ? null : [for (final x in answer.values) x.value];
+      truncated = answer?.truncated ?? false;
     } else if (fixed != null && fixed.isNotEmpty) {
-      values = AsyncData([fixed]);
+      values = [fixed];
     } else {
       return const SizedBox.shrink();
     }
     final zones = ref.watch(priceZonesProvider).value;
-    final missing = missingZoneCodes(values.value ?? const [], zones);
-    if (values.value == null || missing == null || missing.isEmpty) {
+    final missing = missingZoneCodes(values ?? const [], zones);
+    if (values == null || missing == null || (missing.isEmpty && !truncated)) {
       return const SizedBox.shrink();
     }
     final l = context.l10n;
@@ -120,7 +124,11 @@ class MissingZonesPanel extends ConsumerWidget {
                     child: Semantics(
                       liveRegion: true,
                       child: Text(
-                        l.impZonesMissing(missing.join(', ')),
+                        [
+                          if (missing.isNotEmpty)
+                            l.impZonesMissing(missing.join(', ')),
+                          if (truncated) l.impZonesTruncated,
+                        ].join(' '),
                         style: TextStyle(color: scheme.onTertiaryContainer),
                       ),
                     ),
@@ -128,7 +136,9 @@ class MissingZonesPanel extends ConsumerWidget {
                 ],
               ),
               const SizedBox(height: 8),
-              if (canCreate)
+              if (missing.isEmpty)
+                const SizedBox.shrink()
+              else if (canCreate)
                 FilledButton.tonalIcon(
                   key: const ValueKey('imp-create-zones'),
                   onPressed: () => _create(context, ref, missing, column),
@@ -234,11 +244,15 @@ class _CreateZonesDialogState extends ConsumerState<CreateZonesDialog> {
     setState(() => _saving = true);
     final products = ref.read(apiProvider).products;
     var created = 0;
+    // The names as validated: the fields are locked while saving, and this copy is what is sent.
+    final zones = [
+      for (final e in _names.entries) (code: e.key, name: e.value.text.trim()),
+    ];
     final ok = await runAction(context, () async {
-      for (final e in _names.entries) {
+      for (final z in zones) {
         try {
           await products.createPriceZone(
-            body: PriceZoneInput(code: e.key, name: e.value.text.trim()),
+            body: PriceZoneInput(code: z.code, name: z.name),
           );
         } on DioException catch (err) {
           // 409: the code exists already, e.g. created by an earlier attempt whose answer was
@@ -305,7 +319,9 @@ class _CreateZonesDialogState extends ConsumerState<CreateZonesDialog> {
                           child: Text(h, overflow: TextOverflow.ellipsis),
                         ),
                   ],
-                  onChanged: (v) => setState(() => _labelColumn = v ?? _none),
+                  onChanged: _saving
+                      ? null
+                      : (v) => setState(() => _labelColumn = v ?? _none),
                 ),
               const SizedBox(height: 12),
               for (final code in widget.missing)
@@ -324,6 +340,7 @@ class _CreateZonesDialogState extends ConsumerState<CreateZonesDialog> {
                         child: TextField(
                           key: ValueKey('imp-zone-name-$code'),
                           controller: _names[code],
+                          enabled: !_saving,
                           decoration: InputDecoration(
                             labelText: l.name,
                             isDense: true,

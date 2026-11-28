@@ -3263,6 +3263,7 @@
   "impWaitCheck": "Lancez d'abord la vérification de l'étape 4.",
   "impFixedDateHint": "Choisir une date",
   "impPickDate": "Choisir une date",
+  "impZonesTruncated": "Le fichier contient plus de 500 codes de zone différents : seuls les 500 premiers ont été comparés, et la vérification signale les autres qui n'existent pas.",
   "impEntityZonePrices": "Prix par zone",
   "impEntityPriceListItems": "Lignes de liste de prix (positions et titres de groupe)",
   "impQueuedNote": "En attente du traitement en arrière-plan : les fichiers de plus de 5 Mo ou 20 000 lignes y sont vérifiés et importés, les plus petits immédiatement.",

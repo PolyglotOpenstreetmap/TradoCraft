@@ -9438,6 +9438,10 @@ class AppLocalizationsEs extends AppLocalizations {
   String get impPickDate => 'Elegir una fecha';
 
   @override
+  String get impZonesTruncated =>
+      'El archivo tiene más de 500 códigos de zona distintos: solo se compararon los 500 primeros, y la comprobación indica los demás que no existen.';
+
+  @override
   String get impEntityZonePrices => 'Precios por zona';
 
   @override

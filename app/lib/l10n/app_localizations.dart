@@ -16692,6 +16692,12 @@ abstract class AppLocalizations {
   /// **'Pick a date'**
   String get impPickDate;
 
+  /// No description provided for @impZonesTruncated.
+  ///
+  /// In en, this message translates to:
+  /// **'The file has more than 500 different zone codes: only the first 500 were compared, and the check reports any others that do not exist.'**
+  String get impZonesTruncated;
+
   /// No description provided for @impEntityZonePrices.
   ///
   /// In en, this message translates to:
