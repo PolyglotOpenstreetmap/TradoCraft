@@ -27,6 +27,7 @@ pub mod price_lists;
 pub mod price_zones;
 pub mod production;
 pub mod products;
+pub mod repairs;
 pub mod sales;
 pub mod setup;
 pub mod suppliers;
@@ -117,6 +118,15 @@ pub use price_zones::{PriceZone, PriceZoneInput};
 pub use products::{
     CreateProductRequest, ListProductsParams, Product, ProductInput, ProductPage,
     UpdateProductRequest,
+};
+pub use repairs::{
+    Department, DepartmentInput, DepartmentMember, FindingsInput, ListPackagesParams,
+    ListRepairsParams, NewRepairInput, Package, PackageCloseInput, PackageDetail, PackageEvent,
+    PackageInput, PackageNewRepairInput, PackageOpenInput, PackagePage, PackageRepairLinkInput,
+    PackageRepairRef, PackageRepairSuggestions, PhotoUploadParams, Repair, RepairDetail,
+    RepairEvent, RepairInput, RepairNoteInput, RepairPage, RepairPhoto, RepairRouteInput,
+    RepairStatusInput, RepairSuggestion, RepairSuggestionsParams, RepairWarranty, SerialUnitInput,
+    SerialUnitRef, WarrantyOverrideInput,
 };
 pub use sales::{
     ConfirmOrderInput, ConfirmOrderRequest, ConvertInput, ConvertQuotationRequest,

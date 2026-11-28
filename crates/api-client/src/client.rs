@@ -165,12 +165,29 @@ impl Client {
         self.send_json(req).await
     }
 
-    /// Sends an authenticated binary `POST` (raw body, `application/octet-stream`) with query
-    /// parameters, expecting a JSON response.
+    /// Sends an authenticated binary `POST` (`application/octet-stream`) with query parameters,
+    /// expecting a JSON response.
     pub(crate) async fn post_bytes<Q, T>(
         &self,
         path: &str,
         query: &Q,
+        body: Vec<u8>,
+    ) -> Result<T, ApiError>
+    where
+        Q: Serialize + ?Sized,
+        T: DeserializeOwned,
+    {
+        self.post_bytes_with_content_type(path, query, "application/octet-stream", body)
+            .await
+    }
+
+    /// Sends an authenticated binary `POST` with an explicit `Content-Type` header and query
+    /// parameters, expecting a JSON response.
+    pub(crate) async fn post_bytes_with_content_type<Q, T>(
+        &self,
+        path: &str,
+        query: &Q,
+        content_type: &str,
         body: Vec<u8>,
     ) -> Result<T, ApiError>
     where
@@ -182,7 +199,7 @@ impl Client {
             self.http
                 .post(url)
                 .query(query)
-                .header("content-type", "application/octet-stream")
+                .header("content-type", content_type)
                 .body(body),
         )?;
         self.send_json(req).await
@@ -276,6 +293,21 @@ impl Client {
     {
         let url = self.url(path)?;
         let req = self.apply_headers(self.http.delete(url))?;
+        self.send_json(req).await
+    }
+
+    /// Sends an authenticated `DELETE` with a JSON body and decodes the response.
+    pub(crate) async fn delete_json_with_body<B, T>(
+        &self,
+        path: &str,
+        body: &B,
+    ) -> Result<T, ApiError>
+    where
+        B: Serialize + ?Sized,
+        T: DeserializeOwned,
+    {
+        let url = self.url(path)?;
+        let req = self.apply_headers(self.http.delete(url).json(body))?;
         self.send_json(req).await
     }
 

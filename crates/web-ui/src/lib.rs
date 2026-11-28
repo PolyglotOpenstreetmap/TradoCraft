@@ -30,6 +30,8 @@ use crate::pages::inventory::InventoryPage;
 use crate::pages::kb::KbPage;
 use crate::pages::login::LoginPage;
 use crate::pages::orders::OrdersPage;
+use crate::pages::packages::intake::RepairIntakePage;
+use crate::pages::packages::PackagesPage;
 use crate::pages::placeholder::PlaceholderPage;
 use crate::pages::portal::PortalPage;
 use crate::pages::price_lists::editor::PriceListEditorPage;
@@ -40,6 +42,9 @@ use crate::pages::purchasing::receipt_detail::GoodsReceiptDetailPage;
 use crate::pages::purchasing::PurchasingPage;
 use crate::pages::quotations::QuotationsPage;
 use crate::pages::record_detail::{DetailKind, RecordDetailPage};
+use crate::pages::repairs::departments::RepairDepartmentsPage;
+use crate::pages::repairs::detail::RepairDetailPage;
+use crate::pages::repairs::RepairsPage;
 use crate::pages::setup::SetupPage;
 use crate::pages::shipping::ShippingPage;
 use crate::pages::todo::TodoPage;
@@ -279,7 +284,23 @@ pub fn App() -> impl IntoView {
                     path=path!("/repairs")
                     view=|| view! {
                         <AppShell>
-                            <PlaceholderPage title="Repairs" route="/repairs" />
+                            <RepairsPage />
+                        </AppShell>
+                    }
+                />
+                <Route
+                    path=path!("/repairs/departments")
+                    view=|| view! {
+                        <AppShell>
+                            <RepairDepartmentsPage />
+                        </AppShell>
+                    }
+                />
+                <Route
+                    path=path!("/repairs/:id")
+                    view=|| view! {
+                        <AppShell>
+                            <RepairDetailPage />
                         </AppShell>
                     }
                 />
@@ -287,7 +308,7 @@ pub fn App() -> impl IntoView {
                     path=path!("/packages")
                     view=|| view! {
                         <AppShell>
-                            <PlaceholderPage title="Packages" route="/packages" />
+                            <PackagesPage />
                         </AppShell>
                     }
                 />
@@ -295,7 +316,7 @@ pub fn App() -> impl IntoView {
                     path=path!("/intake")
                     view=|| view! {
                         <AppShell>
-                            <PlaceholderPage title="Repair intake" route="/intake" />
+                            <RepairIntakePage />
                         </AppShell>
                     }
                 />
