@@ -41,17 +41,21 @@ pub fn contract_status_badge_class(status: &str) -> &'static str {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 struct TemplateDraft {
     key: u64,
     id: Option<Uuid>,
     kind: RwSignal<String>,
     title: RwSignal<String>,
+    instructions: String,
+    tasks: Vec<String>,
     recurrence: RwSignal<String>,
     interval_n: RwSignal<String>,
     months: RwSignal<String>,
     anchor_date: RwSignal<String>,
     lead_days: RwSignal<String>,
+    technician_ids: Vec<Uuid>,
+    estimated_minutes: Option<i32>,
     active: RwSignal<bool>,
 }
 
@@ -62,11 +66,15 @@ impl TemplateDraft {
             id: None,
             kind: RwSignal::new("maintenance".to_string()),
             title: RwSignal::new(String::new()),
+            instructions: String::new(),
+            tasks: Vec::new(),
             recurrence: RwSignal::new("months".to_string()),
             interval_n: RwSignal::new("12".to_string()),
             months: RwSignal::new(String::new()),
             anchor_date: RwSignal::new(default_anchor),
             lead_days: RwSignal::new("14".to_string()),
+            technician_ids: Vec::new(),
+            estimated_minutes: None,
             active: RwSignal::new(true),
         }
     }
@@ -569,9 +577,69 @@ pub fn FieldContractDetailPage() -> impl IntoView {
         })
     });
 
+    let upcoming_error = RwSignal::new(Option::<String>::None);
+    let jobs_error = RwSignal::new(Option::<String>::None);
+    let edit_fb = Feedback::new();
+
+    let load_upcoming = Callback::new(move |id: Uuid| {
+        upcoming_error.set(None);
+        spawn_api(
+            ctx,
+            move |client| async move {
+                client
+                    .list_field_contract_upcoming(id, &UpcomingVisitsParams::default())
+                    .await
+            },
+            move |res| {
+                if contract_id.get_untracked() != Some(id) {
+                    return;
+                }
+                match res {
+                    Ok(list) => {
+                        upcoming_error.set(None);
+                        upcoming.set(list);
+                    }
+                    Err(err) => {
+                        upcoming_error.set(Some(err.user_message()));
+                    }
+                }
+            },
+        );
+    });
+
+    let load_jobs = Callback::new(move |id: Uuid| {
+        jobs_error.set(None);
+        spawn_api(
+            ctx,
+            move |client| async move { client.list_field_contract_jobs(id).await },
+            move |res| {
+                if contract_id.get_untracked() != Some(id) {
+                    return;
+                }
+                match res {
+                    Ok(list) => {
+                        jobs_error.set(None);
+                        jobs.set(list);
+                    }
+                    Err(err) => {
+                        jobs_error.set(Some(err.user_message()));
+                    }
+                }
+            },
+        );
+    });
+
     Effect::new(move |_| {
         let _tick = reload.get();
-        let Some(id) = contract_id.get() else {
+        let id_opt = contract_id.get();
+        detail.set(None);
+        upcoming.set(Vec::new());
+        jobs.set(Vec::new());
+        upcoming_error.set(None);
+        jobs_error.set(None);
+        edit_open.set(false);
+        edit_fb.clear();
+        let Some(id) = id_opt else {
             return;
         };
         if !can_read.get() {
@@ -581,28 +649,17 @@ pub fn FieldContractDetailPage() -> impl IntoView {
         loading.set(true);
         spawn_api(
             ctx,
-            move |client| async move {
-                let d = client.get_field_contract(id).await?;
-                let up = client
-                    .list_field_contract_upcoming(id, &UpcomingVisitsParams::default())
-                    .await
-                    .unwrap_or_default();
-                let jlist = client
-                    .list_field_contract_jobs(id)
-                    .await
-                    .unwrap_or_default();
-                Ok::<_, tradocraft_api_client::ApiError>((d, up, jlist))
-            },
+            move |client| async move { client.get_field_contract(id).await },
             move |res| {
-                if !guard.is_current(token) {
+                if !guard.is_current(token) || contract_id.get_untracked() != Some(id) {
                     return;
                 }
                 set_alive(loading, false);
                 match res {
-                    Ok((d, up, jlist)) => {
+                    Ok(d) => {
                         detail.set(Some(d));
-                        upcoming.set(up);
-                        jobs.set(jlist);
+                        load_upcoming.run(id);
+                        load_jobs.run(id);
                     }
                     Err(err) => {
                         fb.fail(err.user_message());
@@ -629,6 +686,9 @@ pub fn FieldContractDetailPage() -> impl IntoView {
             },
             move |res| {
                 set_alive(busy, false);
+                if contract_id.get_untracked() != Some(id) {
+                    return;
+                }
                 match res {
                     Ok(updated) => {
                         detail.set(Some(updated));
@@ -662,6 +722,8 @@ pub fn FieldContractDetailPage() -> impl IntoView {
                     id: Some(vt.id),
                     kind: RwSignal::new(vt.kind),
                     title: RwSignal::new(vt.title),
+                    instructions: vt.instructions,
+                    tasks: vt.tasks,
                     recurrence: RwSignal::new(vt.recurrence),
                     interval_n: RwSignal::new(vt.interval_n.to_string()),
                     months: RwSignal::new(
@@ -673,6 +735,8 @@ pub fn FieldContractDetailPage() -> impl IntoView {
                     ),
                     anchor_date: RwSignal::new(vt.anchor_date.to_string()),
                     lead_days: RwSignal::new(vt.lead_days.to_string()),
+                    technician_ids: vt.technicians.into_iter().map(|t| t.user_id).collect(),
+                    estimated_minutes: vt.estimated_minutes,
                     active: RwSignal::new(vt.active),
                 };
                 k += 1;
@@ -681,24 +745,26 @@ pub fn FieldContractDetailPage() -> impl IntoView {
             .collect();
         next_tpl_key.set(k);
         edit_templates.set(rows);
+        edit_fb.clear();
         edit_open.set(true);
     });
 
     let submit_edit = move |ev: SubmitEvent| {
         ev.prevent_default();
+        edit_fb.clear();
         let Some(d) = detail.get_untracked() else {
             return;
         };
         let title = edit_title.get_untracked().trim().to_string();
         if title.is_empty() {
-            fb.fail("Contract title is required.");
+            edit_fb.fail("Contract title is required.");
             return;
         }
         let start_date =
             match NaiveDate::parse_from_str(edit_start.get_untracked().trim(), "%Y-%m-%d") {
                 Ok(dt) => dt,
                 Err(_) => {
-                    fb.fail("Start date must use YYYY-MM-DD.");
+                    edit_fb.fail("Start date must use YYYY-MM-DD.");
                     return;
                 }
             };
@@ -706,7 +772,7 @@ pub fn FieldContractDetailPage() -> impl IntoView {
             Some(raw) => match NaiveDate::parse_from_str(&raw, "%Y-%m-%d") {
                 Ok(dt) => Some(dt),
                 Err(_) => {
-                    fb.fail("End date must use YYYY-MM-DD.");
+                    edit_fb.fail("End date must use YYYY-MM-DD.");
                     return;
                 }
             },
@@ -716,7 +782,7 @@ pub fn FieldContractDetailPage() -> impl IntoView {
         for row in edit_templates.get_untracked() {
             let t_title = row.title.get_untracked().trim().to_string();
             if t_title.is_empty() {
-                fb.fail("Every visit template requires a title.");
+                edit_fb.fail("Every visit template requires a title.");
                 return;
             }
             let interval = parse_i32("Interval", &row.interval_n.get_untracked(), 1)
@@ -726,26 +792,47 @@ pub fn FieldContractDetailPage() -> impl IntoView {
                 parse_i32("Lead days", &row.lead_days.get_untracked(), 14).unwrap_or(14);
             let anchor =
                 NaiveDate::parse_from_str(row.anchor_date.get_untracked().trim(), "%Y-%m-%d").ok();
-            let months: Vec<i32> = row
-                .months
-                .get_untracked()
-                .split(',')
-                .filter_map(|p| p.trim().parse::<i32>().ok())
-                .filter(|m| (1..=12).contains(m))
-                .collect();
+            let months_raw = row.months.get_untracked();
+            let mut months = Vec::new();
+            if !months_raw.trim().is_empty() {
+                for part in months_raw.split(',') {
+                    let trimmed = part.trim();
+                    let Ok(m) = trimmed.parse::<i32>() else {
+                        edit_fb.fail(format!(
+                            "Invalid month '{trimmed}' in \"{t_title}\". Use comma-separated numbers 1-12."
+                        ));
+                        return;
+                    };
+                    if !(1..=12).contains(&m) {
+                        edit_fb.fail(format!(
+                            "Month '{m}' in \"{t_title}\" must be between 1 and 12."
+                        ));
+                        return;
+                    }
+                    months.push(m);
+                }
+            }
+            let recurrence = row.recurrence.get_untracked();
+            if recurrence == "months_list" && months.is_empty() {
+                edit_fb.fail(format!(
+                    "Provide at least one month (1-12) for \"{t_title}\" when recurrence is Months list."
+                ));
+                return;
+            }
             templates.push(TemplateInput {
                 id: row.id,
                 kind: Some(row.kind.get_untracked()),
                 title: t_title,
-                instructions: None,
-                tasks: None,
-                recurrence: row.recurrence.get_untracked(),
+                instructions: (!row.instructions.is_empty()).then_some(row.instructions.clone()),
+                tasks: (!row.tasks.is_empty()).then_some(row.tasks.clone()),
+                recurrence,
                 interval_n: Some(interval),
                 months: (!months.is_empty()).then_some(months),
                 anchor_date: anchor,
                 lead_days: Some(lead_days),
-                technician_ids: None,
-                estimated_minutes: None,
+                technician_ids: (!row.technician_ids.is_empty())
+                    .then_some(row.technician_ids.clone()),
+                estimated_minutes: row.estimated_minutes,
                 active: Some(row.active.get_untracked()),
             });
         }
@@ -769,21 +856,23 @@ pub fn FieldContractDetailPage() -> impl IntoView {
         };
         let id = d.id;
         busy.set(true);
-        fb.clear();
         spawn_api(
             ctx,
             move |client| async move { client.update_field_contract(id, &body).await },
             move |res| {
                 set_alive(busy, false);
-                edit_open.set(false);
+                if contract_id.get_untracked() != Some(id) {
+                    return;
+                }
                 match res {
                     Ok(updated) => {
+                        edit_open.set(false);
                         detail.set(Some(updated));
                         fb.ok("Saved contract changes.");
                         reload.update(|n| *n = n.wrapping_add(1));
                     }
                     Err(err) => {
-                        fb.fail(err.user_message());
+                        edit_fb.fail(err.user_message());
                     }
                 }
             },
@@ -804,12 +893,13 @@ pub fn FieldContractDetailPage() -> impl IntoView {
                 when=move || !loading.get()
                 fallback=|| view! { <p class="tc-muted">"Loading contract…"</p> }
             >
-                {move || detail.get().map(|d| {
+                {move || detail.get().filter(|d| Some(d.id) == contract_id.get()).map(|d| {
                     let can_act = matches!(d.status.as_str(), "draft" | "suspended");
                     let can_susp = d.status == "active";
                     let can_end = d.status != "ended";
                     let st_cls = contract_status_badge_class(&d.status);
                     let cid = d.customer_id;
+                    let did = d.id;
 
                     view! {
                         <>
@@ -882,6 +972,14 @@ pub fn FieldContractDetailPage() -> impl IntoView {
                             <div class="tc-card" data-target="contract-upcoming-card">
                                 <h2 class="tc-page-title" style="font-size: 16px; margin: 0 0 var(--space-sm);">"Upcoming Visits"</h2>
                                 {move || {
+                                    if let Some(err) = upcoming_error.get() {
+                                        return view! {
+                                            <div class="tc-toolbar" data-target="contract-upcoming-error">
+                                                <span class="tc-muted">{err}</span>
+                                                <button type="button" class="tc-btn tc-btn-sm" on:click=move |_| load_upcoming.run(did)>"Retry"</button>
+                                            </div>
+                                        }.into_any();
+                                    }
                                     let up = upcoming.get();
                                     if up.is_empty() {
                                         view! { <p class="tc-muted">"No upcoming visits in the next 12 months."</p> }.into_any()
@@ -913,6 +1011,14 @@ pub fn FieldContractDetailPage() -> impl IntoView {
                             <div class="tc-card" data-target="contract-jobs-card">
                                 <h2 class="tc-page-title" style="font-size: 16px; margin: 0 0 var(--space-sm);">"Generated Jobs"</h2>
                                 {move || {
+                                    if let Some(err) = jobs_error.get() {
+                                        return view! {
+                                            <div class="tc-toolbar" data-target="contract-jobs-error">
+                                                <span class="tc-muted">{err}</span>
+                                                <button type="button" class="tc-btn tc-btn-sm" on:click=move |_| load_jobs.run(did)>"Retry"</button>
+                                            </div>
+                                        }.into_any();
+                                    }
                                     let jlist = jobs.get();
                                     if jlist.is_empty() {
                                         view! { <p class="tc-muted">"No jobs generated yet."</p> }.into_any()
@@ -953,6 +1059,7 @@ pub fn FieldContractDetailPage() -> impl IntoView {
                 on_close=Callback::new(move |()| edit_open.set(false))
                 target="contract-edit-modal"
             >
+                <FeedbackView fb=edit_fb prefix="contract-edit" />
                 <form class="tc-form" on:submit=submit_edit>
                     <label class="tc-field">
                         <span>"Title *"</span>

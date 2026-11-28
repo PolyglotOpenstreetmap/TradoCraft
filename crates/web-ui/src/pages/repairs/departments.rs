@@ -53,7 +53,7 @@ pub fn RepairDepartmentsPage() -> impl IntoView {
     let can_list_users = Memo::new(move |_| {
         ctx.session.with(|s| {
             s.as_ref()
-                .is_some_and(|a| a.me.has_permission("admin.users"))
+                .is_some_and(|a| a.me.has_permission("users.admin"))
         })
     });
 

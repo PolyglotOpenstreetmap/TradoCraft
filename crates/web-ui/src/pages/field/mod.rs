@@ -618,7 +618,7 @@ pub fn FieldJobsPage() -> impl IntoView {
                     </div>
                     <div class="tc-form-row">
                         <label class="tc-field">
-                            <span>"Scheduled start (optional)"</span>
+                            <span>"Scheduled start (UTC, optional)"</span>
                             <input
                                 class="tc-input"
                                 type="datetime-local"
@@ -628,7 +628,7 @@ pub fn FieldJobsPage() -> impl IntoView {
                             />
                         </label>
                         <label class="tc-field">
-                            <span>"Scheduled end (optional)"</span>
+                            <span>"Scheduled end (UTC, optional)"</span>
                             <input
                                 class="tc-input"
                                 type="datetime-local"

@@ -80,6 +80,9 @@ pub fn RepairDetailPage() -> impl IntoView {
     // Findings form
     let findings_text = RwSignal::new(String::new());
     let diagnosis_text = RwSignal::new(String::new());
+    let findings_saved = RwSignal::new(String::new());
+    let diagnosis_saved = RwSignal::new(String::new());
+    let findings_loaded_id = RwSignal::new(Option::<Uuid>::None);
 
     // Note form
     let note_text = RwSignal::new(String::new());
@@ -131,8 +134,21 @@ pub fn RepairDetailPage() -> impl IntoView {
     });
 
     let apply_detail = move |d: RepairDetail| {
-        findings_text.set(d.repair.findings.clone());
-        diagnosis_text.set(d.repair.diagnosis.clone());
+        let same_repair = findings_loaded_id.get_untracked() == Some(d.repair.id);
+        if !same_repair {
+            findings_loaded_id.set(Some(d.repair.id));
+            findings_text.set(d.repair.findings.clone());
+            diagnosis_text.set(d.repair.diagnosis.clone());
+        } else {
+            if findings_text.get_untracked() == findings_saved.get_untracked() {
+                findings_text.set(d.repair.findings.clone());
+            }
+            if diagnosis_text.get_untracked() == diagnosis_saved.get_untracked() {
+                diagnosis_text.set(d.repair.diagnosis.clone());
+            }
+        }
+        findings_saved.set(d.repair.findings.clone());
+        diagnosis_saved.set(d.repair.diagnosis.clone());
         detail.set(Some(d));
     };
 
@@ -344,6 +360,10 @@ pub fn RepairDetailPage() -> impl IntoView {
                 set_alive(busy, false);
                 match res {
                     Ok(updated) => {
+                        findings_saved.set(updated.repair.findings.clone());
+                        diagnosis_saved.set(updated.repair.diagnosis.clone());
+                        findings_text.set(updated.repair.findings.clone());
+                        diagnosis_text.set(updated.repair.diagnosis.clone());
                         apply_detail(updated);
                         fb.ok("Saved findings & diagnosis.");
                     }

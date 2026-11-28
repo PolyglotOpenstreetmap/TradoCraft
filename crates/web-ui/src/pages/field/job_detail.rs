@@ -105,9 +105,46 @@ pub fn FieldJobDetailPage() -> impl IntoView {
         })
     });
 
+    let units_error = RwSignal::new(Option::<String>::None);
+    let modal_fb = Feedback::new();
+
+    let load_units = Callback::new(move |cid: Uuid| {
+        units_error.set(None);
+        spawn_api(
+            ctx,
+            move |client| async move { client.list_customer_equipment(cid).await },
+            move |res| {
+                let matches_job = detail.get_untracked().is_some_and(|d| {
+                    Some(d.job.id) == job_id.get_untracked() && d.job.customer_id == cid
+                });
+                if !matches_job {
+                    return;
+                }
+                match res {
+                    Ok(units) => {
+                        units_error.set(None);
+                        customer_units.set(units);
+                    }
+                    Err(err) => {
+                        units_error.set(Some(err.user_message()));
+                    }
+                }
+            },
+        );
+    });
+
     Effect::new(move |_| {
         let _tick = reload.get();
-        let Some(id) = job_id.get() else {
+        let id_opt = job_id.get();
+        detail.set(None);
+        customer_units.set(Vec::new());
+        units_error.set(None);
+        complete_open.set(false);
+        cancel_open.set(false);
+        decline_open.set(false);
+        edit_open.set(false);
+        modal_fb.clear();
+        let Some(id) = id_opt else {
             return;
         };
         if !can_read.get() {
@@ -117,23 +154,17 @@ pub fn FieldJobDetailPage() -> impl IntoView {
         loading.set(true);
         spawn_api(
             ctx,
-            move |client| async move {
-                let d = client.get_field_job(id).await?;
-                let units = client
-                    .list_customer_equipment(d.job.customer_id)
-                    .await
-                    .unwrap_or_default();
-                Ok::<_, tradocraft_api_client::ApiError>((d, units))
-            },
+            move |client| async move { client.get_field_job(id).await },
             move |res| {
-                if !guard.is_current(token) {
+                if !guard.is_current(token) || job_id.get_untracked() != Some(id) {
                     return;
                 }
                 set_alive(loading, false);
                 match res {
-                    Ok((d, units)) => {
+                    Ok(d) => {
+                        let cid = d.job.customer_id;
                         detail.set(Some(d));
-                        customer_units.set(units);
+                        load_units.run(cid);
                     }
                     Err(err) => {
                         fb.fail(err.user_message());
@@ -198,25 +229,28 @@ pub fn FieldJobDetailPage() -> impl IntoView {
         };
         let notes = complete_notes.get_untracked().trim().to_string();
         if notes.is_empty() {
-            fb.fail("Completion notes are required.");
+            modal_fb.fail("Completion notes are required.");
             return;
         }
         let body = CompleteInput { notes };
         busy.set(true);
-        fb.clear();
+        modal_fb.clear();
         spawn_api(
             ctx,
             move |client| async move { client.complete_field_job(id, &body).await },
             move |res| {
                 set_alive(busy, false);
-                complete_open.set(false);
+                if job_id.get_untracked() != Some(id) {
+                    return;
+                }
                 match res {
                     Ok(updated) => {
+                        complete_open.set(false);
                         detail.set(Some(updated));
                         fb.ok("Completed field job.");
                     }
                     Err(err) => {
-                        fb.fail(err.user_message());
+                        modal_fb.fail(err.user_message());
                     }
                 }
             },
@@ -232,20 +266,23 @@ pub fn FieldJobDetailPage() -> impl IntoView {
             reason: opt_trimmed(&cancel_reason.get_untracked()),
         };
         busy.set(true);
-        fb.clear();
+        modal_fb.clear();
         spawn_api(
             ctx,
             move |client| async move { client.cancel_field_job(id, &body).await },
             move |res| {
                 set_alive(busy, false);
-                cancel_open.set(false);
+                if job_id.get_untracked() != Some(id) {
+                    return;
+                }
                 match res {
                     Ok(updated) => {
+                        cancel_open.set(false);
                         detail.set(Some(updated));
                         fb.ok("Cancelled field job.");
                     }
                     Err(err) => {
-                        fb.fail(err.user_message());
+                        modal_fb.fail(err.user_message());
                     }
                 }
             },
@@ -312,20 +349,23 @@ pub fn FieldJobDetailPage() -> impl IntoView {
         };
         let id = d.job.id;
         busy.set(true);
-        fb.clear();
+        modal_fb.clear();
         spawn_api(
             ctx,
             move |client| async move { client.update_field_job(id, &body).await },
             move |res| {
                 set_alive(busy, false);
-                edit_open.set(false);
+                if job_id.get_untracked() != Some(id) {
+                    return;
+                }
                 match res {
                     Ok(updated) => {
+                        edit_open.set(false);
                         detail.set(Some(updated));
                         fb.ok("Saved job changes.");
                     }
                     Err(err) => {
-                        fb.fail(err.user_message());
+                        modal_fb.fail(err.user_message());
                     }
                 }
             },
@@ -697,7 +737,7 @@ pub fn FieldJobDetailPage() -> impl IntoView {
         };
         let reason = decline_reason.get_untracked().trim().to_string();
         if reason.is_empty() {
-            fb.fail("Decline reason is required.");
+            modal_fb.fail("Decline reason is required.");
             return;
         }
         let body = DeclinedInput {
@@ -705,20 +745,23 @@ pub fn FieldJobDetailPage() -> impl IntoView {
             reason,
         };
         busy.set(true);
-        fb.clear();
+        modal_fb.clear();
         spawn_api(
             ctx,
             move |client| async move { client.decline_field_job_signature(id, &body).await },
             move |res| {
                 set_alive(busy, false);
-                decline_open.set(false);
+                if job_id.get_untracked() != Some(id) {
+                    return;
+                }
                 match res {
                     Ok(updated) => {
+                        decline_open.set(false);
                         detail.set(Some(updated));
                         fb.ok("Recorded signature refusal.");
                     }
                     Err(err) => {
-                        fb.fail(err.user_message());
+                        modal_fb.fail(err.user_message());
                     }
                 }
             },
@@ -781,7 +824,7 @@ pub fn FieldJobDetailPage() -> impl IntoView {
                 when=move || !loading.get()
                 fallback=|| view! { <p class="tc-muted">"Loading field job…"</p> }
             >
-                {move || detail.get().map(|d| {
+                {move || detail.get().filter(|d| Some(d.job.id) == job_id.get()).map(|d| {
                     let j = d.job.clone();
                     let jid = j.id;
                     let jnum = j.number.clone();
@@ -976,6 +1019,7 @@ pub fn FieldJobDetailPage() -> impl IntoView {
                                         <input
                                             class="tc-input"
                                             type="datetime-local"
+                                            title="UTC start time"
                                             style="width: auto;"
                                             data-target="field-worklog-start"
                                             prop:value=move || log_start.get()
@@ -984,6 +1028,7 @@ pub fn FieldJobDetailPage() -> impl IntoView {
                                         <input
                                             class="tc-input"
                                             type="datetime-local"
+                                            title="UTC end time"
                                             style="width: auto;"
                                             data-target="field-worklog-end"
                                             prop:value=move || log_end.get()
@@ -1104,6 +1149,18 @@ pub fn FieldJobDetailPage() -> impl IntoView {
 
                             <div class="tc-card" data-target="field-job-equipment">
                                 <h2 class="tc-page-title" style="font-size: 16px; margin: 0 0 var(--space-sm);">"Equipment Serviced"</h2>
+                                {move || units_error.get().map(|err| view! {
+                                    <div class="tc-toolbar" style="margin-bottom: var(--space-sm);" data-target="field-job-units-error">
+                                        <span class="tc-muted">{format!("Could not load customer equipment: {err}")}</span>
+                                        <button
+                                            type="button"
+                                            class="tc-btn tc-btn-sm"
+                                            on:click=move |_| load_units.run(cid)
+                                        >
+                                            "Retry"
+                                        </button>
+                                    </div>
+                                })}
                                 <Show when=move || !is_closed && (can_work.get() || can_plan.get()) && !customer_units.with(|u| u.is_empty())>
                                     <form class="tc-toolbar" on:submit=add_equipment style="margin-bottom: var(--space-sm);">
                                         <select
@@ -1158,9 +1215,14 @@ pub fn FieldJobDetailPage() -> impl IntoView {
                                                 prop:value=move || photo_caption.get()
                                                 on:input=move |ev| photo_caption.set(event_target_value(&ev))
                                             />
-                                            <label class="tc-btn tc-btn-sm" style="cursor: pointer;">
+                                            <label class="tc-btn tc-btn-sm" style="position: relative; cursor: pointer;">
                                                 "Upload photo"
-                                                <input type="file" accept="image/*" style="display: none;" on:change=on_upload_photo />
+                                                <input
+                                                    type="file"
+                                                    accept="image/*"
+                                                    style="position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;"
+                                                    on:change=on_upload_photo
+                                                />
                                             </label>
                                         </div>
                                     </Show>
@@ -1213,9 +1275,14 @@ pub fn FieldJobDetailPage() -> impl IntoView {
                                                 prop:value=move || sig_signer.get()
                                                 on:input=move |ev| sig_signer.set(event_target_value(&ev))
                                             />
-                                            <label class="tc-btn tc-btn-sm" style="cursor: pointer;">
+                                            <label class="tc-btn tc-btn-sm" style="position: relative; cursor: pointer;">
                                                 "Upload PNG signature"
-                                                <input type="file" accept="image/png" style="display: none;" on:change=on_upload_signature />
+                                                <input
+                                                    type="file"
+                                                    accept="image/png"
+                                                    style="position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;"
+                                                    on:change=on_upload_signature
+                                                />
                                             </label>
                                             <button
                                                 type="button"
@@ -1274,6 +1341,7 @@ pub fn FieldJobDetailPage() -> impl IntoView {
                 on_close=Callback::new(move |()| complete_open.set(false))
                 target="field-job-complete-modal"
             >
+                <FeedbackView fb=modal_fb prefix="field-complete" />
                 <form class="tc-form" on:submit=submit_complete>
                     <label class="tc-field">
                         <span>"Completion notes *"</span>
@@ -1299,6 +1367,7 @@ pub fn FieldJobDetailPage() -> impl IntoView {
                 on_close=Callback::new(move |()| cancel_open.set(false))
                 target="field-job-cancel-modal"
             >
+                <FeedbackView fb=modal_fb prefix="field-cancel" />
                 <form class="tc-form" on:submit=submit_cancel>
                     <label class="tc-field">
                         <span>"Cancellation reason"</span>
@@ -1323,6 +1392,7 @@ pub fn FieldJobDetailPage() -> impl IntoView {
                 on_close=Callback::new(move |()| decline_open.set(false))
                 target="field-sig-decline-modal"
             >
+                <FeedbackView fb=modal_fb prefix="field-sig-decline" />
                 <form class="tc-form" on:submit=submit_decline>
                     <label class="tc-field">
                         <span>"Contact / signer name (optional)"</span>
@@ -1358,6 +1428,7 @@ pub fn FieldJobDetailPage() -> impl IntoView {
                 on_close=Callback::new(move |()| edit_open.set(false))
                 target="field-job-edit-modal"
             >
+                <FeedbackView fb=modal_fb prefix="field-edit" />
                 <form class="tc-form" on:submit=submit_edit>
                     <label class="tc-field">
                         <span>"Title *"</span>
@@ -1402,7 +1473,7 @@ pub fn FieldJobDetailPage() -> impl IntoView {
                     </label>
                     <div class="tc-form-row">
                         <label class="tc-field">
-                            <span>"Scheduled start"</span>
+                            <span>"Scheduled start (UTC)"</span>
                             <input
                                 class="tc-input"
                                 type="datetime-local"
@@ -1411,7 +1482,7 @@ pub fn FieldJobDetailPage() -> impl IntoView {
                             />
                         </label>
                         <label class="tc-field">
-                            <span>"Scheduled end"</span>
+                            <span>"Scheduled end (UTC)"</span>
                             <input
                                 class="tc-input"
                                 type="datetime-local"

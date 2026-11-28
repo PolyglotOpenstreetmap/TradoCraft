@@ -28,6 +28,7 @@ pub fn CustomerEquipmentPage() -> impl IntoView {
 
     let customer = RwSignal::new(Option::<Customer>::None);
     let equipment = RwSignal::new(Vec::<CustomerEquipment>::new());
+    let loaded_for = RwSignal::new(Option::<Uuid>::None);
     let loading = RwSignal::new(false);
     let fb = Feedback::new();
     let guard = RequestGuard::new();
@@ -40,7 +41,12 @@ pub fn CustomerEquipmentPage() -> impl IntoView {
     });
 
     Effect::new(move |_| {
-        let Some(cid) = customer_id.get() else {
+        let cid_opt = customer_id.get();
+        customer.set(None);
+        equipment.set(Vec::new());
+        loaded_for.set(None);
+        fb.clear();
+        let Some(cid) = cid_opt else {
             return;
         };
         if !can_read.get() {
@@ -56,7 +62,7 @@ pub fn CustomerEquipmentPage() -> impl IntoView {
                 Ok::<_, tradocraft_api_client::ApiError>((cust, units))
             },
             move |res| {
-                if !guard.is_current(token) {
+                if !guard.is_current(token) || customer_id.get_untracked() != Some(cid) {
                     return;
                 }
                 set_alive(loading, false);
@@ -64,6 +70,7 @@ pub fn CustomerEquipmentPage() -> impl IntoView {
                     Ok((cust, units)) => {
                         customer.set(cust);
                         equipment.set(units);
+                        loaded_for.set(Some(cid));
                     }
                     Err(err) => {
                         fb.fail(err.user_message());
@@ -83,7 +90,16 @@ pub fn CustomerEquipmentPage() -> impl IntoView {
                         </A>
                     </div>
                     <h1 class="tc-page-title">
-                        {move || customer.get().map(|c| format!("Equipment · {}", c.name)).unwrap_or_else(|| "Customer Equipment".to_string())}
+                        {move || {
+                            if loaded_for.get() == customer_id.get() {
+                                customer
+                                    .get()
+                                    .map(|c| format!("Equipment · {}", c.name))
+                                    .unwrap_or_else(|| "Customer Equipment".to_string())
+                            } else {
+                                "Customer Equipment".to_string()
+                            }
+                        }}
                     </h1>
                     <p class="tc-page-subtitle">"Installed serialized units, warranty dates, and field service history."</p>
                 </div>
@@ -95,6 +111,10 @@ pub fn CustomerEquipmentPage() -> impl IntoView {
                 when=move || !loading.get()
                 fallback=|| view! { <p class="tc-muted">"Loading equipment…"</p> }
             >
+                <Show
+                    when=move || loaded_for.get() == customer_id.get() && customer_id.get().is_some()
+                    fallback=|| ()
+                >
                 <Show
                     when=move || equipment.with(|list| !list.is_empty())
                     fallback=|| view! {
@@ -165,6 +185,7 @@ pub fn CustomerEquipmentPage() -> impl IntoView {
                             }
                         />
                     </div>
+                </Show>
                 </Show>
             </Show>
         </div>

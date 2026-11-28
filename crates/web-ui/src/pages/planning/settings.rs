@@ -104,8 +104,11 @@ pub fn PlanningSettingsPage() -> impl IntoView {
     let active_tab = RwSignal::new("general".to_string());
     let fb = Feedback::new();
     let loading = RwSignal::new(false);
-    let busy = RwSignal::new(false);
+    let busy_count = RwSignal::new(0_u32);
+    let busy = Signal::derive(move || busy_count.get() > 0);
 
+    let settings_loaded = RwSignal::new(false);
+    let settings_error = RwSignal::new(Option::<String>::None);
     let buffer_input = RwSignal::new(String::from("15"));
     let default_minutes_input = RwSignal::new(String::from("120"));
     let timezone_input = RwSignal::new(String::from("Europe/Brussels"));
@@ -117,6 +120,9 @@ pub fn PlanningSettingsPage() -> impl IntoView {
     // Working hours editor state
     let hours_target_user = RwSignal::new(String::new());
     let hours_slots = RwSignal::new(Vec::<EditableSlot>::new());
+    let hours_loading = RwSignal::new(false);
+    let hours_loaded_for = RwSignal::new(Option::<String>::None);
+    let hours_guard = RequestGuard::new();
 
     // Absences form state
     let abs_editing_id = RwSignal::new(Option::<Uuid>::None);
@@ -135,6 +141,9 @@ pub fn PlanningSettingsPage() -> impl IntoView {
     // Technician skills assignment state
     let tech_skill_user = RwSignal::new(String::new());
     let tech_skills = RwSignal::new(Vec::<UserSkill>::new());
+    let tech_skills_loading = RwSignal::new(false);
+    let tech_skills_loaded_for = RwSignal::new(Option::<Uuid>::None);
+    let tech_skills_guard = RequestGuard::new();
     let add_skill_id = RwSignal::new(String::new());
     let add_skill_level = RwSignal::new("2".to_string());
 
@@ -167,7 +176,37 @@ pub fn PlanningSettingsPage() -> impl IntoView {
         }
     });
 
+    let load_settings = Callback::new(move |_| {
+        if !can_read() {
+            return;
+        }
+        settings_error.set(None);
+        busy_count.try_update(|c| *c = c.saturating_add(1));
+        spawn_api(
+            ctx,
+            move |client| async move { client.get_planning_settings().await },
+            move |res| {
+                busy_count.try_update(|c| *c = c.saturating_sub(1));
+                match res {
+                    Ok(cfg) => {
+                        set_alive(buffer_input, cfg.travel_buffer_minutes.to_string());
+                        set_alive(default_minutes_input, cfg.default_job_minutes.to_string());
+                        set_alive(timezone_input, cfg.timezone);
+                        set_alive(settings_loaded, true);
+                        set_alive(settings_error, None);
+                    }
+                    Err(err) => {
+                        set_alive(settings_loaded, false);
+                        set_alive(settings_error, Some(err.to_string()));
+                    }
+                }
+            },
+        );
+    });
+
     let load_working_hours = Callback::new(move |target: String| {
+        set_alive(hours_slots, Vec::new());
+        set_alive(hours_loaded_for, None);
         let parsed_uid = if target.is_empty() {
             None
         } else {
@@ -177,7 +216,10 @@ pub fn PlanningSettingsPage() -> impl IntoView {
             }
         };
         let defaults = parsed_uid.is_none();
-        set_alive(busy, true);
+        let seq = hours_guard.bump();
+        let target_check = target.clone();
+        set_alive(hours_loading, true);
+        busy_count.try_update(|c| *c = c.saturating_add(1));
         spawn_api(
             ctx,
             move |client| async move {
@@ -189,12 +231,20 @@ pub fn PlanningSettingsPage() -> impl IntoView {
                     .await
             },
             move |res| {
-                set_alive(busy, false);
+                busy_count.try_update(|c| *c = c.saturating_sub(1));
+                if !hours_guard.is_current(seq)
+                    || hours_target_user.try_get_untracked().unwrap_or_default() != target_check
+                {
+                    return;
+                }
+                set_alive(hours_loading, false);
                 match res {
                     Ok(rows) => {
                         set_alive(hours_slots, slots_from_hours(rows));
+                        set_alive(hours_loaded_for, Some(target_check));
                     }
                     Err(err) => {
+                        set_alive(hours_loaded_for, None);
                         fb.fail(err.to_string());
                     }
                 }
@@ -203,21 +253,34 @@ pub fn PlanningSettingsPage() -> impl IntoView {
     });
 
     let load_user_skills = Callback::new(move |user_str: String| {
+        set_alive(tech_skills, Vec::new());
+        set_alive(tech_skills_loaded_for, None);
         let Ok(uid) = Uuid::parse_str(&user_str) else {
-            set_alive(tech_skills, Vec::new());
+            set_alive(tech_skills_loading, false);
             return;
         };
-        set_alive(busy, true);
+        let seq = tech_skills_guard.bump();
+        let user_check = user_str.clone();
+        set_alive(tech_skills_loading, true);
+        busy_count.try_update(|c| *c = c.saturating_add(1));
         spawn_api(
             ctx,
             move |client| async move { client.list_user_skills(uid).await },
             move |res| {
-                set_alive(busy, false);
+                busy_count.try_update(|c| *c = c.saturating_sub(1));
+                if !tech_skills_guard.is_current(seq)
+                    || tech_skill_user.try_get_untracked().unwrap_or_default() != user_check
+                {
+                    return;
+                }
+                set_alive(tech_skills_loading, false);
                 match res {
                     Ok(list) => {
                         set_alive(tech_skills, list);
+                        set_alive(tech_skills_loaded_for, Some(uid));
                     }
                     Err(err) => {
+                        set_alive(tech_skills_loaded_for, None);
                         fb.fail(err.to_string());
                     }
                 }
@@ -227,7 +290,7 @@ pub fn PlanningSettingsPage() -> impl IntoView {
 
     let load_absences = Callback::new(move |_| {
         let uid = Uuid::parse_str(abs_filter_user.get_untracked().trim()).ok();
-        set_alive(busy, true);
+        busy_count.try_update(|c| *c = c.saturating_add(1));
         spawn_api(
             ctx,
             move |client| async move {
@@ -240,7 +303,7 @@ pub fn PlanningSettingsPage() -> impl IntoView {
                     .await
             },
             move |res| {
-                set_alive(busy, false);
+                busy_count.try_update(|c| *c = c.saturating_sub(1));
                 match res {
                     Ok(list) => {
                         set_alive(absences, list);
@@ -257,6 +320,7 @@ pub fn PlanningSettingsPage() -> impl IntoView {
         if !can_read() {
             return;
         }
+        load_settings.run(());
         let seq = guard.bump();
         let today = today_date();
         let to = today + chrono::Days::new(6);
@@ -264,7 +328,6 @@ pub fn PlanningSettingsPage() -> impl IntoView {
         spawn_api(
             ctx,
             move |client| async move {
-                let cfg = client.get_planning_settings().await?;
                 let skill_list = client.list_skills().await?;
                 let abs_list = client.list_absences(&AbsenceParams::default()).await?;
                 let hours_list = client
@@ -276,7 +339,7 @@ pub fn PlanningSettingsPage() -> impl IntoView {
                 let board: Board = client
                     .get_planning_board(&BoardParams { from: today, to })
                     .await?;
-                Ok((cfg, skill_list, abs_list, hours_list, board))
+                Ok((skill_list, abs_list, hours_list, board))
             },
             move |res| {
                 set_alive(loading, false);
@@ -284,10 +347,7 @@ pub fn PlanningSettingsPage() -> impl IntoView {
                     return;
                 }
                 match res {
-                    Ok((cfg, skill_list, abs_list, hours_list, board)) => {
-                        set_alive(buffer_input, cfg.travel_buffer_minutes.to_string());
-                        set_alive(default_minutes_input, cfg.default_job_minutes.to_string());
-                        set_alive(timezone_input, cfg.timezone);
+                    Ok((skill_list, abs_list, hours_list, board)) => {
                         set_alive(skills, skill_list);
                         set_alive(absences, abs_list);
                         if hours_target_user
@@ -296,6 +356,7 @@ pub fn PlanningSettingsPage() -> impl IntoView {
                             .is_empty()
                         {
                             set_alive(hours_slots, slots_from_hours(hours_list));
+                            set_alive(hours_loaded_for, Some(String::new()));
                         }
                         if abs_user_id
                             .try_get_untracked()
@@ -314,6 +375,7 @@ pub fn PlanningSettingsPage() -> impl IntoView {
                             if let Some(first) = board.technicians.first() {
                                 set_alive(tech_skill_user, first.user_id.to_string());
                                 set_alive(tech_skills, first.skills.clone());
+                                set_alive(tech_skills_loaded_for, Some(first.user_id));
                             }
                         }
                         set_alive(technicians, board.technicians);
@@ -362,12 +424,12 @@ pub fn PlanningSettingsPage() -> impl IntoView {
             default_job_minutes: default_mins,
             timezone: tz,
         };
-        set_alive(busy, true);
+        busy_count.try_update(|c| *c = c.saturating_add(1));
         spawn_api(
             ctx,
             move |client| async move { client.update_planning_settings(&input).await },
             move |res| {
-                set_alive(busy, false);
+                busy_count.try_update(|c| *c = c.saturating_sub(1));
                 match res {
                     Ok(saved) => {
                         set_alive(buffer_input, saved.travel_buffer_minutes.to_string());
@@ -386,6 +448,10 @@ pub fn PlanningSettingsPage() -> impl IntoView {
     let save_working_hours = move |_: leptos::ev::MouseEvent| {
         fb.clear();
         let target = hours_target_user.get_untracked();
+        if hours_loaded_for.get_untracked().as_deref() != Some(target.as_str()) {
+            fb.fail("Working hours are still loading for this target.");
+            return;
+        }
         let uid = if target.is_empty() {
             None
         } else {
@@ -423,15 +489,22 @@ pub fn PlanningSettingsPage() -> impl IntoView {
             user_id: uid,
             slots,
         };
-        set_alive(busy, true);
+        let target_check = target;
+        let seq = hours_guard.bump();
+        busy_count.try_update(|c| *c = c.saturating_add(1));
         spawn_api(
             ctx,
             move |client| async move { client.set_working_hours(&input).await },
             move |res| {
-                set_alive(busy, false);
+                busy_count.try_update(|c| *c = c.saturating_sub(1));
+                let still_same = hours_guard.is_current(seq)
+                    && hours_target_user.try_get_untracked().unwrap_or_default() == target_check;
                 match res {
                     Ok(saved) => {
-                        set_alive(hours_slots, slots_from_hours(saved));
+                        if still_same {
+                            set_alive(hours_slots, slots_from_hours(saved));
+                            set_alive(hours_loaded_for, Some(target_check));
+                        }
                         fb.ok("Working hours saved.");
                     }
                     Err(err) => {
@@ -468,7 +541,7 @@ pub fn PlanningSettingsPage() -> impl IntoView {
             note: opt_trimmed(&abs_note.get_untracked()),
         };
         let editing = abs_editing_id.get_untracked();
-        set_alive(busy, true);
+        busy_count.try_update(|c| *c = c.saturating_add(1));
         spawn_api(
             ctx,
             move |client| async move {
@@ -481,7 +554,7 @@ pub fn PlanningSettingsPage() -> impl IntoView {
                 }
             },
             move |res| {
-                set_alive(busy, false);
+                busy_count.try_update(|c| *c = c.saturating_sub(1));
                 match res {
                     Ok(msg) => {
                         set_alive(abs_editing_id, None);
@@ -508,7 +581,7 @@ pub fn PlanningSettingsPage() -> impl IntoView {
         }
         let editing = skill_editing_id.get_untracked();
         let input = SkillInput { code, name };
-        set_alive(busy, true);
+        busy_count.try_update(|c| *c = c.saturating_add(1));
         spawn_api(
             ctx,
             move |client| async move {
@@ -523,7 +596,7 @@ pub fn PlanningSettingsPage() -> impl IntoView {
                 Ok((msg, refreshed))
             },
             move |res| {
-                set_alive(busy, false);
+                busy_count.try_update(|c| *c = c.saturating_sub(1));
                 match res {
                     Ok((msg, refreshed)) => {
                         set_alive(skills, refreshed);
@@ -542,11 +615,17 @@ pub fn PlanningSettingsPage() -> impl IntoView {
 
     let save_tech_skills = move |next_list: Vec<UserSkillInput>| {
         fb.clear();
-        let Ok(uid) = Uuid::parse_str(tech_skill_user.get_untracked().trim()) else {
+        let user_str = tech_skill_user.get_untracked();
+        let Ok(uid) = Uuid::parse_str(user_str.trim()) else {
             fb.fail("Select a technician first.");
             return;
         };
-        set_alive(busy, true);
+        if tech_skills_loaded_for.get_untracked() != Some(uid) {
+            fb.fail("Technician skills are still loading.");
+            return;
+        }
+        let seq = tech_skills_guard.bump();
+        busy_count.try_update(|c| *c = c.saturating_add(1));
         spawn_api(
             ctx,
             move |client| async move {
@@ -555,10 +634,14 @@ pub fn PlanningSettingsPage() -> impl IntoView {
                     .await
             },
             move |res| {
-                set_alive(busy, false);
+                busy_count.try_update(|c| *c = c.saturating_sub(1));
+                let still_same = tech_skills_guard.is_current(seq)
+                    && tech_skills_loaded_for.try_get_untracked().flatten() == Some(uid);
                 match res {
                     Ok(saved) => {
-                        set_alive(tech_skills, saved);
+                        if still_same {
+                            set_alive(tech_skills, saved);
+                        }
                         fb.ok("Technician skills updated.");
                     }
                     Err(err) => {
@@ -608,6 +691,12 @@ pub fn PlanningSettingsPage() -> impl IntoView {
                     "general" => view! {
                         <div class="tc-card" data-target="planning-settings-general">
                             <h2>"General Configuration"</h2>
+                            {move || settings_error.get().map(|err| view! {
+                                <div class="tc-inline-actions" style="margin-bottom: var(--space-sm);" data-target="planning-settings-error">
+                                    <span class="tc-muted">{err}</span>
+                                    <button type="button" class="tc-btn tc-btn-secondary" on:click=move |_| load_settings.run(())>"Retry"</button>
+                                </div>
+                            })}
                             <form class="tc-form" on:submit=save_settings>
                                 <div class="tc-grid-3">
                                     <label class="tc-field">
@@ -619,7 +708,7 @@ pub fn PlanningSettingsPage() -> impl IntoView {
                                             max="480"
                                             prop:value=move || buffer_input.get()
                                             on:input=move |ev| buffer_input.set(event_target_value(&ev))
-                                            disabled=move || !can_admin() || busy.get()
+                                            disabled=move || !can_admin() || !settings_loaded.get() || busy.get()
                                             data-target="planning-setting-buffer"
                                         />
                                     </label>
@@ -632,7 +721,7 @@ pub fn PlanningSettingsPage() -> impl IntoView {
                                             max="1440"
                                             prop:value=move || default_minutes_input.get()
                                             on:input=move |ev| default_minutes_input.set(event_target_value(&ev))
-                                            disabled=move || !can_admin() || busy.get()
+                                            disabled=move || !can_admin() || !settings_loaded.get() || busy.get()
                                             data-target="planning-setting-default-mins"
                                         />
                                     </label>
@@ -643,7 +732,7 @@ pub fn PlanningSettingsPage() -> impl IntoView {
                                             type="text"
                                             prop:value=move || timezone_input.get()
                                             on:input=move |ev| timezone_input.set(event_target_value(&ev))
-                                            disabled=move || !can_admin() || busy.get()
+                                            disabled=move || !can_admin() || !settings_loaded.get() || busy.get()
                                             data-target="planning-setting-timezone"
                                         />
                                     </label>
@@ -653,7 +742,7 @@ pub fn PlanningSettingsPage() -> impl IntoView {
                                         <button
                                             type="submit"
                                             class="tc-btn tc-btn-primary"
-                                            disabled=move || busy.get()
+                                            disabled=move || !settings_loaded.get() || busy.get()
                                             data-target="planning-setting-save"
                                         >
                                             "Save Settings"
@@ -672,6 +761,11 @@ pub fn PlanningSettingsPage() -> impl IntoView {
                                         <button
                                             type="button"
                                             class="tc-btn tc-btn-secondary"
+                                            disabled=move || {
+                                                hours_loading.get()
+                                                    || hours_loaded_for.get().as_deref() != Some(&hours_target_user.get())
+                                                    || busy.get()
+                                            }
                                             on:click=move |_| {
                                                 hours_slots.update(|list| {
                                                     list.push(EditableSlot {
@@ -688,7 +782,11 @@ pub fn PlanningSettingsPage() -> impl IntoView {
                                         <button
                                             type="button"
                                             class="tc-btn tc-btn-primary"
-                                            disabled=move || busy.get()
+                                            disabled=move || {
+                                                hours_loading.get()
+                                                    || hours_loaded_for.get().as_deref() != Some(&hours_target_user.get())
+                                                    || busy.get()
+                                            }
                                             on:click=save_working_hours
                                             data-target="planning-hours-save"
                                         >
@@ -967,22 +1065,22 @@ pub fn PlanningSettingsPage() -> impl IntoView {
                                                             class="tc-btn tc-btn-secondary"
                                                             disabled=move || busy.get()
                                                             on:click=move |_| {
-                                                                set_alive(busy, true);
+                                                                busy_count.try_update(|c| *c = c.saturating_add(1));
                                                                 spawn_api(
                                                                     ctx,
                                                                     move |client| async move {
                                                                         client.delete_absence(id_del).await
                                                                     },
                                                                     move |res| {
-                                                                        set_alive(busy, false);
+                                                                        busy_count.try_update(|c| *c = c.saturating_sub(1));
                                                                         match res {
                                                                             Ok(()) => {
                                                                                 fb.ok("Absence deleted.");
                                                                                 load_absences.run(());
                                                                             }
                                                                             Err(err) => {
-                        fb.fail(err.to_string());
-                    }
+                                                                                fb.fail(err.to_string());
+                                                                            }
                                                                         }
                                                                     },
                                                                 );
@@ -1080,9 +1178,15 @@ pub fn PlanningSettingsPage() -> impl IntoView {
                                                                 <button
                                                                     type="button"
                                                                     class="tc-btn tc-btn-secondary"
-                                                                    disabled=move || busy.get()
+                                                                    disabled=move || {
+                                                                        tech_skills_loading.get()
+                                                                            || tech_skills_loaded_for
+                                                                                .get()
+                                                                                .is_none_or(|u| u.to_string() != tech_skill_user.get())
+                                                                            || busy.get()
+                                                                    }
                                                                     on:click=move |_| {
-                                                                        set_alive(busy, true);
+                                                                        busy_count.try_update(|c| *c = c.saturating_add(1));
                                                                         spawn_api(
                                                                             ctx,
                                                                             move |client| async move {
@@ -1090,7 +1194,7 @@ pub fn PlanningSettingsPage() -> impl IntoView {
                                                                                 client.list_skills().await
                                                                             },
                                                                             move |res| {
-                                                                                set_alive(busy, false);
+                                                                                busy_count.try_update(|c| *c = c.saturating_sub(1));
                                                                                 match res {
                                                                                     Ok(list) => {
                                                                                         set_alive(skills, list);
@@ -1169,7 +1273,13 @@ pub fn PlanningSettingsPage() -> impl IntoView {
                                             <button
                                                 type="button"
                                                 class="tc-btn tc-btn-secondary"
-                                                disabled=move || busy.get()
+                                                disabled=move || {
+                                                    tech_skills_loading.get()
+                                                        || tech_skills_loaded_for
+                                                            .get()
+                                                            .is_none_or(|u| u.to_string() != tech_skill_user.get())
+                                                        || busy.get()
+                                                }
                                                 on:click=move |_| {
                                                     let Ok(sid) = Uuid::parse_str(add_skill_id.get_untracked().trim()) else {
                                                         fb.fail("Select a skill to assign.");
@@ -1221,7 +1331,13 @@ pub fn PlanningSettingsPage() -> impl IntoView {
                                                                 <button
                                                                     type="button"
                                                                     class="tc-btn tc-btn-secondary"
-                                                                    disabled=move || busy.get()
+                                                                    disabled=move || {
+                                                                        tech_skills_loading.get()
+                                                                            || tech_skills_loaded_for
+                                                                                .get()
+                                                                                .is_none_or(|u| u.to_string() != tech_skill_user.get())
+                                                                            || busy.get()
+                                                                    }
                                                                     on:click=move |_| {
                                                                         let next: Vec<UserSkillInput> = tech_skills
                                                                             .get_untracked()

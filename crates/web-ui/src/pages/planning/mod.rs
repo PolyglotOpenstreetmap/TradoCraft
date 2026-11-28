@@ -77,7 +77,6 @@ pub fn PlanningPage() -> impl IntoView {
 
     let board = RwSignal::new(Option::<Board>::None);
     let loading = RwSignal::new(false);
-    let busy = RwSignal::new(false);
     let fb = Feedback::new();
 
     // Scheduling modal state
@@ -87,8 +86,12 @@ pub fn PlanningPage() -> impl IntoView {
     let modal_end = RwSignal::new(String::new());
     let modal_required_skills = RwSignal::new(Vec::<Uuid>::new());
     let modal_conflicts = RwSignal::new(Vec::<Conflict>::new());
+    let modal_conflicts_for = RwSignal::new(Option::<(Uuid, String, String, Vec<Uuid>)>::None);
     let modal_suggestions = RwSignal::new(Vec::<SuggestionOut>::new());
     let modal_fb = Feedback::new();
+    let modal_busy_count = RwSignal::new(0_u32);
+    let modal_busy = Signal::derive(move || modal_busy_count.get() > 0);
+    let modal_guard = RequestGuard::new();
 
     let guard = RequestGuard::new();
 
@@ -137,6 +140,7 @@ pub fn PlanningPage() -> impl IntoView {
     let open_schedule_modal = Callback::new(move |job: BoardJob| {
         modal_fb.clear();
         modal_conflicts.set(Vec::new());
+        modal_conflicts_for.set(None);
         modal_suggestions.set(Vec::new());
         modal_tech_ids.set(job.technician_ids.clone());
         modal_required_skills.set(job.required_skill_ids.clone());
@@ -144,19 +148,28 @@ pub fn PlanningPage() -> impl IntoView {
             modal_start.set(format_datetime_local(job.scheduled_start));
             modal_end.set(format_datetime_local(job.scheduled_end));
         } else {
-            let day = from_date.get_untracked();
+            let day = board
+                .get_untracked()
+                .map(|b| b.from)
+                .unwrap_or_else(|| from_date.get_untracked());
             modal_start.set(format!("{day}T08:00"));
             modal_end.set(format!("{day}T10:00"));
         }
         let jid = job.id;
+        let token = modal_guard.bump();
         modal_job.set(Some(job));
 
-        set_alive(busy, true);
+        modal_busy_count.update(|c| *c = c.saturating_add(1));
         spawn_api(
             ctx,
             move |client| async move { client.list_job_skills(jid).await },
             move |res| {
-                set_alive(busy, false);
+                modal_busy_count.update(|c| *c = c.saturating_sub(1));
+                let is_active = modal_guard.is_current(token)
+                    && modal_job.get_untracked().is_some_and(|j| j.id == jid);
+                if !is_active {
+                    return;
+                }
                 match res {
                     Ok(req_skills) => {
                         let ids: Vec<Uuid> = req_skills.into_iter().map(|s: Skill| s.id).collect();
@@ -175,7 +188,9 @@ pub fn PlanningPage() -> impl IntoView {
         let Some(job) = modal_job.get_untracked() else {
             return;
         };
-        let start = match parse_datetime_local(&modal_start.get_untracked()) {
+        let raw_start = modal_start.get_untracked();
+        let raw_end = modal_end.get_untracked();
+        let start = match parse_datetime_local(&raw_start) {
             Ok(Some(dt)) => dt,
             Ok(None) => {
                 modal_fb.fail("Scheduled start is required.");
@@ -186,7 +201,7 @@ pub fn PlanningPage() -> impl IntoView {
                 return;
             }
         };
-        let end = match parse_datetime_local(&modal_end.get_untracked()) {
+        let end = match parse_datetime_local(&raw_end) {
             Ok(Some(dt)) => dt,
             Ok(None) => {
                 modal_fb.fail("Scheduled end is required.");
@@ -199,33 +214,49 @@ pub fn PlanningPage() -> impl IntoView {
         };
         let techs = modal_tech_ids.get_untracked();
         let jid = job.id;
+        let check_key = (jid, raw_start, raw_end, techs.clone());
         let input = ScheduleInput {
             scheduled_start: start,
             scheduled_end: end,
             technician_ids: techs,
         };
         let params = ScheduleParams { dry_run, force };
-        set_alive(busy, true);
+        let token = modal_guard.bump();
+        modal_busy_count.update(|c| *c = c.saturating_add(1));
         spawn_api(
             ctx,
             move |client| async move { client.schedule_job(jid, &params, &input).await },
             move |res| {
-                set_alive(busy, false);
+                modal_busy_count.update(|c| *c = c.saturating_sub(1));
+                let is_active = modal_guard.is_current(token)
+                    && modal_job.get_untracked().is_some_and(|j| j.id == jid);
                 match res {
                     Ok(result) => {
-                        set_alive(modal_conflicts, result.conflicts.clone());
                         if result.applied {
-                            set_alive(modal_job, None);
-                            fb.ok("Job scheduled.");
                             reload_board.run(());
-                        } else if result.conflicts.is_empty() {
+                            if is_active {
+                                set_alive(modal_conflicts, result.conflicts);
+                                set_alive(modal_conflicts_for, Some(check_key));
+                                set_alive(modal_job, None);
+                                fb.ok("Job scheduled.");
+                            }
+                            return;
+                        }
+                        if !is_active {
+                            return;
+                        }
+                        set_alive(modal_conflicts, result.conflicts.clone());
+                        set_alive(modal_conflicts_for, Some(check_key));
+                        if result.conflicts.is_empty() {
                             modal_fb.ok("No conflicts detected.");
                         } else {
                             modal_fb.fail("Conflicts detected. Review below or force schedule.");
                         }
                     }
                     Err(err) => {
-                        modal_fb.fail(err.to_string());
+                        if is_active {
+                            modal_fb.fail(err.to_string());
+                        }
                     }
                 }
             },
@@ -237,15 +268,19 @@ pub fn PlanningPage() -> impl IntoView {
         let Some(job) = modal_job.get_untracked() else {
             return;
         };
-        let from = from_date.get_untracked();
-        let to = to_date.get_untracked();
-        set_alive(busy, true);
+        let jid = job.id;
+        let (from, to) = board
+            .get_untracked()
+            .map(|b| (b.from, b.to))
+            .unwrap_or_else(|| (from_date.get_untracked(), to_date.get_untracked()));
+        let token = modal_guard.bump();
+        modal_busy_count.update(|c| *c = c.saturating_add(1));
         spawn_api(
             ctx,
             move |client| async move {
                 client
                     .get_planning_suggestions(
-                        job.id,
+                        jid,
                         &SuggestParams {
                             from: Some(from),
                             to: Some(to),
@@ -254,7 +289,12 @@ pub fn PlanningPage() -> impl IntoView {
                     .await
             },
             move |res| {
-                set_alive(busy, false);
+                modal_busy_count.update(|c| *c = c.saturating_sub(1));
+                let is_active = modal_guard.is_current(token)
+                    && modal_job.get_untracked().is_some_and(|j| j.id == jid);
+                if !is_active {
+                    return;
+                }
                 match res {
                     Ok(list) => {
                         if list.is_empty() {
@@ -275,26 +315,34 @@ pub fn PlanningPage() -> impl IntoView {
         let Some(job) = modal_job.get_untracked() else {
             return;
         };
+        let jid = job.id;
         let skill_ids = modal_required_skills.get_untracked();
-        set_alive(busy, true);
+        let token = modal_guard.bump();
+        modal_busy_count.update(|c| *c = c.saturating_add(1));
         spawn_api(
             ctx,
             move |client| async move {
                 client
-                    .set_job_skills(job.id, &JobSkillsInput { skill_ids })
+                    .set_job_skills(jid, &JobSkillsInput { skill_ids })
                     .await
             },
             move |res| {
-                set_alive(busy, false);
+                modal_busy_count.update(|c| *c = c.saturating_sub(1));
+                let is_active = modal_guard.is_current(token)
+                    && modal_job.get_untracked().is_some_and(|j| j.id == jid);
                 match res {
                     Ok(saved) => {
-                        let ids: Vec<Uuid> = saved.into_iter().map(|s| s.id).collect();
-                        set_alive(modal_required_skills, ids);
-                        modal_fb.ok("Required skills updated.");
                         reload_board.run(());
+                        if is_active {
+                            let ids: Vec<Uuid> = saved.into_iter().map(|s| s.id).collect();
+                            set_alive(modal_required_skills, ids);
+                            modal_fb.ok("Required skills updated.");
+                        }
                     }
                     Err(err) => {
-                        modal_fb.fail(err.to_string());
+                        if is_active {
+                            modal_fb.fail(err.to_string());
+                        }
                     }
                 }
             },
@@ -424,6 +472,7 @@ pub fn PlanningPage() -> impl IntoView {
                     };
 
                     let filter_skill = Uuid::parse_str(skill_filter.get().trim()).ok();
+                    let board_stale = b.from != from_date.get() || b.to != to_date.get();
                     let days = date_range(b.from, b.to);
                     let columns: Vec<String> = days.iter().map(ToString::to_string).collect();
                     let visible_techs: Vec<_> = b
@@ -436,6 +485,17 @@ pub fn PlanningPage() -> impl IntoView {
                         })
                         .cloned()
                         .collect();
+
+                    let mut cell_jobs: BTreeMap<(Uuid, NaiveDate), Vec<BoardJob>> = BTreeMap::new();
+                    for job in &b.jobs {
+                        for &day in &days {
+                            if job_on_day(job, day) {
+                                for &tid in &job.technician_ids {
+                                    cell_jobs.entry((tid, day)).or_default().push(job.clone());
+                                }
+                            }
+                        }
+                    }
 
                     let main_panel = if view_mode.get() == "board" {
                         let rows: Vec<ResourceRow> = visible_techs
@@ -450,15 +510,10 @@ pub fn PlanningPage() -> impl IntoView {
                                             .filter(|a| *day >= a.from_date && *day <= a.to_date)
                                             .cloned()
                                             .collect();
-                                        let day_jobs: Vec<_> = b
-                                            .jobs
-                                            .iter()
-                                            .filter(|j| {
-                                                j.technician_ids.contains(&tech.user_id)
-                                                    && job_on_day(j, *day)
-                                            })
+                                        let day_jobs: Vec<BoardJob> = cell_jobs
+                                            .get(&(tech.user_id, *day))
                                             .cloned()
-                                            .collect();
+                                            .unwrap_or_default();
                                         view! {
                                             <div class="tc-stack">
                                                 {day_absences.into_iter().map(|a| view! {
@@ -593,6 +648,11 @@ pub fn PlanningPage() -> impl IntoView {
                     let backlog_count = b.backlog.len();
                     view! {
                         <div class="tc-stack">
+                            {board_stale.then(|| view! {
+                                <div class="tc-card" data-target="planning-board-stale">
+                                    <span class="tc-muted">{format!("Showing {} to {} (updating to selected range…)", b.from, b.to)}</span>
+                                </div>
+                            })}
                             {main_panel}
                             <div class="tc-card" data-target="planning-backlog">
                                 <h2>{format!("Backlog ({backlog_count})")}</h2>
@@ -723,7 +783,7 @@ pub fn PlanningPage() -> impl IntoView {
                                 <button
                                     type="button"
                                     class="tc-btn tc-btn-secondary"
-                                    disabled=move || busy.get()
+                                    disabled=move || modal_busy.get()
                                     on:click=save_required_skills
                                 >
                                     "Save Job Skills"
@@ -757,7 +817,19 @@ pub fn PlanningPage() -> impl IntoView {
                             </div>
                         </div>
 
-                        <Show when=move || !modal_conflicts.get().is_empty()>
+                        <Show when=move || {
+                            let cur = modal_job.get().map(|j| {
+                                (
+                                    j.id,
+                                    modal_start.get(),
+                                    modal_end.get(),
+                                    modal_tech_ids.get(),
+                                )
+                            });
+                            !modal_conflicts.get().is_empty()
+                                && cur.is_some()
+                                && modal_conflicts_for.get() == cur
+                        }>
                             <div class="tc-stack" data-target="planning-modal-conflicts">
                                 <p class="tc-label">"Conflicts"</p>
                                 {move || modal_conflicts.get().into_iter().map(|c| {
@@ -809,7 +881,7 @@ pub fn PlanningPage() -> impl IntoView {
                             <button
                                 type="button"
                                 class="tc-btn tc-btn-secondary"
-                                disabled=move || busy.get()
+                                disabled=move || modal_busy.get()
                                 on:click=fetch_suggestions
                                 data-target="planning-modal-suggest"
                             >
@@ -818,7 +890,7 @@ pub fn PlanningPage() -> impl IntoView {
                             <button
                                 type="button"
                                 class="tc-btn tc-btn-secondary"
-                                disabled=move || busy.get()
+                                disabled=move || modal_busy.get()
                                 on:click=move |_| run_schedule(true, false)
                                 data-target="planning-modal-check"
                             >
@@ -827,7 +899,7 @@ pub fn PlanningPage() -> impl IntoView {
                             <button
                                 type="submit"
                                 class="tc-btn tc-btn-primary"
-                                disabled=move || busy.get()
+                                disabled=move || modal_busy.get()
                                 data-target="planning-modal-save"
                             >
                                 "Schedule"
@@ -835,7 +907,7 @@ pub fn PlanningPage() -> impl IntoView {
                             <button
                                 type="button"
                                 class="tc-btn tc-btn-secondary"
-                                disabled=move || busy.get()
+                                disabled=move || modal_busy.get()
                                 on:click=move |_| run_schedule(false, true)
                                 data-target="planning-modal-force"
                             >

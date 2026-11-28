@@ -214,13 +214,18 @@ pub fn PackagesPage() -> impl IntoView {
         form_open.set(true);
     });
 
-    let load_detail = Callback::new(move |id: Uuid| {
+    let reset_detail_drafts = move || {
         detail_fb.clear();
-        detail.set(None);
         open_kind.set("repair".to_string());
         open_customer.set(None);
         open_note.set(String::new());
         close_note.set(String::new());
+        photo_caption.set(String::new());
+    };
+
+    let load_detail = Callback::new(move |id: Uuid| {
+        reset_detail_drafts();
+        detail.set(None);
         detail_open.set(true);
         let token = detail_guard.bump();
         busy.set(true);
@@ -291,6 +296,8 @@ pub fn PackagesPage() -> impl IntoView {
                 match res {
                     Ok(saved) => {
                         form_open.set(false);
+                        let _ = detail_guard.bump();
+                        reset_detail_drafts();
                         detail.set(Some(saved.clone()));
                         detail_open.set(true);
                         fb.ok(format!("Saved package {}.", saved.package.number));
@@ -324,21 +331,30 @@ pub fn PackagesPage() -> impl IntoView {
             note: note_val,
         };
         let pid = current.package.id;
+        let token = detail_guard.bump();
         busy.set(true);
         detail_fb.clear();
         spawn_api(
             ctx,
             move |client| async move { client.open_package(pid, &body).await },
             move |res| {
-                set_alive(busy, false);
+                let is_active = detail_open.get_untracked()
+                    && detail_guard.is_current(token)
+                    && detail.get_untracked().is_some_and(|d| d.package.id == pid);
                 match res {
                     Ok(updated) => {
-                        detail.set(Some(updated));
-                        detail_fb.ok("Package opened.");
                         reload.update(|n| *n = n.wrapping_add(1));
+                        if is_active {
+                            set_alive(busy, false);
+                            detail.set(Some(updated));
+                            detail_fb.ok("Package opened.");
+                        }
                     }
                     Err(err) => {
-                        detail_fb.fail(err.user_message());
+                        if is_active {
+                            set_alive(busy, false);
+                            detail_fb.fail(err.user_message());
+                        }
                     }
                 }
             },
@@ -357,22 +373,31 @@ pub fn PackagesPage() -> impl IntoView {
         }
         let pid = current.package.id;
         let body = PackageCloseInput { note };
+        let token = detail_guard.bump();
         busy.set(true);
         detail_fb.clear();
         spawn_api(
             ctx,
             move |client| async move { client.close_package(pid, &body).await },
             move |res| {
-                set_alive(busy, false);
+                let is_active = detail_open.get_untracked()
+                    && detail_guard.is_current(token)
+                    && detail.get_untracked().is_some_and(|d| d.package.id == pid);
                 match res {
                     Ok(updated) => {
-                        close_note.set(String::new());
-                        detail.set(Some(updated));
-                        detail_fb.ok("Package closed.");
                         reload.update(|n| *n = n.wrapping_add(1));
+                        if is_active {
+                            set_alive(busy, false);
+                            close_note.set(String::new());
+                            detail.set(Some(updated));
+                            detail_fb.ok("Package closed.");
+                        }
                     }
                     Err(err) => {
-                        detail_fb.fail(err.user_message());
+                        if is_active {
+                            set_alive(busy, false);
+                            detail_fb.fail(err.user_message());
+                        }
                     }
                 }
             },
@@ -380,21 +405,32 @@ pub fn PackagesPage() -> impl IntoView {
     };
 
     let unlink_repair = Callback::new(move |(pkg_id, repair_id): (Uuid, Uuid)| {
+        let token = detail_guard.bump();
         busy.set(true);
         detail_fb.clear();
         spawn_api(
             ctx,
             move |client| async move { client.unlink_package_repair(pkg_id, repair_id).await },
             move |res| {
-                set_alive(busy, false);
+                let is_active = detail_open.get_untracked()
+                    && detail_guard.is_current(token)
+                    && detail
+                        .get_untracked()
+                        .is_some_and(|d| d.package.id == pkg_id);
                 match res {
                     Ok(updated) => {
-                        detail.set(Some(updated));
-                        detail_fb.ok("Unlinked repair from package.");
                         reload.update(|n| *n = n.wrapping_add(1));
+                        if is_active {
+                            set_alive(busy, false);
+                            detail.set(Some(updated));
+                            detail_fb.ok("Unlinked repair from package.");
+                        }
                     }
                     Err(err) => {
-                        detail_fb.fail(err.user_message());
+                        if is_active {
+                            set_alive(busy, false);
+                            detail_fb.fail(err.user_message());
+                        }
                     }
                 }
             },
@@ -407,6 +443,7 @@ pub fn PackagesPage() -> impl IntoView {
         };
         let pid = current.package.id;
         let caption = opt_trimmed(&photo_caption.get_untracked());
+        let token = detail_guard.bump();
         begin_file_read(
             ev,
             MAX_PHOTO_BYTES,
@@ -415,12 +452,15 @@ pub fn PackagesPage() -> impl IntoView {
                 let picked = match res {
                     Ok(f) => f,
                     Err(msg) => {
-                        if !msg.is_empty() {
+                        if !msg.is_empty() && detail_guard.is_current(token) {
                             detail_fb.fail(msg);
                         }
                         return;
                     }
                 };
+                if !detail_guard.is_current(token) {
+                    return;
+                }
                 busy.set(true);
                 let params = PhotoUploadParams {
                     caption,
@@ -435,16 +475,24 @@ pub fn PackagesPage() -> impl IntoView {
                             .await
                     },
                     move |res| {
-                        set_alive(busy, false);
+                        let is_active = detail_open.get_untracked()
+                            && detail_guard.is_current(token)
+                            && detail.get_untracked().is_some_and(|d| d.package.id == pid);
                         match res {
                             Ok(updated) => {
-                                photo_caption.set(String::new());
-                                detail.set(Some(updated));
-                                detail_fb.ok("Uploaded photo.");
                                 reload.update(|n| *n = n.wrapping_add(1));
+                                if is_active {
+                                    set_alive(busy, false);
+                                    photo_caption.set(String::new());
+                                    detail.set(Some(updated));
+                                    detail_fb.ok("Uploaded photo.");
+                                }
                             }
                             Err(err) => {
-                                detail_fb.fail(err.user_message());
+                                if is_active {
+                                    set_alive(busy, false);
+                                    detail_fb.fail(err.user_message());
+                                }
                             }
                         }
                     },
@@ -617,7 +665,19 @@ pub fn PackagesPage() -> impl IntoView {
                                                             data-target=format!("package-row-{num}")
                                                             on:click=move |_| load_detail.run(pid)
                                                         >
-                                                            <td class="tc-mono"><strong>{p.number}</strong></td>
+                                                            <td class="tc-mono">
+                                                                <button
+                                                                    type="button"
+                                                                    class="tc-link tc-mono"
+                                                                    style="font-weight: 600; background: none; border: 0; padding: 0; cursor: pointer;"
+                                                                    on:click=move |ev: leptos::ev::MouseEvent| {
+                                                                        ev.stop_propagation();
+                                                                        load_detail.run(pid);
+                                                                    }
+                                                                >
+                                                                    {p.number}
+                                                                </button>
+                                                            </td>
                                                             <td>{sender_label}</td>
                                                             <td>{carrier_text}</td>
                                                             <td><span class=cond_cls>{p.condition}</span></td>

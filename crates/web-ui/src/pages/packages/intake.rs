@@ -4,6 +4,7 @@
 use leptos::ev::SubmitEvent;
 use leptos::prelude::*;
 use leptos_router::components::A;
+use leptos_router::hooks::use_query_map;
 use tradocraft_api_client::customers::{Customer, ListCustomersParams};
 use tradocraft_api_client::products::{ListProductsParams, Product};
 use tradocraft_api_client::repairs::{
@@ -25,10 +26,23 @@ use crate::state::AppContext;
 pub fn RepairIntakePage() -> impl IntoView {
     let ctx = expect_context::<AppContext>();
 
+    let query_map = use_query_map();
+    let initial_pkg = query_map
+        .get_untracked()
+        .get("package")
+        .and_then(|v| Uuid::parse_str(v.trim()).ok());
+
     let queue = RwSignal::new(Vec::<Package>::new());
-    let selected_id = RwSignal::new(Option::<Uuid>::None);
+    let queue_q = RwSignal::new(String::new());
+    let queue_offset = RwSignal::new(0_i64);
+    let queue_total = RwSignal::new(0_i64);
+    const QUEUE_LIMIT: i64 = 50;
+
+    let selected_id = RwSignal::new(initial_pkg);
     let selected_detail = RwSignal::new(Option::<PackageDetail>::None);
+    let detail_error = RwSignal::new(Option::<String>::None);
     let suggestions = RwSignal::new(Option::<PackageRepairSuggestions>::None);
+    let suggestions_for = RwSignal::new(Option::<(Uuid, String, String, String)>::None);
 
     let hint_serial = RwSignal::new(String::new());
     let hint_ticket = RwSignal::new(String::new());
@@ -37,12 +51,14 @@ pub fn RepairIntakePage() -> impl IntoView {
 
     let loading_queue = RwSignal::new(false);
     let loading_detail = RwSignal::new(false);
+    let loading_suggestions = RwSignal::new(false);
     let busy = RwSignal::new(false);
     let reload_queue = RwSignal::new(0_u64);
     let reload_detail = RwSignal::new(0_u64);
     let fb = Feedback::new();
     let queue_guard = RequestGuard::new();
     let detail_guard = RequestGuard::new();
+    let suggestions_guard = RequestGuard::new();
 
     // New repair from package modal
     let new_modal_open = RwSignal::new(false);
@@ -68,16 +84,34 @@ pub fn RepairIntakePage() -> impl IntoView {
         })
     });
 
+    let select_package = Callback::new(move |id: Uuid| {
+        if selected_id.get_untracked() != Some(id) {
+            selected_detail.set(None);
+            detail_error.set(None);
+            suggestions.set(None);
+            suggestions_for.set(None);
+            hint_serial.set(String::new());
+            hint_ticket.set(String::new());
+            hint_product.set(String::new());
+            close_note.set(String::new());
+            selected_id.set(Some(id));
+        }
+    });
+
     Effect::new(move |_| {
         let _tick = reload_queue.get();
+        let search = opt_trimmed(&queue_q.get());
+        let off = queue_offset.get();
         if !can_intake.get() {
             return;
         }
         let token = queue_guard.bump();
         loading_queue.set(true);
         let params = ListPackagesParams {
+            q: search,
             status: Some("open".to_string()),
-            limit: Some(50),
+            limit: Some(QUEUE_LIMIT),
+            offset: Some(off),
             ..Default::default()
         };
         spawn_api(
@@ -92,10 +126,12 @@ pub fn RepairIntakePage() -> impl IntoView {
                     Ok(page) => {
                         let first_id = page.items.first().map(|p| p.id);
                         let cur = selected_id.get_untracked();
-                        let keep = cur.filter(|id| page.items.iter().any(|p| p.id == *id));
+                        queue_total.set(page.total);
                         queue.set(page.items);
-                        if keep.is_none() {
-                            selected_id.set(first_id);
+                        if cur.is_none() {
+                            if let Some(id) = first_id {
+                                select_package.run(id);
+                            }
                         }
                     }
                     Err(err) => {
@@ -110,52 +146,88 @@ pub fn RepairIntakePage() -> impl IntoView {
         let _tick = reload_detail.get();
         let Some(id) = selected_id.get() else {
             selected_detail.set(None);
+            detail_error.set(None);
             suggestions.set(None);
+            suggestions_for.set(None);
             return;
         };
         if !can_intake.get() {
             return;
         }
-        let serial = opt_trimmed(&hint_serial.get());
-        let ticket = opt_trimmed(&hint_ticket.get());
-        let product = opt_trimmed(&hint_product.get());
         let token = detail_guard.bump();
+        detail_error.set(None);
         loading_detail.set(true);
         spawn_api(
             ctx,
-            move |client| async move {
-                let d = client.get_package(id).await?;
-                let sug = if matches!(d.package.status.as_str(), "opened" | "linked")
-                    && d.package.kind.as_deref() == Some("repair")
-                {
-                    client
-                        .get_package_repair_suggestions(
-                            id,
-                            &RepairSuggestionsParams {
-                                serial,
-                                ticket,
-                                product,
-                            },
-                        )
-                        .await
-                        .ok()
-                } else {
-                    None
-                };
-                Ok::<_, tradocraft_api_client::ApiError>((d, sug))
-            },
+            move |client| async move { client.get_package(id).await },
             move |res| {
-                if !detail_guard.is_current(token) {
+                if !detail_guard.is_current(token) || selected_id.get_untracked() != Some(id) {
                     return;
                 }
                 set_alive(loading_detail, false);
                 match res {
-                    Ok((d, sug)) => {
+                    Ok(d) => {
+                        detail_error.set(None);
                         selected_detail.set(Some(d));
-                        suggestions.set(sug);
                     }
                     Err(err) => {
-                        fb.fail(err.user_message());
+                        let msg = err.user_message();
+                        selected_detail.set(None);
+                        detail_error.set(Some(msg.clone()));
+                        fb.fail(msg);
+                    }
+                }
+            },
+        );
+    });
+
+    Effect::new(move |_| {
+        let serial_raw = hint_serial.get();
+        let ticket_raw = hint_ticket.get();
+        let product_raw = hint_product.get();
+        let detail_opt = selected_detail.get();
+        let Some(d) = detail_opt else {
+            suggestions.set(None);
+            suggestions_for.set(None);
+            return;
+        };
+        if Some(d.package.id) != selected_id.get_untracked() {
+            return;
+        }
+        let id = d.package.id;
+        let can_suggest = matches!(d.package.status.as_str(), "opened" | "linked")
+            && d.package.kind.as_deref() == Some("repair");
+        if !can_suggest {
+            suggestions.set(None);
+            suggestions_for.set(None);
+            return;
+        }
+        let token = suggestions_guard.bump();
+        loading_suggestions.set(true);
+        let key_serial = serial_raw.trim().to_string();
+        let key_ticket = ticket_raw.trim().to_string();
+        let key_product = product_raw.trim().to_string();
+        let params = RepairSuggestionsParams {
+            serial: opt_trimmed(&serial_raw),
+            ticket: opt_trimmed(&ticket_raw),
+            product: opt_trimmed(&product_raw),
+        };
+        spawn_api(
+            ctx,
+            move |client| async move { client.get_package_repair_suggestions(id, &params).await },
+            move |res| {
+                if !suggestions_guard.is_current(token) || selected_id.get_untracked() != Some(id) {
+                    return;
+                }
+                set_alive(loading_suggestions, false);
+                match res {
+                    Ok(sug) => {
+                        suggestions.set(Some(sug));
+                        suggestions_for.set(Some((id, key_serial, key_ticket, key_product)));
+                    }
+                    Err(_) => {
+                        suggestions.set(None);
+                        suggestions_for.set(None);
                     }
                 }
             },
@@ -421,6 +493,18 @@ pub fn RepairIntakePage() -> impl IntoView {
                     <div style="display: grid; grid-template-columns: minmax(260px, 340px) 1fr; gap: var(--space-md); align-items: start;">
                         <div class="tc-card" data-target="intake-queue">
                             <h2 class="tc-page-title" style="font-size: 16px; margin: 0 0 var(--space-sm);">"Open Parcels"</h2>
+                            <input
+                                class="tc-input"
+                                type="search"
+                                placeholder="Search parcel, tracking, customer…"
+                                style="margin-bottom: var(--space-sm);"
+                                data-target="intake-queue-search"
+                                prop:value=move || queue_q.get()
+                                on:input=move |ev| {
+                                    queue_q.set(event_target_value(&ev));
+                                    queue_offset.set(0);
+                                }
+                            />
                             <Show
                                 when=move || !loading_queue.get()
                                 fallback=|| view! { <p class="tc-muted">"Loading parcels…"</p> }
@@ -445,7 +529,7 @@ pub fn RepairIntakePage() -> impl IntoView {
                                                         class=move || if selected_id.get() == Some(pid) { "tc-btn tc-btn-primary" } else { "tc-btn" }
                                                         style="justify-content: space-between; text-align: left;"
                                                         data-target=format!("intake-queue-row-{num}")
-                                                        on:click=move |_| selected_id.set(Some(pid))
+                                                        on:click=move |_| select_package.run(pid)
                                                     >
                                                         <span>
                                                             <strong class="tc-mono">{p.number}</strong>
@@ -457,6 +541,29 @@ pub fn RepairIntakePage() -> impl IntoView {
                                             }
                                         />
                                     </div>
+                                    <div class="tc-toolbar" style="justify-content: space-between; margin-top: var(--space-sm);">
+                                        <button
+                                            type="button"
+                                            class="tc-btn tc-btn-sm"
+                                            disabled=move || queue_offset.get() <= 0
+                                            data-target="intake-queue-prev"
+                                            on:click=move |_| queue_offset.update(|o| *o = (*o - QUEUE_LIMIT).max(0))
+                                        >
+                                            "Prev"
+                                        </button>
+                                        <span class="tc-muted" style="font-size: 12px;">
+                                            {move || format!("{} total", queue_total.get())}
+                                        </span>
+                                        <button
+                                            type="button"
+                                            class="tc-btn tc-btn-sm"
+                                            disabled=move || queue_offset.get() + QUEUE_LIMIT >= queue_total.get()
+                                            data-target="intake-queue-next"
+                                            on:click=move |_| queue_offset.update(|o| *o += QUEUE_LIMIT)
+                                        >
+                                            "Next"
+                                        </button>
+                                    </div>
                                 </Show>
                             </Show>
                         </div>
@@ -466,12 +573,30 @@ pub fn RepairIntakePage() -> impl IntoView {
                                 when=move || !loading_detail.get()
                                 fallback=|| view! { <div class="tc-card"><p class="tc-muted">"Loading package…"</p></div> }
                             >
-                                {move || match selected_detail.get() {
-                                    None => view! {
-                                        <div class="tc-card" data-target="intake-none-selected">
-                                            <p class="tc-muted">"Select an incoming parcel from the queue."</p>
-                                        </div>
-                                    }.into_any(),
+                                {move || match selected_detail.get().filter(|d| Some(d.package.id) == selected_id.get()) {
+                                    None => {
+                                        if let Some(err) = detail_error.get() {
+                                            view! {
+                                                <div class="tc-card" data-target="intake-detail-error">
+                                                    <p class="tc-muted">{err}</p>
+                                                    <button
+                                                        type="button"
+                                                        class="tc-btn tc-btn-sm"
+                                                        data-target="intake-detail-retry"
+                                                        on:click=move |_| reload_detail.update(|n| *n = n.wrapping_add(1))
+                                                    >
+                                                        "Retry"
+                                                    </button>
+                                                </div>
+                                            }.into_any()
+                                        } else {
+                                            view! {
+                                                <div class="tc-card" data-target="intake-none-selected">
+                                                    <p class="tc-muted">"Select an incoming parcel from the queue."</p>
+                                                </div>
+                                            }.into_any()
+                                        }
+                                    }
                                     Some(d) => {
                                         let pkg = d.package.clone();
                                         let pkg_id = pkg.id;
@@ -571,7 +696,20 @@ pub fn RepairIntakePage() -> impl IntoView {
                                                                 on:input=move |ev| hint_product.set(event_target_value(&ev))
                                                             />
                                                         </div>
-                                                        {move || match suggestions.get() {
+                                                        {move || {
+                                                            if loading_suggestions.get() {
+                                                                return view! { <p class="tc-muted">"Loading repair suggestions…"</p> }.into_any();
+                                                            }
+                                                            let cur_key = (
+                                                                pkg_id,
+                                                                hint_serial.get().trim().to_string(),
+                                                                hint_ticket.get().trim().to_string(),
+                                                                hint_product.get().trim().to_string(),
+                                                            );
+                                                            let matches_current = suggestions_for
+                                                                .get()
+                                                                .is_some_and(|key| key == cur_key);
+                                                            match suggestions.get() {
                                                             None => view! { <p class="tc-muted">"No suggestions loaded."</p> }.into_any(),
                                                             Some(sug) if sug.suggestions.is_empty() => view! {
                                                                 <p class="tc-muted">"No announced repairs match yet. Use '+ Create & link repair' above."</p>
@@ -608,7 +746,7 @@ pub fn RepairIntakePage() -> impl IntoView {
                                                                                 <button
                                                                                     type="button"
                                                                                     class="tc-btn tc-btn-primary tc-btn-sm"
-                                                                                    disabled=move || busy.get()
+                                                                                    disabled=move || busy.get() || !matches_current
                                                                                     data-target=format!("intake-link-{rnum}")
                                                                                     on:click=move |_| link_existing.run((pkg_id, rid, rst.clone(), mismatch))
                                                                                 >
@@ -619,7 +757,7 @@ pub fn RepairIntakePage() -> impl IntoView {
                                                                     }).collect_view()}
                                                                 </div>
                                                             }.into_any(),
-                                                        }}
+                                                        }}}
                                                     </div>
                                                 </Show>
 
