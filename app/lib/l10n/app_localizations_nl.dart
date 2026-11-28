@@ -9436,6 +9436,13 @@ class AppLocalizationsNl extends AppLocalizations {
   String get impPickDate => 'Kies een datum';
 
   @override
+  String get impEntityZonePrices => 'Prijzen per zone';
+
+  @override
+  String get impEntityPriceListItems =>
+      'Prijslijstregels (posities en groepstitels)';
+
+  @override
   String get impQueuedNote =>
       'Wacht op de achtergrondverwerking: bestanden boven 5 MB of 20.000 rijen worden daar gecontroleerd en geïmporteerd, kleinere meteen.';
 

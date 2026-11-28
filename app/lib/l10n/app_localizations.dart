@@ -16692,6 +16692,18 @@ abstract class AppLocalizations {
   /// **'Pick a date'**
   String get impPickDate;
 
+  /// No description provided for @impEntityZonePrices.
+  ///
+  /// In en, this message translates to:
+  /// **'Prices per zone'**
+  String get impEntityZonePrices;
+
+  /// No description provided for @impEntityPriceListItems.
+  ///
+  /// In en, this message translates to:
+  /// **'Price list items (positions and group titles)'**
+  String get impEntityPriceListItems;
+
   /// No description provided for @impQueuedNote.
   ///
   /// In en, this message translates to:

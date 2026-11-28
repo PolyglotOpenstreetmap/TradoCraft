@@ -3263,6 +3263,8 @@
   "impWaitCheck": "Führen Sie zuerst die Prüfung in Schritt 4 aus.",
   "impFixedDateHint": "Datum wählen",
   "impPickDate": "Datum wählen",
+  "impEntityZonePrices": "Preise pro Zone",
+  "impEntityPriceListItems": "Preislisteneinträge (Positionen und Gruppentitel)",
   "impQueuedNote": "Wartet auf die Hintergrundverarbeitung: Dateien über 5 MB oder 20.000 Zeilen werden dort geprüft und importiert, kleinere sofort.",
   "impNoWorker": "Es läuft keine Hintergrundverarbeitung, daher startet diese Aufgabe erst, wenn eine läuft.",
   "impZonesMissing": "Preiszonen in der Datei, die es noch nicht gibt: {codes}. Zeilen damit scheitern an der Prüfung.",

@@ -645,7 +645,7 @@ void main() {
 
       Future<void> toZoneCheck(WidgetTester tester) async {
         await upload(tester);
-        await chooseEntity(tester, 'zone_prices');
+        await chooseEntity(tester, 'Prices per zone');
         await tester.tap(find.byKey(const ValueKey('imp-add-fixed')));
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const ValueKey('imp-fixed-field')));

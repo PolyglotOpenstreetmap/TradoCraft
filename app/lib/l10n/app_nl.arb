@@ -3263,6 +3263,8 @@
   "impWaitCheck": "Voer eerst de controle van stap 4 uit.",
   "impFixedDateHint": "Kies een datum",
   "impPickDate": "Kies een datum",
+  "impEntityZonePrices": "Prijzen per zone",
+  "impEntityPriceListItems": "Prijslijstregels (posities en groepstitels)",
   "impQueuedNote": "Wacht op de achtergrondverwerking: bestanden boven 5 MB of 20.000 rijen worden daar gecontroleerd en geïmporteerd, kleinere meteen.",
   "impNoWorker": "Er draait geen achtergrondverwerking, dus deze taak start pas wanneer die draait.",
   "impZonesMissing": "Prijszones in het bestand die nog niet bestaan: {codes}. Rijen met die zones vallen bij de controle uit.",

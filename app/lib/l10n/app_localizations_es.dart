@@ -9438,6 +9438,13 @@ class AppLocalizationsEs extends AppLocalizations {
   String get impPickDate => 'Elegir una fecha';
 
   @override
+  String get impEntityZonePrices => 'Precios por zona';
+
+  @override
+  String get impEntityPriceListItems =>
+      'Líneas de lista de precios (posiciones y títulos de grupo)';
+
+  @override
   String get impQueuedNote =>
       'Esperando al proceso en segundo plano: los archivos de más de 5 MB o 20 000 filas se comprueban e importan allí, los más pequeños de inmediato.';
 

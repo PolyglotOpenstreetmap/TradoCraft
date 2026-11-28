@@ -3263,6 +3263,8 @@
   "impWaitCheck": "Lancez d'abord la vérification de l'étape 4.",
   "impFixedDateHint": "Choisir une date",
   "impPickDate": "Choisir une date",
+  "impEntityZonePrices": "Prix par zone",
+  "impEntityPriceListItems": "Lignes de liste de prix (positions et titres de groupe)",
   "impQueuedNote": "En attente du traitement en arrière-plan : les fichiers de plus de 5 Mo ou 20 000 lignes y sont vérifiés et importés, les plus petits immédiatement.",
   "impNoWorker": "Aucun traitement en arrière-plan ne tourne : cette tâche ne démarrera pas tant qu'il n'y en a pas.",
   "impZonesMissing": "Zones de prix du fichier qui n'existent pas encore : {codes}. Les lignes concernées échouent à la vérification.",

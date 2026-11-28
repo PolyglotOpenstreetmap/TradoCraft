@@ -9393,6 +9393,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get impPickDate => 'Pick a date';
 
   @override
+  String get impEntityZonePrices => 'Prices per zone';
+
+  @override
+  String get impEntityPriceListItems =>
+      'Price list items (positions and group titles)';
+
+  @override
   String get impQueuedNote =>
       'Waiting for the background worker: files over 5 MB or 20,000 rows are checked and imported there, smaller ones right away.';
 

@@ -27,6 +27,8 @@ String jobStatusLabel(AppLocalizations l, ImportJob j) => switch (j.status) {
 String entityLabel(AppLocalizations l, String key) => switch (key) {
   'customers' => l.customers,
   'products' => l.products,
+  'zone_prices' => l.impEntityZonePrices,
+  'price_list_items' => l.impEntityPriceListItems,
   _ => key,
 };
 

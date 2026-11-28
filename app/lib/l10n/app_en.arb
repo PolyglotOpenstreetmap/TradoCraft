@@ -5236,6 +5236,8 @@
   "impWaitCheck": "Run the check in step 4 first.",
   "impFixedDateHint": "Pick a date",
   "impPickDate": "Pick a date",
+  "impEntityZonePrices": "Prices per zone",
+  "impEntityPriceListItems": "Price list items (positions and group titles)",
   "impQueuedNote": "Waiting for the background worker: files over 5 MB or 20,000 rows are checked and imported there, smaller ones right away.",
   "impNoWorker": "No background worker is running, so this job will not start until one does.",
   "impZonesMissing": "Price zones in the file that do not exist yet: {codes}. Rows with them fail the check.",
