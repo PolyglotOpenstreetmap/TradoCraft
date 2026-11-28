@@ -118,13 +118,13 @@
   - Implement `/production`, `/production/release`, `/production/divisions`, `/production/work-centres`, `/production/capacity`, `/production/board`, `/production/:id`, `OrderProductionPanel`, and `/mrp`.
 
 ### Phase 3 — After-Sales Service, Field Operations & Planning
-- [ ] **PR 3.1 — Repairs, Incoming Packages & Intake**
+- [x] **PR 3.1 — Repairs, Incoming Packages & Intake**
   - Add `crates/api-client/src/repairs.rs` (32 endpoints).
   - Implement `/repairs`, `/repairs/departments`, `/repairs/:id`, `/packages`, and `/intake`.
-- [ ] **PR 3.2 — Field Service (Jobs, Contracts & Equipment)**
+- [x] **PR 3.2 — Field Service (Jobs, Contracts & Equipment)**
   - Add `crates/api-client/src/field.rs` (33 endpoints).
   - Implement `/jobs`, `/jobs/:id`, `/jobs/contracts`, `/jobs/contracts/:id`, and `/jobs/equipment/:customerId`.
-- [ ] **PR 3.3 — Planning Board**
+- [x] **PR 3.3 — Planning Board**
   - Add `crates/api-client/src/planning.rs` (19 endpoints).
   - Implement `/planning` (reusing `ResourceBoard`, agenda, backlog, schedule/conflicts/suggestions) and `/planning/settings`.
 

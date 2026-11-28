@@ -20,13 +20,20 @@ use tradocraft_web_ui::components::tabs::{SegmentTab, SegmentedTabs};
 use tradocraft_web_ui::components::tutorial_overlay::TutorialOverlay;
 use tradocraft_web_ui::pages::admin::AdminPage;
 use tradocraft_web_ui::pages::delivery::DeliveriesPage;
+use tradocraft_web_ui::pages::field::contracts::FieldContractsPage;
+use tradocraft_web_ui::pages::field::FieldJobsPage;
 use tradocraft_web_ui::pages::finance::FinancePage;
 use tradocraft_web_ui::pages::home::HomePage;
 use tradocraft_web_ui::pages::inventory::InventoryPage;
 use tradocraft_web_ui::pages::login::LoginPage;
+use tradocraft_web_ui::pages::packages::intake::RepairIntakePage;
+use tradocraft_web_ui::pages::packages::PackagesPage;
+use tradocraft_web_ui::pages::planning::settings::PlanningSettingsPage;
+use tradocraft_web_ui::pages::planning::PlanningPage;
 use tradocraft_web_ui::pages::price_lists::PriceListsPage;
 use tradocraft_web_ui::pages::products::ProductsPage;
 use tradocraft_web_ui::pages::purchasing::PurchasingPage;
+use tradocraft_web_ui::pages::repairs::RepairsPage;
 use tradocraft_web_ui::pages::setup::SetupPage;
 use tradocraft_web_ui::pages::shipping::ShippingPage;
 use tradocraft_web_ui::state::{ActiveSession, AppContext, WorkspaceTab};
@@ -1068,5 +1075,141 @@ async fn finance_hub_gates_segments_by_permission_and_switches_tabs() {
     tick().await;
     assert!(guard
         .query("[data-target=\"finance-settings-section\"]")
+        .is_some());
+}
+
+#[wasm_bindgen_test]
+async fn repairs_packages_and_intake_pages_render_for_permitted_users() {
+    let denied_guard = ContainerGuard::new();
+    let denied_ctx = AppContext::new();
+    denied_ctx.session.set(Some(ActiveSession {
+        connection: ConnectionMode::MockDemo,
+        me: me_with(&[]),
+    }));
+    let _denied = leptos::mount::mount_to(denied_guard.el().clone(), move || {
+        provide_context(denied_ctx);
+        view! {
+            <Router>
+                <div>
+                    <RepairsPage />
+                    <PackagesPage />
+                    <RepairIntakePage />
+                </div>
+            </Router>
+        }
+    });
+    tick().await;
+    assert!(denied_guard
+        .query("[data-target=\"repairs-no-permission\"]")
+        .is_some());
+    assert!(denied_guard
+        .query("[data-target=\"packages-no-permission\"]")
+        .is_some());
+    assert!(denied_guard
+        .query("[data-target=\"intake-no-permission\"]")
+        .is_some());
+
+    let guard = ContainerGuard::new();
+    let ctx = AppContext::new();
+    ctx.session.set(Some(ActiveSession {
+        connection: ConnectionMode::MockDemo,
+        me: me_with(&["repairs.read", "packages.read", "repairs.intake"]),
+    }));
+    let _handle = leptos::mount::mount_to(guard.el().clone(), move || {
+        provide_context(ctx);
+        view! {
+            <Router>
+                <div>
+                    <RepairsPage />
+                    <PackagesPage />
+                    <RepairIntakePage />
+                </div>
+            </Router>
+        }
+    });
+    tick().await;
+    assert!(guard.query("[data-target=\"repairs-page\"]").is_some());
+    assert!(guard.query("[data-target=\"packages-page\"]").is_some());
+    assert!(guard.query("[data-target=\"intake-page\"]").is_some());
+}
+
+#[wasm_bindgen_test]
+async fn field_jobs_and_contracts_pages_render_for_permitted_users() {
+    let guard = ContainerGuard::new();
+    let ctx = AppContext::new();
+    ctx.session.set(Some(ActiveSession {
+        connection: ConnectionMode::MockDemo,
+        me: me_with(&["field.read"]),
+    }));
+    let _handle = leptos::mount::mount_to(guard.el().clone(), move || {
+        provide_context(ctx);
+        view! {
+            <Router>
+                <div>
+                    <FieldJobsPage />
+                    <FieldContractsPage />
+                </div>
+            </Router>
+        }
+    });
+    tick().await;
+    assert!(guard.query("[data-target=\"field-jobs-page\"]").is_some());
+    assert!(guard
+        .query("[data-target=\"field-contracts-page\"]")
+        .is_some());
+    assert!(guard.query("[data-target=\"field-jobs-search\"]").is_some());
+    assert!(guard.query("[data-target=\"contracts-search\"]").is_some());
+}
+
+#[wasm_bindgen_test]
+async fn planning_and_settings_pages_render_and_switch_tabs() {
+    let guard = ContainerGuard::new();
+    let ctx = AppContext::new();
+    ctx.session.set(Some(ActiveSession {
+        connection: ConnectionMode::MockDemo,
+        me: me_with(&["planning.read", "planning.write", "planning.admin"]),
+    }));
+    let _handle = leptos::mount::mount_to(guard.el().clone(), move || {
+        provide_context(ctx);
+        view! {
+            <Router>
+                <div>
+                    <PlanningPage />
+                    <PlanningSettingsPage />
+                </div>
+            </Router>
+        }
+    });
+    tick().await;
+    assert!(guard.query("[data-target=\"planning-page\"]").is_some());
+    assert!(guard
+        .query("[data-target=\"planning-view-board\"]")
+        .is_some());
+    assert!(guard
+        .query("[data-target=\"planning-view-agenda\"]")
+        .is_some());
+    assert!(guard
+        .query("[data-target=\"planning-settings-page\"]")
+        .is_some());
+    assert!(guard
+        .query("[data-target=\"planning-settings-general\"]")
+        .is_some());
+
+    guard.click("[data-target=\"planning-settings-tabs-hours\"]");
+    tick().await;
+    assert!(guard
+        .query("[data-target=\"planning-settings-hours\"]")
+        .is_some());
+
+    guard.click("[data-target=\"planning-settings-tabs-absences\"]");
+    tick().await;
+    assert!(guard
+        .query("[data-target=\"planning-settings-absences\"]")
+        .is_some());
+
+    guard.click("[data-target=\"planning-settings-tabs-skills\"]");
+    tick().await;
+    assert!(guard
+        .query("[data-target=\"planning-settings-skills\"]")
         .is_some());
 }

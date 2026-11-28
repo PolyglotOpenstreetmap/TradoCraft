@@ -19,6 +19,10 @@ use crate::pages::customers::CustomersPage;
 use crate::pages::delivery::detail::DeliveryDetailPage;
 use crate::pages::delivery::settings::DeliverySettingsPage;
 use crate::pages::delivery::DeliveriesPage;
+use crate::pages::field::contracts::{FieldContractDetailPage, FieldContractsPage};
+use crate::pages::field::equipment::CustomerEquipmentPage;
+use crate::pages::field::job_detail::FieldJobDetailPage;
+use crate::pages::field::FieldJobsPage;
 use crate::pages::finance::supplier_invoice_detail::SupplierInvoiceDetailPage;
 use crate::pages::finance::FinancePage;
 use crate::pages::helpdesk::HelpdeskPage;
@@ -30,7 +34,11 @@ use crate::pages::inventory::InventoryPage;
 use crate::pages::kb::KbPage;
 use crate::pages::login::LoginPage;
 use crate::pages::orders::OrdersPage;
+use crate::pages::packages::intake::RepairIntakePage;
+use crate::pages::packages::PackagesPage;
 use crate::pages::placeholder::PlaceholderPage;
+use crate::pages::planning::settings::PlanningSettingsPage;
+use crate::pages::planning::PlanningPage;
 use crate::pages::portal::PortalPage;
 use crate::pages::price_lists::editor::PriceListEditorPage;
 use crate::pages::price_lists::PriceListsPage;
@@ -40,6 +48,9 @@ use crate::pages::purchasing::receipt_detail::GoodsReceiptDetailPage;
 use crate::pages::purchasing::PurchasingPage;
 use crate::pages::quotations::QuotationsPage;
 use crate::pages::record_detail::{DetailKind, RecordDetailPage};
+use crate::pages::repairs::departments::RepairDepartmentsPage;
+use crate::pages::repairs::detail::RepairDetailPage;
+use crate::pages::repairs::RepairsPage;
 use crate::pages::setup::SetupPage;
 use crate::pages::shipping::ShippingPage;
 use crate::pages::todo::TodoPage;
@@ -279,7 +290,23 @@ pub fn App() -> impl IntoView {
                     path=path!("/repairs")
                     view=|| view! {
                         <AppShell>
-                            <PlaceholderPage title="Repairs" route="/repairs" />
+                            <RepairsPage />
+                        </AppShell>
+                    }
+                />
+                <Route
+                    path=path!("/repairs/departments")
+                    view=|| view! {
+                        <AppShell>
+                            <RepairDepartmentsPage />
+                        </AppShell>
+                    }
+                />
+                <Route
+                    path=path!("/repairs/:id")
+                    view=|| view! {
+                        <AppShell>
+                            <RepairDetailPage />
                         </AppShell>
                     }
                 />
@@ -287,7 +314,7 @@ pub fn App() -> impl IntoView {
                     path=path!("/packages")
                     view=|| view! {
                         <AppShell>
-                            <PlaceholderPage title="Packages" route="/packages" />
+                            <PackagesPage />
                         </AppShell>
                     }
                 />
@@ -295,7 +322,7 @@ pub fn App() -> impl IntoView {
                     path=path!("/intake")
                     view=|| view! {
                         <AppShell>
-                            <PlaceholderPage title="Repair intake" route="/intake" />
+                            <RepairIntakePage />
                         </AppShell>
                     }
                 />
@@ -303,7 +330,47 @@ pub fn App() -> impl IntoView {
                     path=path!("/jobs")
                     view=|| view! {
                         <AppShell>
-                            <PlaceholderPage title="Field jobs" route="/jobs" />
+                            <FieldJobsPage />
+                        </AppShell>
+                    }
+                />
+                <Route
+                    path=path!("/jobs/contracts")
+                    view=|| view! {
+                        <AppShell>
+                            <FieldContractsPage />
+                        </AppShell>
+                    }
+                />
+                <Route
+                    path=path!("/jobs/contracts/:id")
+                    view=|| view! {
+                        <AppShell>
+                            <FieldContractDetailPage />
+                        </AppShell>
+                    }
+                />
+                <Route
+                    path=path!("/jobs/equipment/:customerId")
+                    view=|| view! {
+                        <AppShell>
+                            <CustomerEquipmentPage />
+                        </AppShell>
+                    }
+                />
+                <Route
+                    path=path!("/jobs/:id")
+                    view=|| view! {
+                        <AppShell>
+                            <FieldJobDetailPage />
+                        </AppShell>
+                    }
+                />
+                <Route
+                    path=path!("/planning/settings")
+                    view=|| view! {
+                        <AppShell>
+                            <PlanningSettingsPage />
                         </AppShell>
                     }
                 />
@@ -311,7 +378,7 @@ pub fn App() -> impl IntoView {
                     path=path!("/planning")
                     view=|| view! {
                         <AppShell>
-                            <PlaceholderPage title="Planning" route="/planning" />
+                            <PlanningPage />
                         </AppShell>
                     }
                 />
