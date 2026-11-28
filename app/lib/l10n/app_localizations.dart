@@ -16692,6 +16692,12 @@ abstract class AppLocalizations {
   /// **'Pick a date'**
   String get impPickDate;
 
+  /// No description provided for @impNeedOneOf.
+  ///
+  /// In en, this message translates to:
+  /// **'Needed to create new records: one of {fields} (a column or a fixed value)'**
+  String impNeedOneOf(String fields);
+
   /// No description provided for @impZonesTruncated.
   ///
   /// In en, this message translates to:

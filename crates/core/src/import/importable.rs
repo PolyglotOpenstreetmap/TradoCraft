@@ -156,6 +156,9 @@ pub struct ImportDescription {
     /// File stem of an export and name of its sheet.
     pub file_stem: String,
     pub columns: Vec<Column>,
+    /// Groups of fields of which a new record needs at least one (e.g. a VAT rate or a VAT
+    /// category): no single field of a group is required on its own.
+    pub required_any: Vec<Vec<String>>,
 }
 
 /// The key of a record from the trimmed values of its key columns (see
@@ -245,6 +248,9 @@ pub trait Importable: Send + Sync + 'static {
     /// [`Importable::plan_row`]. One column ([`Importable::KEY_COLUMN`]) unless an entity says
     /// otherwise.
     const KEY_COLUMNS: &'static [&'static str] = &[Self::KEY_COLUMN];
+    /// Groups of fields of which a row that creates a record needs at least one; told to the
+    /// mapping screen so it can warn before a file is read. The entity still checks the rows.
+    const REQUIRED_ANY: &'static [&'static [&'static str]] = &[];
 
     /// The audit event of a written record (`id` is the record's id, `key` its key). By default
     /// `created` (with the key column) or `updated` of [`Importable::AUDIT_ENTITY`]; an entity whose
@@ -329,6 +335,10 @@ pub trait Importable: Send + Sync + 'static {
             key_columns: Self::KEY_COLUMNS.iter().map(|c| c.to_string()).collect(),
             file_stem: Self::FILE_STEM.to_string(),
             columns: Self::COLUMNS.to_vec(),
+            required_any: Self::REQUIRED_ANY
+                .iter()
+                .map(|g| g.iter().map(|f| f.to_string()).collect())
+                .collect(),
         }
     }
 }

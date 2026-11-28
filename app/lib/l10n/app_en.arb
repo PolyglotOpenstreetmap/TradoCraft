@@ -5236,6 +5236,8 @@
   "impWaitCheck": "Run the check in step 4 first.",
   "impFixedDateHint": "Pick a date",
   "impPickDate": "Pick a date",
+  "impNeedOneOf": "Needed to create new records: one of {fields} (a column or a fixed value)",
+  "@impNeedOneOf": {"placeholders": {"fields": {"type": "String"}}},
   "impZonesTruncated": "The file has more than 500 different zone codes: only the first 500 were compared, and the check reports any others that do not exist.",
   "impEntityZonePrices": "Prices per zone",
   "impEntityPriceListItems": "Price list items (positions and group titles)",

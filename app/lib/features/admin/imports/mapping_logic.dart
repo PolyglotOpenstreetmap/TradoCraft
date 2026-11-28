@@ -151,6 +151,7 @@ class MappingCheck {
     required this.duplicates,
     required this.unmapped,
     required this.unmappedRequired,
+    this.unmetGroups = const [],
   });
 
   /// The key fields that have neither a file column nor a fixed value.
@@ -167,6 +168,9 @@ class MappingCheck {
 
   /// Fields without a file column that a new record needs.
   final List<String> unmappedRequired;
+
+  /// Groups of fields of which a new record needs one, with none mapped or fixed.
+  final List<List<String>> unmetGroups;
 
   bool get blocked => keyMissing || duplicates.isNotEmpty;
 }
@@ -198,6 +202,10 @@ MappingCheck checkMapping(
     unmappedRequired: [
       for (final c in entity.columns)
         if (c.requiredValue && !seen.contains(c.name)) c.name,
+    ],
+    unmetGroups: [
+      for (final g in entity.requiredAny)
+        if (!g.any(seen.contains)) g,
     ],
   );
 }

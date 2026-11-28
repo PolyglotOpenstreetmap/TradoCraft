@@ -9436,6 +9436,11 @@ class AppLocalizationsNl extends AppLocalizations {
   String get impPickDate => 'Kies een datum';
 
   @override
+  String impNeedOneOf(String fields) {
+    return 'Nodig om nieuwe records te maken: één van $fields (een kolom of een vaste waarde)';
+  }
+
+  @override
   String get impZonesTruncated =>
       'Het bestand heeft meer dan 500 verschillende zonecodes: alleen de eerste 500 zijn vergeleken, en de controle meldt de andere die niet bestaan.';
 

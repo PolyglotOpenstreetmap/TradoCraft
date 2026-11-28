@@ -336,6 +336,8 @@ impl Importable for Products {
     const READ: Permission = Permission::ProductsRead;
     const WRITE: Permission = Permission::ProductsWrite;
     const FILE_STEM: &'static str = "products";
+    const REQUIRED_ANY: &'static [&'static [&'static str]] =
+        &[&["vat_rate", "vat_category", "vat_rate_override"]];
     const COLUMNS: &'static [Column] = &COLUMNS;
 
     async fn context(

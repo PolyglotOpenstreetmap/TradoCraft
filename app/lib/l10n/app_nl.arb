@@ -3263,6 +3263,7 @@
   "impWaitCheck": "Voer eerst de controle van stap 4 uit.",
   "impFixedDateHint": "Kies een datum",
   "impPickDate": "Kies een datum",
+  "impNeedOneOf": "Nodig om nieuwe records te maken: één van {fields} (een kolom of een vaste waarde)",
   "impZonesTruncated": "Het bestand heeft meer dan 500 verschillende zonecodes: alleen de eerste 500 zijn vergeleken, en de controle meldt de andere die niet bestaan.",
   "impEntityZonePrices": "Prijzen per zone",
   "impEntityPriceListItems": "Prijslijstregels (posities en groepstitels)",

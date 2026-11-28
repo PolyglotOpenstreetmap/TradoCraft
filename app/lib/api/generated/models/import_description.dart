@@ -18,6 +18,7 @@ class ImportDescription {
     required this.key,
     required this.keyColumn,
     required this.keyColumns,
+    required this.requiredAny,
   });
   
   factory ImportDescription.fromJson(Map<String, Object?> json) => _$ImportDescriptionFromJson(json);
@@ -41,6 +42,11 @@ class ImportDescription {
   /// The columns that together identify a record, e.g. `product_code`, `zone`, `valid_from`.
   @JsonKey(name: 'key_columns')
   final List<String> keyColumns;
+
+  /// Groups of fields of which a new record needs at least one (e.g. a VAT rate or a VAT.
+  /// category): no single field of a group is required on its own.
+  @JsonKey(name: 'required_any')
+  final List<List<String>> requiredAny;
 
   Map<String, Object?> toJson() => _$ImportDescriptionToJson(this);
 }

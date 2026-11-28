@@ -9459,6 +9459,11 @@ class AppLocalizationsDe extends AppLocalizations {
   String get impPickDate => 'Datum wählen';
 
   @override
+  String impNeedOneOf(String fields) {
+    return 'Nötig für neue Datensätze: eines von $fields (eine Spalte oder ein fester Wert)';
+  }
+
+  @override
   String get impZonesTruncated =>
       'Die Datei hat mehr als 500 verschiedene Zonencodes: Nur die ersten 500 wurden verglichen, die Prüfung meldet weitere, die es nicht gibt.';
 

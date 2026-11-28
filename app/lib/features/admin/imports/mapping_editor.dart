@@ -237,6 +237,12 @@ class MappingEditor extends ConsumerWidget {
             color: scheme.error,
             text: l.impDuplicateField(f),
           ),
+        for (final g in check.unmetGroups)
+          _Note(
+            icon: AppIcons.warningAmber,
+            color: scheme.tertiary,
+            text: l.impNeedOneOf(g.join(', ')),
+          ),
         if (check.unmappedRequired.isNotEmpty)
           _Note(
             icon: AppIcons.warningAmber,

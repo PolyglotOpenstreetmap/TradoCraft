@@ -205,6 +205,7 @@ mod tests {
                     {"name": "price", "kind": "decimal", "required": false, "per_language": false},
                     {"name": "label", "kind": "text", "required": false, "per_language": true},
                 ],
+                "required_any": [],
             })
         );
         assert_eq!(format!("{entity:?}"), "ImportEntity { key: \"dummies\" }");

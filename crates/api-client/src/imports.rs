@@ -45,6 +45,9 @@ pub struct ImportDescription {
     pub key_columns: Vec<String>,
     pub file_stem: String,
     pub columns: Vec<ImportColumn>,
+    /// Groups of fields of which a new record needs at least one.
+    #[serde(default)]
+    pub required_any: Vec<Vec<String>>,
 }
 
 /// An uploaded file (OpenAPI schema `ImportFile`).

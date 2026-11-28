@@ -3263,6 +3263,7 @@
   "impWaitCheck": "Führen Sie zuerst die Prüfung in Schritt 4 aus.",
   "impFixedDateHint": "Datum wählen",
   "impPickDate": "Datum wählen",
+  "impNeedOneOf": "Nötig für neue Datensätze: eines von {fields} (eine Spalte oder ein fester Wert)",
   "impZonesTruncated": "Die Datei hat mehr als 500 verschiedene Zonencodes: Nur die ersten 500 wurden verglichen, die Prüfung meldet weitere, die es nicht gibt.",
   "impEntityZonePrices": "Preise pro Zone",
   "impEntityPriceListItems": "Preislisteneinträge (Positionen und Gruppentitel)",

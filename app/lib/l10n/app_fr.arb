@@ -3263,6 +3263,7 @@
   "impWaitCheck": "Lancez d'abord la vérification de l'étape 4.",
   "impFixedDateHint": "Choisir une date",
   "impPickDate": "Choisir une date",
+  "impNeedOneOf": "Nécessaire pour créer des enregistrements : l'un de {fields} (une colonne ou une valeur fixe)",
   "impZonesTruncated": "Le fichier contient plus de 500 codes de zone différents : seuls les 500 premiers ont été comparés, et la vérification signale les autres qui n'existent pas.",
   "impEntityZonePrices": "Prix par zone",
   "impEntityPriceListItems": "Lignes de liste de prix (positions et titres de groupe)",

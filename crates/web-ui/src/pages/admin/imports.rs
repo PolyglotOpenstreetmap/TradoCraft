@@ -2021,6 +2021,7 @@ mod tests {
             key_columns: vec!["code".into()],
             file_stem: "customers".into(),
             columns: vec![col("code", true), col("name", true), col("city", false)],
+            required_any: vec![],
         }
     }
 

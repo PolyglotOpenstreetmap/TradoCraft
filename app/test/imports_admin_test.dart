@@ -21,6 +21,7 @@ const _entityJson = {
   'key': 'customers',
   'key_column': 'code',
   'key_columns': ['code'],
+  'required_any': [],
   'columns': [
     {'kind': 'code', 'name': 'code', 'required': true, 'per_language': false},
     {'kind': 'text', 'name': 'name', 'required': true, 'per_language': false},
@@ -574,6 +575,7 @@ void main() {
         'key': 'zone_prices',
         'key_column': 'product_code',
         'key_columns': ['product_code', 'zone', 'valid_from'],
+        'required_any': [],
         'columns': [
           {
             'kind': 'code',
@@ -1840,6 +1842,24 @@ void main() {
       expect(c.blocked, isTrue);
       expect(c.unmappedRequired, ['code']);
       expect(checkMapping(['code', 'name', 'city'], entity).blocked, isFalse);
+    });
+
+    test('a group of which one field is needed warns until one is given', () {
+      final vat = ImportDescription.fromJson({
+        ..._entityJson,
+        'required_any': [
+          ['name', 'city'],
+        ],
+      });
+      expect(checkMapping(['code'], vat).unmetGroups, [
+        ['name', 'city'],
+      ]);
+      expect(checkMapping(['code', 'city'], vat).unmetGroups, isEmpty);
+      expect(
+        checkMapping(['code'], vat, fixed: {'name': 'x'}).unmetGroups,
+        isEmpty,
+      );
+      expect(checkMapping(['code'], vat).blocked, isFalse);
     });
 
     test('fixed values are sent, checked and taken from a saved mapping', () {

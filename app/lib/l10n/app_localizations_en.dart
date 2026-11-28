@@ -9393,6 +9393,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get impPickDate => 'Pick a date';
 
   @override
+  String impNeedOneOf(String fields) {
+    return 'Needed to create new records: one of $fields (a column or a fixed value)';
+  }
+
+  @override
   String get impZonesTruncated =>
       'The file has more than 500 different zone codes: only the first 500 were compared, and the check reports any others that do not exist.';
 
