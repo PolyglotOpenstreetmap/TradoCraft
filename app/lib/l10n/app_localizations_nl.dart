@@ -9436,6 +9436,14 @@ class AppLocalizationsNl extends AppLocalizations {
   String get impPickDate => 'Kies een datum';
 
   @override
+  String get impQueuedNote =>
+      'Wacht op de achtergrondverwerking: bestanden boven 5 MB of 20.000 rijen worden daar gecontroleerd en geïmporteerd, kleinere meteen.';
+
+  @override
+  String get impNoWorker =>
+      'Er draait geen achtergrondverwerking, dus deze taak start pas wanneer die draait.';
+
+  @override
   String impZonesMissing(String codes) {
     return 'Prijszones in het bestand die nog niet bestaan: $codes. Rijen met die zones vallen bij de controle uit.';
   }

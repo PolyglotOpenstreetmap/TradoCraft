@@ -16692,6 +16692,18 @@ abstract class AppLocalizations {
   /// **'Pick a date'**
   String get impPickDate;
 
+  /// No description provided for @impQueuedNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for the background worker: files over 5 MB or 20,000 rows are checked and imported there, smaller ones right away.'**
+  String get impQueuedNote;
+
+  /// No description provided for @impNoWorker.
+  ///
+  /// In en, this message translates to:
+  /// **'No background worker is running, so this job will not start until one does.'**
+  String get impNoWorker;
+
   /// No description provided for @impZonesMissing.
   ///
   /// In en, this message translates to:

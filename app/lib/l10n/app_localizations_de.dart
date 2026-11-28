@@ -9459,6 +9459,14 @@ class AppLocalizationsDe extends AppLocalizations {
   String get impPickDate => 'Datum wählen';
 
   @override
+  String get impQueuedNote =>
+      'Wartet auf die Hintergrundverarbeitung: Dateien über 5 MB oder 20.000 Zeilen werden dort geprüft und importiert, kleinere sofort.';
+
+  @override
+  String get impNoWorker =>
+      'Es läuft keine Hintergrundverarbeitung, daher startet diese Aufgabe erst, wenn eine läuft.';
+
+  @override
   String impZonesMissing(String codes) {
     return 'Preiszonen in der Datei, die es noch nicht gibt: $codes. Zeilen damit scheitern an der Prüfung.';
   }

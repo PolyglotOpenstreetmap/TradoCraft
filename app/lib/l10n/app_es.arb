@@ -3263,6 +3263,8 @@
   "impWaitCheck": "Ejecute primero la comprobación del paso 4.",
   "impFixedDateHint": "Elegir una fecha",
   "impPickDate": "Elegir una fecha",
+  "impQueuedNote": "Esperando al proceso en segundo plano: los archivos de más de 5 MB o 20 000 filas se comprueban e importan allí, los más pequeños de inmediato.",
+  "impNoWorker": "No hay ningún proceso en segundo plano en marcha, así que esta tarea no empezará hasta que lo haya.",
   "impZonesMissing": "Zonas de precio del archivo que aún no existen: {codes}. Las filas con ellas fallan en la comprobación.",
   "impZonesCreate": "Crear zonas de precio…",
   "impZonesNoPermission": "Alguien con permiso para cambiar precios puede crearlas en Administración → Zonas de precio.",

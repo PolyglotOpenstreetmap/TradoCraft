@@ -1182,6 +1182,28 @@ void main() {
       expect(s.count('GET /api/v1/imports/jobs/j1'), 1);
     });
 
+    testWidgets('a queued job warns when no worker has ever run', (
+      tester,
+    ) async {
+      final s = ImportsServer(
+        perms: ['imports.admin', 'users.admin'],
+        dryRun: () => FakeStatus(202, jobJson(status: 'queued')),
+      );
+      s.http.routes['GET /api/v1/admin/worker'] = (_) => {
+        'state': 'never_seen',
+      };
+      await pump(tester, s, picked: _xlsx, home: const ImportsPage());
+      await toColumns(tester);
+      await tester.tap(checkButton());
+      await settle(tester);
+      expect(
+        find.textContaining(
+          'No background worker is running, so this job will not start',
+        ),
+        findsOneWidget,
+      );
+    });
+
     testWidgets('a queued job can be cancelled', (tester) async {
       final s = ImportsServer(
         dryRun: () => const FakeStatus(202, {
@@ -1205,6 +1227,15 @@ void main() {
       await toColumns(tester);
       await tester.tap(checkButton());
       await settle(tester);
+      // It says what it waits for; without users.admin the worker's state is unknown.
+      expect(
+        tester.widget<Text>(find.byKey(const ValueKey('imp-queued-note'))).data,
+        startsWith('Waiting for the background worker'),
+      );
+      expect(
+        find.textContaining('No background worker is running'),
+        findsNothing,
+      );
       await tester.tap(find.byKey(const ValueKey('imp-cancel-job')));
       await settle(tester);
       expect(s.count('POST /api/v1/imports/jobs/j1/cancel'), 1);

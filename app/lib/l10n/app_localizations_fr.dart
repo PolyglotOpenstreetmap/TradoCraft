@@ -9449,6 +9449,14 @@ class AppLocalizationsFr extends AppLocalizations {
   String get impPickDate => 'Choisir une date';
 
   @override
+  String get impQueuedNote =>
+      'En attente du traitement en arrière-plan : les fichiers de plus de 5 Mo ou 20 000 lignes y sont vérifiés et importés, les plus petits immédiatement.';
+
+  @override
+  String get impNoWorker =>
+      'Aucun traitement en arrière-plan ne tourne : cette tâche ne démarrera pas tant qu\'il n\'y en a pas.';
+
+  @override
   String impZonesMissing(String codes) {
     return 'Zones de prix du fichier qui n\'existent pas encore : $codes. Les lignes concernées échouent à la vérification.';
   }

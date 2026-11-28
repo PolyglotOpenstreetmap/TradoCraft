@@ -9438,6 +9438,14 @@ class AppLocalizationsEs extends AppLocalizations {
   String get impPickDate => 'Elegir una fecha';
 
   @override
+  String get impQueuedNote =>
+      'Esperando al proceso en segundo plano: los archivos de más de 5 MB o 20 000 filas se comprueban e importan allí, los más pequeños de inmediato.';
+
+  @override
+  String get impNoWorker =>
+      'No hay ningún proceso en segundo plano en marcha, así que esta tarea no empezará hasta que lo haya.';
+
+  @override
   String impZonesMissing(String codes) {
     return 'Zonas de precio del archivo que aún no existen: $codes. Las filas con ellas fallan en la comprobación.';
   }

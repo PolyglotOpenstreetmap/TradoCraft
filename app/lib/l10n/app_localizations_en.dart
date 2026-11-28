@@ -9393,6 +9393,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get impPickDate => 'Pick a date';
 
   @override
+  String get impQueuedNote =>
+      'Waiting for the background worker: files over 5 MB or 20,000 rows are checked and imported there, smaller ones right away.';
+
+  @override
+  String get impNoWorker =>
+      'No background worker is running, so this job will not start until one does.';
+
+  @override
   String impZonesMissing(String codes) {
     return 'Price zones in the file that do not exist yet: $codes. Rows with them fail the check.';
   }
