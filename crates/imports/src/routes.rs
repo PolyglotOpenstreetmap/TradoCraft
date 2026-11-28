@@ -29,6 +29,8 @@ use crate::run::{self, StoredError};
 type ErrorBody = tradocraft_core::error::ErrorBody;
 
 const PREVIEW_ROWS: usize = 20;
+/// Most distinct values answered by [`column_values`].
+const MAX_VALUES: usize = 500;
 const JOB_ERRORS_SHOWN: i64 = 100;
 const STATUSES: [&str; 5] = ["queued", "running", "done", "failed", "cancelled"];
 
@@ -75,6 +77,38 @@ pub struct ImportPreview {
     pub row_count: usize,
     /// The first 20 data rows as text, in header order.
     pub rows: Vec<Vec<String>>,
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+pub struct ValuesParams {
+    /// The sheet to read; the first one when absent. Ignored for CSV.
+    pub sheet: Option<String>,
+    /// The file column whose distinct values are answered (header compared trimmed and
+    /// case-insensitively).
+    pub column: String,
+    /// Another file column: each value gets the first non-empty cell of it on a row with that
+    /// value, e.g. a name to propose for a code.
+    pub label: Option<String>,
+}
+
+/// One distinct value of a file column.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ColumnValue {
+    /// The cell as text, trimmed.
+    pub value: String,
+    /// The first non-empty label cell on a row with this value; null without a label column or
+    /// when every such cell is empty.
+    pub label: Option<String>,
+    /// Rows with this value.
+    pub rows: usize,
+}
+
+/// The distinct non-empty values of a file column, in order of first appearance.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ColumnValues {
+    pub values: Vec<ColumnValue>,
+    /// More than 500 distinct values: only the first 500 are listed.
+    pub truncated: bool,
 }
 
 /// A saved column mapping.
@@ -431,6 +465,88 @@ async fn preview_file(
     }))
 }
 
+/// Position of the header cell named `name`, compared trimmed and case-insensitively.
+fn header_index(header: &[String], name: &str) -> Option<usize> {
+    let wanted = name.trim().to_lowercase();
+    header
+        .iter()
+        .position(|h| h.trim().to_lowercase() == wanted)
+}
+
+/// The distinct values of one column of `rows`, each with the first non-empty cell of `label`.
+fn distinct_values(
+    rows: &[tradocraft_core::import::RawRow],
+    column: usize,
+    label: Option<usize>,
+) -> ColumnValues {
+    let text = |r: &tradocraft_core::import::RawRow, i: usize| {
+        r.cells
+            .get(i)
+            .and_then(|c| c.render())
+            .map(|t| t.trim().to_string())
+            .filter(|t| !t.is_empty())
+    };
+    let mut values: Vec<ColumnValue> = Vec::new();
+    let mut index = std::collections::HashMap::<String, usize>::new();
+    let mut truncated = false;
+    for r in rows {
+        let Some(value) = text(r, column) else {
+            continue;
+        };
+        let at = match index.get(&value) {
+            Some(&at) => at,
+            None if values.len() == MAX_VALUES => {
+                truncated = true;
+                continue;
+            }
+            None => {
+                index.insert(value.clone(), values.len());
+                values.push(ColumnValue {
+                    value,
+                    label: None,
+                    rows: 0,
+                });
+                values.len() - 1
+            }
+        };
+        let v = &mut values[at];
+        v.rows += 1;
+        if v.label.is_none() {
+            v.label = label.and_then(|l| text(r, l));
+        }
+    }
+    ColumnValues { values, truncated }
+}
+
+/// The distinct values of a column of an uploaded file, each with a label from another column:
+/// what a screen needs to offer creating the records a file refers to before importing it.
+#[utoipa::path(get, path = "/imports/files/{id}/values", tag = "imports", operation_id = "import_file_column_values",
+    params(("id" = Uuid, Path), ValuesParams),
+    responses((status = 200, body = ColumnValues), (status = 403, body = ErrorBody),
+              (status = 404, body = ErrorBody), (status = 422, body = ErrorBody)))]
+async fn column_values(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path(id): Path<Uuid>,
+    Query(q): Query<ValuesParams>,
+) -> AppResult<Json<ColumnValues>> {
+    admin(&user)?;
+    let bytes = file_bytes(&state.db, &state.blobs, user.company_id, id).await?;
+    let wanted = trim_sheet(q.sheet);
+    let (_, raw) =
+        tokio::task::spawn_blocking(move || read_raw(&bytes, wanted.as_deref(), &Limits::job()))
+            .await
+            .map_err(blocking_failed)?
+            .map_err(refused)?;
+    let unknown = |name: &str| AppError::Validation(format!("the file has no column {name:?}"));
+    let column = header_index(&raw.header, &q.column).ok_or_else(|| unknown(&q.column))?;
+    let label = match q.label.as_deref() {
+        None => None,
+        Some(l) => Some(header_index(&raw.header, l).ok_or_else(|| unknown(l))?),
+    };
+    Ok(Json(distinct_values(&raw.rows, column, label)))
+}
+
 // ---------------------------------------------------------------------------------------------
 // Mappings
 // ---------------------------------------------------------------------------------------------
@@ -744,6 +860,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(list_entities))
         .routes(routes!(export_entity))
         .routes(routes!(preview_file))
+        .routes(routes!(column_values))
         .routes(routes!(list_mappings, save_mapping))
         .routes(routes!(delete_mapping))
         .routes(routes!(create_job, list_jobs))

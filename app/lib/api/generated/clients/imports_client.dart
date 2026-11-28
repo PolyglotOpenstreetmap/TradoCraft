@@ -7,6 +7,7 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:retrofit/retrofit.dart';
 
+import '../models/column_values.dart';
 import '../models/create_job.dart';
 import '../models/format.dart';
 import '../models/import_description.dart';
@@ -56,6 +57,24 @@ abstract class ImportsClient {
   Future<ImportPreview> previewImportFile({
     @Path('id') required String id,
     @Query('sheet') String? sheet,
+  });
+
+  /// The distinct values of a column of an uploaded file, each with a label from another column:.
+  /// what a screen needs to offer creating the records a file refers to before importing it.
+  ///
+  /// [sheet] - The sheet to read; the first one when absent. Ignored for CSV.
+  ///
+  /// [column] - The file column whose distinct values are answered (header compared trimmed and.
+  /// case-insensitively).
+  ///
+  /// [label] - Another file column: each value gets the first non-empty cell of it on a row with that.
+  /// value, e.g. a name to propose for a code.
+  @GET('/api/v1/imports/files/{id}/values')
+  Future<ColumnValues> importFileColumnValues({
+    @Path('id') required String id,
+    @Query('column') required String column,
+    @Query('sheet') String? sheet,
+    @Query('label') String? label,
   });
 
   /// The runs of the company, newest first.

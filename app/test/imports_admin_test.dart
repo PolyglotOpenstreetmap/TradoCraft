@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tradocraft_app/app/api.dart';
 import 'package:tradocraft_app/features/admin/admin_page.dart';
 import 'package:tradocraft_app/features/admin/imports/import_wizard.dart';
+import 'package:tradocraft_app/features/admin/imports/imports_page.dart';
 import 'package:tradocraft_app/features/admin/imports/mapping_logic.dart';
 import 'package:tradocraft_app/l10n/app_localizations.dart';
 import 'package:tradocraft_app/shared/csv_transfer.dart';
@@ -547,6 +548,162 @@ void main() {
       );
       expect(find.text(today), findsOneWidget);
       expect(enabled(tester, checkButton()), isTrue);
+    });
+
+    group('missing price zones', () {
+      const zonePrices = {
+        'audit_entity': 'zone_price',
+        'file_stem': 'zone_prices',
+        'key': 'zone_prices',
+        'key_column': 'product_code',
+        'key_columns': ['product_code', 'zone', 'valid_from'],
+        'columns': [
+          {
+            'kind': 'code',
+            'name': 'product_code',
+            'required': true,
+            'per_language': false,
+          },
+          {
+            'kind': 'code',
+            'name': 'zone',
+            'required': true,
+            'per_language': false,
+          },
+          {
+            'kind': 'date',
+            'name': 'valid_from',
+            'required': true,
+            'per_language': false,
+          },
+          {
+            'kind': 'decimal',
+            'name': 'unit_price',
+            'required': true,
+            'per_language': false,
+          },
+        ],
+      };
+
+      ImportsServer zoneServer(List<String> perms) {
+        final s = ImportsServer(
+          perms: perms,
+          entities: const [zonePrices],
+          preview: () => previewJson(
+            columns: ['product_code', 'zone', 'zone_name', 'unit_price'],
+          ),
+        );
+        final zones = <Object?>[
+          {
+            'id': 'z1',
+            'code': '1',
+            'name': 'North',
+            'sort_order': 0,
+            'default_multiplier': null,
+            'default_rounding': null,
+          },
+        ];
+        s.http.routes['GET /api/v1/price-zones'] = (_) => zones;
+        s.http.routes['POST /api/v1/price-zones'] = (b) {
+          final m = {
+            'sort_order': 0,
+            'default_multiplier': null,
+            'default_rounding': null,
+            ...(b as Map),
+            'id': 'z${zones.length + 1}',
+          };
+          zones.add(m);
+          return m;
+        };
+        s.http.routes['GET /api/v1/imports/files/f1/values'] = (_) => {
+          'values': [
+            {'value': '1', 'label': 'North', 'rows': 4},
+            {'value': '2', 'label': 'South', 'rows': 3},
+            {'value': '3', 'label': null, 'rows': 1},
+          ],
+          'truncated': false,
+        };
+        return s;
+      }
+
+      Future<void> toZoneCheck(WidgetTester tester) async {
+        await upload(tester);
+        await chooseEntity(tester, 'zone_prices');
+        await tester.tap(find.byKey(const ValueKey('imp-add-fixed')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('imp-fixed-field')));
+        await tester.pumpAndSettle();
+        await tapText(tester, 'valid_from');
+        await tester.tap(find.byKey(const ValueKey('imp-fixed-pick-date')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('OK'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('imp-fixed-ok')));
+        await tester.pumpAndSettle();
+      }
+
+      testWidgets('are listed and created with names from a file column', (
+        tester,
+      ) async {
+        final s = zoneServer(['imports.admin', 'prices.write']);
+        await pump(tester, s, picked: _xlsx, home: const ImportsPage());
+        await toZoneCheck(tester);
+        expect(
+          find.text(
+            'Price zones in the file that do not exist yet: 2, 3. Rows with '
+            'them fail the check.',
+          ),
+          findsOneWidget,
+        );
+        await tester.tap(find.byKey(const ValueKey('imp-create-zones')));
+        await tester.pumpAndSettle();
+        // The column with "name" in it is proposed; its labels fill the names.
+        String nameOf(String code) => tester
+            .widget<TextField>(find.byKey(ValueKey('imp-zone-name-$code')))
+            .controller!
+            .text;
+        expect(nameOf('2'), 'South');
+        expect(nameOf('3'), '');
+        expect(
+          tester
+              .widget<FilledButton>(
+                find.byKey(const ValueKey('imp-zones-create')),
+              )
+              .onPressed,
+          isNull,
+          reason: 'every zone needs a name',
+        );
+        await tester.enterText(
+          find.byKey(const ValueKey('imp-zone-name-3')),
+          'East',
+        );
+        await tester.pump();
+        await tester.tap(find.byKey(const ValueKey('imp-zones-create')));
+        await tester.pumpAndSettle();
+
+        final posted = [
+          for (var i = 0; i < s.http.requests.length; i++)
+            if (s.http.requests[i] == 'POST /api/v1/price-zones') i,
+        ];
+        expect(posted, hasLength(2));
+        final last = s.http.bodies['POST /api/v1/price-zones'] as Map;
+        expect((last['code'], last['name']), ('3', 'East'));
+        expect(find.text('2 price zones created'), findsOneWidget);
+        expect(find.byKey(const ValueKey('imp-missing-zones')), findsNothing);
+      });
+
+      testWidgets('without prices.write the panel says who can create them', (
+        tester,
+      ) async {
+        await pump(tester, zoneServer(['imports.admin']), picked: _xlsx);
+        await toZoneCheck(tester);
+        expect(find.byKey(const ValueKey('imp-missing-zones')), findsOneWidget);
+        expect(find.byKey(const ValueKey('imp-create-zones')), findsNothing);
+        expect(
+          find.textContaining('Administration → Price zones'),
+          findsOneWidget,
+        );
+      });
     });
 
     testWidgets('a field chosen twice blocks the check', (tester) async {

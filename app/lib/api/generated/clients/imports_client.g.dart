@@ -146,6 +146,43 @@ class _ImportsClient implements ImportsClient {
   }
 
   @override
+  Future<ColumnValues> importFileColumnValues({
+    required String id,
+    required String column,
+    String? sheet,
+    String? label,
+  }) async {
+    final _extra = <String, dynamic>{};
+    final queryParameters = <String, dynamic>{
+      r'column': column,
+      r'sheet': sheet,
+      r'label': label,
+    };
+    queryParameters.removeWhere((k, v) => v == null);
+    final _headers = <String, dynamic>{};
+    const Map<String, dynamic>? _data = null;
+    final _options = _setStreamType<ColumnValues>(
+      Options(method: 'GET', headers: _headers, extra: _extra)
+          .compose(
+            _dio.options,
+            '/api/v1/imports/files/${id}/values',
+            queryParameters: queryParameters,
+            data: _data,
+          )
+          .copyWith(baseUrl: _combineBaseUrls(_dio.options.baseUrl, baseUrl)),
+    );
+    final _result = await _dio.fetch<Map<String, Object?>>(_options);
+    late ColumnValues _value;
+    try {
+      _value = ColumnValues.fromJson(_result.data!);
+    } on Object catch (e, s) {
+      errorLogger?.logError(e, s, _options, response: _result);
+      rethrow;
+    }
+    return _value;
+  }
+
+  @override
   Future<ImportJobPage> listImportJobs({
     String? status,
     int? limit,

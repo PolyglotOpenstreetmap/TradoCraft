@@ -111,6 +111,8 @@ export 'models/closure_input.dart';
 export 'models/closure_warning.dart';
 export 'models/column_kind.dart';
 export 'models/column_pair.dart';
+export 'models/column_value.dart';
+export 'models/column_values.dart';
 export 'models/company.dart';
 export 'models/company_languages_input.dart';
 export 'models/company_logo_info.dart';

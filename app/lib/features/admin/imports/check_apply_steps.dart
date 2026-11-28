@@ -7,6 +7,7 @@ import '../../../shared/app_icons.dart';
 import 'import_wizard.dart';
 import 'imports_api.dart';
 import 'job_widgets.dart';
+import 'missing_zones.dart';
 
 /// Step 4: a dry run of the file, as a finished job or a background job that is followed.
 class CheckStep extends ConsumerWidget {
@@ -24,6 +25,7 @@ class CheckStep extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        const MissingZonesPanel(),
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

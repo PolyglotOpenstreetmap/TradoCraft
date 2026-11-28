@@ -8615,6 +8615,29 @@ class RuntimeAppLocalizations extends AppLocalizations {
   String get impPickDate => _m('impPickDate', const {}) ?? this.base.impPickDate;
 
   @override
+  String impZonesMissing(String codes) =>
+      _m('impZonesMissing', {'codes': codes}) ?? this.base.impZonesMissing(codes);
+
+  @override
+  String get impZonesCreate => _m('impZonesCreate', const {}) ?? this.base.impZonesCreate;
+
+  @override
+  String get impZonesNoPermission => _m('impZonesNoPermission', const {}) ?? this.base.impZonesNoPermission;
+
+  @override
+  String get impZonesDialogTitle => _m('impZonesDialogTitle', const {}) ?? this.base.impZonesDialogTitle;
+
+  @override
+  String get impZonesNameColumn => _m('impZonesNameColumn', const {}) ?? this.base.impZonesNameColumn;
+
+  @override
+  String get impZonesNoNameColumn => _m('impZonesNoNameColumn', const {}) ?? this.base.impZonesNoNameColumn;
+
+  @override
+  String impZonesCreated(int count) =>
+      _m('impZonesCreated', {'count': count}) ?? this.base.impZonesCreated(count);
+
+  @override
   String get impMappingsMenu => _m('impMappingsMenu', const {}) ?? this.base.impMappingsMenu;
 
   @override
@@ -13862,6 +13885,13 @@ const runtimeMessageKeys = <String>[
   'impWaitCheck',
   'impFixedDateHint',
   'impPickDate',
+  'impZonesMissing',
+  'impZonesCreate',
+  'impZonesNoPermission',
+  'impZonesDialogTitle',
+  'impZonesNameColumn',
+  'impZonesNoNameColumn',
+  'impZonesCreated',
   'impMappingsMenu',
   'impNoMappings',
   'impSaveMapping',

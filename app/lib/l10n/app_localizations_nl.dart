@@ -9402,6 +9402,38 @@ class AppLocalizationsNl extends AppLocalizations {
   String get impPickDate => 'Kies een datum';
 
   @override
+  String impZonesMissing(String codes) {
+    return 'Prijszones in het bestand die nog niet bestaan: $codes. Rijen met die zones vallen bij de controle uit.';
+  }
+
+  @override
+  String get impZonesCreate => 'Prijszones aanmaken…';
+
+  @override
+  String get impZonesNoPermission =>
+      'Iemand met het recht om prijzen te wijzigen kan ze aanmaken onder Beheer → Prijszones.';
+
+  @override
+  String get impZonesDialogTitle => 'Prijszones aanmaken';
+
+  @override
+  String get impZonesNameColumn => 'Namen uit kolom';
+
+  @override
+  String get impZonesNoNameColumn => 'Geen: typ de namen';
+
+  @override
+  String impZonesCreated(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count prijszones aangemaakt',
+      one: '1 prijszone aangemaakt',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get impMappingsMenu => 'Opgeslagen koppelingen';
 
   @override

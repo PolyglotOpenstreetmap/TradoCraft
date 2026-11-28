@@ -117,6 +117,11 @@ async fn every_endpoint_needs_imports_admin(db: PgPool) {
     let calls: Vec<(Method, String, Option<Value>)> = vec![
         (Method::GET, "/imports/entities".into(), None),
         (Method::GET, format!("/imports/files/{id}/preview"), None),
+        (
+            Method::GET,
+            format!("/imports/files/{id}/values?column=zone"),
+            None,
+        ),
         (Method::GET, "/imports/mappings".into(), None),
         (
             Method::PUT,
@@ -329,6 +334,49 @@ async fn the_preview_shows_the_header_the_count_and_the_first_rows(db: PgPool) {
     )
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
+async fn column_values_are_distinct_with_the_first_label(db: PgPool) {
+    let app = setup(db).await;
+    let csv = "code,Zone,Zone name\n\
+               P1,1,North\n\
+               P2,2,\n\
+               P3, 1 ,Other\n\
+               P4,,Nowhere\n\
+               P5,2,South\n";
+    let file = upload_ok(&app, "z.csv", csv.as_bytes().to_vec()).await;
+    let uri = |q: &str| format!("/api/v1/imports/files/{file}/values?{q}");
+    let (status, v) = call(
+        &app,
+        ADMIN,
+        Method::GET,
+        &uri("column=zone&label=ZONE%20NAME"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{v}");
+    assert_eq!(
+        v,
+        json!({
+            "values": [
+                {"value": "1", "label": "North", "rows": 2},
+                {"value": "2", "label": "South", "rows": 2},
+            ],
+            "truncated": false,
+        })
+    );
+    // Without a label column every label is null.
+    let (_, v) = call(&app, ADMIN, Method::GET, &uri("column=code"), None).await;
+    assert_eq!(v["values"].as_array().unwrap().len(), 5);
+    assert_eq!(
+        v["values"][0],
+        json!({"value": "P1", "label": null, "rows": 1})
+    );
+    // An unknown column is a 422 that names it.
+    let (status, e) = call(&app, ADMIN, Method::GET, &uri("column=nope"), None).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(e["message"].as_str().unwrap().contains("nope"), "{e}");
 }
 
 #[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]

@@ -9415,6 +9415,38 @@ class AppLocalizationsFr extends AppLocalizations {
   String get impPickDate => 'Choisir une date';
 
   @override
+  String impZonesMissing(String codes) {
+    return 'Zones de prix du fichier qui n\'existent pas encore : $codes. Les lignes concernées échouent à la vérification.';
+  }
+
+  @override
+  String get impZonesCreate => 'Créer les zones de prix…';
+
+  @override
+  String get impZonesNoPermission =>
+      'Une personne autorisée à modifier les prix peut les créer sous Administration → Zones de prix.';
+
+  @override
+  String get impZonesDialogTitle => 'Créer les zones de prix';
+
+  @override
+  String get impZonesNameColumn => 'Noms depuis la colonne';
+
+  @override
+  String get impZonesNoNameColumn => 'Aucune : saisir les noms';
+
+  @override
+  String impZonesCreated(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count zones de prix créées',
+      one: '1 zone de prix créée',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get impMappingsMenu => 'Correspondances enregistrées';
 
   @override

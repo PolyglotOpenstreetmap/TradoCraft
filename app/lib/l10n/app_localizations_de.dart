@@ -9425,6 +9425,38 @@ class AppLocalizationsDe extends AppLocalizations {
   String get impPickDate => 'Datum wählen';
 
   @override
+  String impZonesMissing(String codes) {
+    return 'Preiszonen in der Datei, die es noch nicht gibt: $codes. Zeilen damit scheitern an der Prüfung.';
+  }
+
+  @override
+  String get impZonesCreate => 'Preiszonen anlegen…';
+
+  @override
+  String get impZonesNoPermission =>
+      'Jemand mit dem Recht, Preise zu ändern, kann sie unter Verwaltung → Preiszonen anlegen.';
+
+  @override
+  String get impZonesDialogTitle => 'Preiszonen anlegen';
+
+  @override
+  String get impZonesNameColumn => 'Namen aus Spalte';
+
+  @override
+  String get impZonesNoNameColumn => 'Keine: Namen eingeben';
+
+  @override
+  String impZonesCreated(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Preiszonen angelegt',
+      one: '1 Preiszone angelegt',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get impMappingsMenu => 'Gespeicherte Zuordnungen';
 
   @override

@@ -16638,6 +16638,48 @@ abstract class AppLocalizations {
   /// **'Pick a date'**
   String get impPickDate;
 
+  /// No description provided for @impZonesMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'Price zones in the file that do not exist yet: {codes}. Rows with them fail the check.'**
+  String impZonesMissing(String codes);
+
+  /// No description provided for @impZonesCreate.
+  ///
+  /// In en, this message translates to:
+  /// **'Create price zones…'**
+  String get impZonesCreate;
+
+  /// No description provided for @impZonesNoPermission.
+  ///
+  /// In en, this message translates to:
+  /// **'Someone with the right to change prices can create them under Administration → Price zones.'**
+  String get impZonesNoPermission;
+
+  /// No description provided for @impZonesDialogTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Create price zones'**
+  String get impZonesDialogTitle;
+
+  /// No description provided for @impZonesNameColumn.
+  ///
+  /// In en, this message translates to:
+  /// **'Names from column'**
+  String get impZonesNameColumn;
+
+  /// No description provided for @impZonesNoNameColumn.
+  ///
+  /// In en, this message translates to:
+  /// **'None: type the names'**
+  String get impZonesNoNameColumn;
+
+  /// No description provided for @impZonesCreated.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 price zone created} other{{count} price zones created}}'**
+  String impZonesCreated(int count);
+
   /// No description provided for @impMappingsMenu.
   ///
   /// In en, this message translates to:
