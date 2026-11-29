@@ -3904,7 +3904,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.3.4",
+ "getrandom 0.4.3",
  "once_cell",
  "rustix",
  "windows-sys 0.61.2",
@@ -4305,7 +4305,7 @@ dependencies = [
  "tradocraft-reports",
  "tradocraft-sales",
  "tradocraft-todo",
- "utoipa 6.0.0",
+ "utoipa",
  "utoipa-axum",
  "utoipa-scalar",
  "uuid",
@@ -4338,7 +4338,7 @@ dependencies = [
  "serde_json",
  "sqlx",
  "tradocraft-core",
- "utoipa 6.0.0",
+ "utoipa",
  "utoipa-axum",
  "uuid",
 ]
@@ -4359,7 +4359,7 @@ dependencies = [
  "tradocraft-crm",
  "tradocraft-products",
  "tradocraft-sales",
- "utoipa 6.0.0",
+ "utoipa",
  "utoipa-axum",
  "uuid",
 ]
@@ -4389,7 +4389,7 @@ dependencies = [
  "tower-http 0.7.1",
  "tracing",
  "url",
- "utoipa 6.0.0",
+ "utoipa",
  "utoipa-axum",
  "uuid",
  "zip",
@@ -4410,7 +4410,7 @@ dependencies = [
  "tradocraft-core",
  "tradocraft-pricing",
  "tradocraft-products",
- "utoipa 6.0.0",
+ "utoipa",
  "utoipa-axum",
  "uuid",
 ]
@@ -4431,7 +4431,7 @@ dependencies = [
  "tradocraft-inventory",
  "tradocraft-products",
  "tradocraft-sales",
- "utoipa 6.0.0",
+ "utoipa",
  "utoipa-axum",
  "uuid",
 ]
@@ -4467,7 +4467,7 @@ dependencies = [
  "sqlx",
  "tradocraft-core",
  "tradocraft-products",
- "utoipa 6.0.0",
+ "utoipa",
  "utoipa-axum",
  "uuid",
 ]
@@ -4488,7 +4488,7 @@ dependencies = [
  "tradocraft-core",
  "tradocraft-crm",
  "tradocraft-documents",
- "utoipa 6.0.0",
+ "utoipa",
  "utoipa-axum",
  "uuid",
 ]
@@ -4509,7 +4509,7 @@ dependencies = [
  "tradocraft-inventory",
  "tradocraft-products",
  "tradocraft-purchasing",
- "utoipa 6.0.0",
+ "utoipa",
  "utoipa-axum",
  "uuid",
 ]
@@ -4542,7 +4542,7 @@ dependencies = [
  "tradocraft-crm",
  "tradocraft-documents",
  "tradocraft-sales",
- "utoipa 6.0.0",
+ "utoipa",
  "utoipa-axum",
  "uuid",
  "webpki-roots",
@@ -4562,7 +4562,7 @@ dependencies = [
  "tradocraft-core",
  "tradocraft-crm",
  "tradocraft-products",
- "utoipa 6.0.0",
+ "utoipa",
  "utoipa-axum",
  "uuid",
 ]
@@ -4581,7 +4581,7 @@ dependencies = [
  "tradocraft-core",
  "tradocraft-engineering",
  "tradocraft-products",
- "utoipa 6.0.0",
+ "utoipa",
  "utoipa-axum",
  "uuid",
 ]
@@ -4598,7 +4598,7 @@ dependencies = [
  "sha2 0.11.2",
  "sqlx",
  "tradocraft-core",
- "utoipa 6.0.0",
+ "utoipa",
  "utoipa-axum",
  "uuid",
 ]
@@ -4641,7 +4641,7 @@ dependencies = [
  "tradocraft-engineering",
  "tradocraft-production",
  "tradocraft-purchasing",
- "utoipa 6.0.0",
+ "utoipa",
  "utoipa-axum",
  "uuid",
 ]
@@ -4657,7 +4657,7 @@ dependencies = [
  "sqlx",
  "tradocraft-core",
  "tradocraft-fieldservice",
- "utoipa 6.0.0",
+ "utoipa",
  "utoipa-axum",
  "uuid",
 ]
@@ -4680,7 +4680,7 @@ dependencies = [
  "tradocraft-kb",
  "tradocraft-repairs",
  "tradocraft-sales",
- "utoipa 6.0.0",
+ "utoipa",
  "utoipa-axum",
  "uuid",
 ]
@@ -4735,7 +4735,7 @@ dependencies = [
  "tradocraft-inventory",
  "tradocraft-products",
  "tradocraft-sales",
- "utoipa 6.0.0",
+ "utoipa",
  "utoipa-axum",
  "uuid",
 ]
@@ -4755,7 +4755,7 @@ dependencies = [
  "tradocraft-core",
  "tradocraft-documents",
  "tradocraft-pricing",
- "utoipa 6.0.0",
+ "utoipa",
  "utoipa-axum",
  "uuid",
 ]
@@ -4775,7 +4775,7 @@ dependencies = [
  "tradocraft-engineering",
  "tradocraft-inventory",
  "tradocraft-products",
- "utoipa 6.0.0",
+ "utoipa",
  "utoipa-axum",
  "uuid",
 ]
@@ -4793,7 +4793,7 @@ dependencies = [
  "tradocraft-core",
  "tradocraft-crm",
  "tradocraft-helpdesk",
- "utoipa 6.0.0",
+ "utoipa",
  "utoipa-axum",
  "uuid",
 ]
@@ -4814,7 +4814,7 @@ dependencies = [
  "tradocraft-core",
  "tradocraft-documents",
  "tradocraft-helpdesk",
- "utoipa 6.0.0",
+ "utoipa",
  "utoipa-axum",
  "uuid",
 ]
@@ -4838,7 +4838,7 @@ dependencies = [
  "tradocraft-inventory",
  "tradocraft-pricing",
  "tradocraft-products",
- "utoipa 6.0.0",
+ "utoipa",
  "utoipa-axum",
  "uuid",
 ]
@@ -4854,7 +4854,7 @@ dependencies = [
  "sqlx",
  "tradocraft-core",
  "tradocraft-fieldservice",
- "utoipa 6.0.0",
+ "utoipa",
  "utoipa-axum",
  "uuid",
 ]
@@ -5024,18 +5024,6 @@ checksum = "3a3b425286980a367278453f3b6d28cdcb134b574e5a35824a6ff5eebad50bb6"
 
 [[package]]
 name = "utoipa"
-version = "5.5.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8bde15df68e80b16c7d16b9616e80770ad158988daa56a27dccd1e55558b0160"
-dependencies = [
- "indexmap",
- "serde",
- "serde_json",
- "utoipa-gen 5.5.0",
-]
-
-[[package]]
-name = "utoipa"
 version = "6.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8765fe27aeff71012a3f90fa474cf1df863a7d0dd81ed25de4e63fff2544994f"
@@ -5043,31 +5031,20 @@ dependencies = [
  "indexmap",
  "serde",
  "serde_json",
- "utoipa-gen 6.0.1",
+ "utoipa-gen",
 ]
 
 [[package]]
 name = "utoipa-axum"
-version = "0.2.0"
+version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7c25bae5bccc842449ec0c5ddc5cbb6a3a1eaeac4503895dc105a1138f8234a0"
+checksum = "865319162dc3d0032e1e40ed11bd49d5b78e8ef576740589fd6823e2e9977423"
 dependencies = [
  "axum",
- "paste",
+ "pastey",
  "tower-layer",
  "tower-service",
- "utoipa 5.5.0",
-]
-
-[[package]]
-name = "utoipa-gen"
-version = "5.5.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6ba0b99ee52df3028635d93840c797102da61f8a7bb3cf751032455895b52ef8"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 2.0.119",
+ "utoipa",
 ]
 
 [[package]]
@@ -5092,7 +5069,7 @@ dependencies = [
  "axum",
  "serde",
  "serde_json",
- "utoipa 6.0.0",
+ "utoipa",
 ]
 
 [[package]]
