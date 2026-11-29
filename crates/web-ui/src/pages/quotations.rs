@@ -810,9 +810,15 @@ pub fn QuotationsPage() -> impl IntoView {
                             });
 
                             let current_id = tab_id_submit.clone();
+                            let expected_content = serde_json::to_value(&snapshot.line_drafts).ok();
                             let pending = snapshot.quotation_id
                                 .and_then(|id| DraftLocation::new(&session, "quotation_remarks", id))
-                                .and_then(|location| location.local_draft().map(|draft| (location, draft)));
+                                .and_then(|location| {
+                                    location
+                                        .local_draft()
+                                        .filter(|draft| expected_content.as_ref() == Some(&draft.content))
+                                        .map(|draft| (location, draft))
+                                });
                             let connection = session.connection;
                             let quotation_id = snapshot.quotation_id;
                             spawn_local(async move {
@@ -1271,6 +1277,7 @@ pub fn QuotationsPage() -> impl IntoView {
                                                             tab.next_line_key += 1;
                                                             tab.line_drafts.push(QuotationLineDraft::new_blank(key, &default_prod));
                                                             tab.dirty = true;
+                                                            tab.autosave_remarks(ctx);
                                                         });
                                                     });
                                                 }
@@ -1328,6 +1335,7 @@ pub fn QuotationsPage() -> impl IntoView {
                                                                                                             l.product_id = v;
                                                                                                         }
                                                                                                         t.dirty = true;
+                                                                                                        t.autosave_remarks(ctx);
                                                                                                     });
                                                                                                 });
                                                                                             }
@@ -1356,6 +1364,7 @@ pub fn QuotationsPage() -> impl IntoView {
                                                                                                     l.product_id = v;
                                                                                                 }
                                                                                                 t.dirty = true;
+                                                                                                t.autosave_remarks(ctx);
                                                                                             });
                                                                                         });
                                                                                     }
@@ -1397,6 +1406,7 @@ pub fn QuotationsPage() -> impl IntoView {
                                                                                                 l.quantity = v;
                                                                                             }
                                                                                             t.dirty = true;
+                                                                                            t.autosave_remarks(ctx);
                                                                                         });
                                                                                     }
                                                                                 }
@@ -1430,6 +1440,7 @@ pub fn QuotationsPage() -> impl IntoView {
                                                                                                 l.line_discount_percent = v;
                                                                                             }
                                                                                             t.dirty = true;
+                                                                                            t.autosave_remarks(ctx);
                                                                                         });
                                                                                     }
                                                                                 }
@@ -1464,6 +1475,7 @@ pub fn QuotationsPage() -> impl IntoView {
                                                                                                 l.description = v;
                                                                                             }
                                                                                             t.dirty = true;
+                                                                                            t.autosave_remarks(ctx);
                                                                                         });
                                                                                     }
                                                                                 }
@@ -1552,6 +1564,7 @@ pub fn QuotationsPage() -> impl IntoView {
                                                                                         }
                                                                                         t.line_drafts.retain(|l| l.key != line_key);
                                                                                         t.dirty = true;
+                                                                                        t.autosave_remarks(ctx);
                                                                                     });
                                                                                 }
                                                                             }

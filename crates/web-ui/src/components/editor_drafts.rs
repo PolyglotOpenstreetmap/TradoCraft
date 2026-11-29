@@ -1,11 +1,15 @@
 //! Local recovery and server synchronization for private editor drafts.
 
-use std::{cell::RefCell, collections::HashSet, time::Duration};
+use std::{
+    cell::RefCell,
+    collections::{HashMap, HashSet},
+    time::Duration,
+};
 
 use leptos::{leptos_dom::helpers::set_timeout, task::spawn_local};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tradocraft_api_client::{editor_drafts::EditorDraft, Client};
+use tradocraft_api_client::{editor_drafts::EditorDraft, ApiError, Client};
 use uuid::Uuid;
 
 use crate::api::ConnectionMode;
@@ -14,6 +18,7 @@ use crate::state::ActiveSession;
 
 thread_local! {
     static SCHEDULED: RefCell<HashSet<String>> = RefCell::new(HashSet::new());
+    static SUBMIT_GEN: RefCell<HashMap<String, u64>> = RefCell::new(HashMap::new());
 }
 
 #[derive(Clone)]
@@ -28,6 +33,9 @@ pub(crate) struct DraftLocation {
 #[derive(Serialize, Deserialize)]
 struct Journal {
     draft: EditorDraft,
+    /// The server revision this local draft was derived from, if any.
+    #[serde(default)]
+    base_revision: Option<Uuid>,
     /// A successful business operation happened before cleanup could reach the server.
     submitted: bool,
 }
@@ -92,7 +100,11 @@ impl DraftLocation {
     }
 
     pub(crate) async fn recover(&self) -> Option<EditorDraft> {
+        let submit_gen = SUBMIT_GEN.with_borrow(|gens| gens.get(&self.key).copied().unwrap_or(0));
         let remote = self.client.editor_draft(self.kind, self.id).await;
+        if SUBMIT_GEN.with_borrow(|gens| gens.get(&self.key).copied().unwrap_or(0)) != submit_gen {
+            return None;
+        }
         let local = self.journal();
         let remote = match remote {
             Ok(remote) => remote,
@@ -105,13 +117,16 @@ impl DraftLocation {
         };
         if let Some(journal) = local {
             if journal.submitted {
-                self.delete_submitted(&journal.draft).await;
-                return remote
-                    .filter(|d| d.revision > journal.draft.revision && !d.content.is_null());
+                self.delete_submitted(&journal).await;
+                return remote.filter(|d| {
+                    d.revision != journal.draft.revision
+                        && Some(d.revision) != journal.base_revision
+                        && !d.content.is_null()
+                });
             }
             if remote.as_ref().is_none_or(|d| {
-                journal.draft.revision > d.revision
-                    || (journal.draft.revision == d.revision && !d.content.is_null())
+                (d.revision == journal.draft.revision && !d.content.is_null())
+                    || Some(d.revision) == journal.base_revision
             }) {
                 self.queue_sync();
                 return Some(journal.draft);
@@ -121,7 +136,7 @@ impl DraftLocation {
             Some(draft) if draft.content.is_null() => {
                 if let Some(local) = self
                     .local_draft()
-                    .filter(|local| local.revision <= draft.revision)
+                    .filter(|local| local.revision == draft.revision)
                 {
                     self.forget(local.revision);
                 }
@@ -132,6 +147,7 @@ impl DraftLocation {
         if let Some(draft) = &remote {
             self.write(&Journal {
                 draft: draft.clone(),
+                base_revision: Some(draft.revision),
                 submitted: false,
             });
         }
@@ -139,17 +155,18 @@ impl DraftLocation {
     }
 
     pub(crate) fn edit(&self, record_version: String, content: Value) {
-        let existing = self.local_draft();
-        if existing.as_ref().is_some_and(|d| d.content == content) {
+        let existing = self.journal().filter(|j| !j.submitted);
+        if existing.as_ref().is_some_and(|j| j.draft.content == content) {
             return;
         }
         let draft = EditorDraft {
-            revision: Uuid::now_v7(),
+            revision: Uuid::new_v4(),
             record_version,
             content,
         };
         self.write(&Journal {
             draft,
+            base_revision: existing.and_then(|j| j.base_revision),
             submitted: false,
         });
         self.queue_sync();
@@ -208,64 +225,117 @@ impl DraftLocation {
         let Some(journal) = self.journal() else {
             return true;
         };
-        let draft = journal.draft;
         if journal.submitted {
-            return self.delete_submitted(&draft).await;
+            return self.delete_submitted(&journal).await;
         }
+        let draft = journal.draft;
         let Ok(remote) = self.client.editor_draft(self.kind, self.id).await else {
             return false;
         };
-        if remote
-            .as_ref()
-            .is_some_and(|d| d.revision >= draft.revision)
-        {
-            return self
-                .local_draft()
-                .is_none_or(|d| d.revision == draft.revision);
+        if let Some(remote_draft) = &remote {
+            if remote_draft.revision == draft.revision {
+                if remote_draft.content.is_null() {
+                    self.forget(draft.revision);
+                } else if self
+                    .journal()
+                    .is_some_and(|j| !j.submitted && j.draft.revision == draft.revision)
+                {
+                    self.write(&Journal {
+                        draft: draft.clone(),
+                        base_revision: Some(draft.revision),
+                        submitted: false,
+                    });
+                }
+                return self.finish_sync_check(draft.revision).await;
+            }
+            if Some(remote_draft.revision) != journal.base_revision {
+                return self.finish_sync_check(draft.revision).await;
+            }
         }
         if self
             .local_draft()
             .is_none_or(|d| d.revision != draft.revision)
         {
-            return false;
+            return self.finish_sync_check(draft.revision).await;
         }
-        let result = self
+        match self
             .client
             .save_editor_draft(self.kind, self.id, remote.map(|d| d.revision), &draft)
-            .await;
-        result.is_ok()
-            && self
-                .local_draft()
-                .is_some_and(|d| d.revision == draft.revision)
+            .await
+        {
+            Ok(()) => {
+                if self
+                    .journal()
+                    .is_some_and(|j| !j.submitted && j.draft.revision == draft.revision)
+                {
+                    self.write(&Journal {
+                        draft: draft.clone(),
+                        base_revision: Some(draft.revision),
+                        submitted: false,
+                    });
+                }
+                self.finish_sync_check(draft.revision).await
+            }
+            Err(ApiError::Http { status: 409, .. }) => self.finish_sync_check(draft.revision).await,
+            Err(_) => false,
+        }
+    }
+
+    async fn finish_sync_check(&self, synced_revision: Uuid) -> bool {
+        match self.journal() {
+            None => true,
+            Some(j) if j.submitted => self.delete_submitted(&j).await,
+            Some(j) => j.draft.revision == synced_revision,
+        }
     }
 
     pub(crate) fn submitted(&self, draft: &EditorDraft) {
+        SUBMIT_GEN.with_borrow_mut(|gens| {
+            let entry = gens.entry(self.key.clone()).or_insert(0);
+            *entry += 1;
+        });
+        let base_revision = self
+            .journal()
+            .filter(|j| j.draft.revision == draft.revision)
+            .and_then(|j| j.base_revision);
+        let journal = Journal {
+            draft: draft.clone(),
+            base_revision,
+            submitted: true,
+        };
         if self
             .local_draft()
             .is_some_and(|d| d.revision == draft.revision)
         {
-            self.write(&Journal {
-                draft: draft.clone(),
-                submitted: true,
-            });
+            self.write(&journal);
         }
         let location = self.clone();
-        let draft = draft.clone();
         spawn_local(async move {
-            if !location.delete_submitted(&draft).await {
+            if !location.delete_submitted(&journal).await {
                 location.queue_sync();
             }
         });
     }
 
-    async fn delete_submitted(&self, draft: &EditorDraft) -> bool {
+    async fn delete_submitted(&self, journal: &Journal) -> bool {
+        if let Some(base) = journal.base_revision {
+            if base != journal.draft.revision
+                && self
+                    .client
+                    .delete_editor_draft(self.kind, self.id, base)
+                    .await
+                    .is_err()
+            {
+                return false;
+            }
+        }
         if self
             .client
-            .delete_editor_draft(self.kind, self.id, draft.revision)
+            .delete_editor_draft(self.kind, self.id, journal.draft.revision)
             .await
             .is_ok()
         {
-            self.forget(draft.revision);
+            self.forget(journal.draft.revision);
             return true;
         }
         false

@@ -1102,8 +1102,14 @@ pub fn HelpdeskPage() -> impl IntoView {
                                     tab.error = None;
                                     tab.notice = None;
                                 });
+                                let expected_content = serde_json::json!([snapshot.reply_subject, snapshot.reply_body]);
                                 let draft = DraftLocation::new(&session, "ticket_reply", ticket_id)
-                                    .and_then(|location| location.local_draft().map(|draft| (location, draft)));
+                                    .and_then(|location| {
+                                        location
+                                            .local_draft()
+                                            .filter(|draft| draft.content == expected_content)
+                                            .map(|draft| (location, draft))
+                                    });
                                 let connection = session.connection;
                                 spawn_local(async move {
                                     let res = match live_client(&connection) {
@@ -1170,8 +1176,14 @@ pub fn HelpdeskPage() -> impl IntoView {
                                     tab.error = None;
                                     tab.notice = None;
                                 });
+                                let expected_content = serde_json::json!([snapshot.note_body]);
                                 let draft = DraftLocation::new(&session, "ticket_note", ticket_id)
-                                    .and_then(|location| location.local_draft().map(|draft| (location, draft)));
+                                    .and_then(|location| {
+                                        location
+                                            .local_draft()
+                                            .filter(|draft| draft.content == expected_content)
+                                            .map(|draft| (location, draft))
+                                    });
                                 let connection = session.connection;
                                 spawn_local(async move {
                                     let res = match live_client(&connection) {

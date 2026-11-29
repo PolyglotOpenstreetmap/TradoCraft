@@ -474,11 +474,14 @@ impl StaffUi {
             EditorMode::New => None,
         };
         let drafts: Vec<TextDraft> = self.slots.iter().map(|s| s.draft()).collect();
+        let category = self.edit_category.get_untracked();
+        let visibility = self.edit_visibility.get_untracked();
+        let tags = self.edit_tags.get_untracked();
         let input = match build_input(
             base.as_ref(),
-            &self.edit_category.get_untracked(),
-            &self.edit_visibility.get_untracked(),
-            &self.edit_tags.get_untracked(),
+            &category,
+            &visibility,
+            &tags,
             &drafts,
         ) {
             Ok(input) => input,
@@ -487,9 +490,21 @@ impl StaffUi {
                 return;
             }
         };
+        let expected_content = serde_json::to_value(ArticleDraft {
+            texts: drafts,
+            category,
+            visibility,
+            tags,
+        })
+        .ok();
         let pending = self
             .draft_location(mode)
-            .and_then(|location| location.local_draft().map(|draft| (location, draft)));
+            .and_then(|location| {
+                location
+                    .local_draft()
+                    .filter(|draft| expected_content.as_ref() == Some(&draft.content))
+                    .map(|draft| (location, draft))
+            });
         let expected_updated_at = base.as_ref().map(|entry| entry.updated_at);
         let client = self.client();
         // The editor (or article) this save belongs to; a newer one must not be overwritten.

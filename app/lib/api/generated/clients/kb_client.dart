@@ -120,6 +120,7 @@ abstract class KbClient {
   Future<Entry> updateKbEntry({
     @Path('id') required String id,
     @Body() required EntryInput body,
+    @Query('expected_updated_at') DateTime? expectedUpdatedAt,
   });
 
   /// Retires an entry: hidden from readers, kept for staff.

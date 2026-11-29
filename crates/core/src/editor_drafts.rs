@@ -105,14 +105,13 @@ async fn put_draft(
     let statement = if input.expected_revision.is_some() {
         "UPDATE core.editor_drafts SET revision = $5, record_version = $6, content = $7
          WHERE company_id = $1 AND user_id = $2 AND kind = $3 AND record_id = $4
-           AND ((revision = $8 AND revision < $5) OR (revision = $5 AND content IS NOT NULL))"
+           AND ((revision = $8 AND revision <> $5) OR (revision = $5 AND content IS NOT NULL))"
     } else {
         "INSERT INTO core.editor_drafts (company_id, user_id, kind, record_id, revision, record_version, content)
          VALUES ($1, $2, $3, $4, $5, $6, $7)
          ON CONFLICT (company_id, user_id, kind, record_id) DO UPDATE
          SET revision = EXCLUDED.revision, record_version = EXCLUDED.record_version, content = EXCLUDED.content
-         WHERE (core.editor_drafts.content IS NULL AND core.editor_drafts.revision < EXCLUDED.revision)
-            OR (core.editor_drafts.content IS NOT NULL AND core.editor_drafts.revision = EXCLUDED.revision)"
+         WHERE core.editor_drafts.content IS NOT NULL AND core.editor_drafts.revision = EXCLUDED.revision"
     };
     let mut query = sqlx::query(statement)
         .bind(user.company_id)
@@ -148,7 +147,7 @@ async fn delete_draft(
          VALUES ($1, $2, $3, $4, $5, '')
          ON CONFLICT (company_id, user_id, kind, record_id) DO UPDATE
          SET revision = EXCLUDED.revision, record_version = '', content = NULL
-         WHERE core.editor_drafts.revision <= EXCLUDED.revision",
+         WHERE core.editor_drafts.revision = EXCLUDED.revision",
     )
     .bind(user.company_id)
     .bind(user.user_id)
