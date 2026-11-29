@@ -156,7 +156,10 @@ impl DraftLocation {
 
     pub(crate) fn edit(&self, record_version: String, content: Value) {
         let existing = self.journal().filter(|j| !j.submitted);
-        if existing.as_ref().is_some_and(|j| j.draft.content == content) {
+        if existing
+            .as_ref()
+            .is_some_and(|j| j.draft.content == content)
+        {
             return;
         }
         let draft = EditorDraft {
