@@ -385,9 +385,13 @@ class _KbClient implements KbClient {
   Future<Entry> updateKbEntry({
     required String id,
     required EntryInput body,
+    DateTime? expectedUpdatedAt,
   }) async {
     final _extra = <String, dynamic>{};
-    final queryParameters = <String, dynamic>{};
+    final queryParameters = <String, dynamic>{
+      r'expected_updated_at': expectedUpdatedAt?.toIso8601String(),
+    };
+    queryParameters.removeWhere((k, v) => v == null);
     final _headers = <String, dynamic>{};
     final _data = <String, dynamic>{};
     _data.addAll(body.toJson());

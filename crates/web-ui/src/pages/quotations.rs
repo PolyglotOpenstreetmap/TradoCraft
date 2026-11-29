@@ -16,10 +16,11 @@ use crate::api::{
     WebApiClient,
 };
 use crate::components::async_ops::live_client;
+use crate::components::editor_drafts::DraftLocation;
 use crate::pages::{opt_trimmed, parse_decimal, parse_i32, parse_opt_decimal, parse_uuid};
 use crate::state::AppContext;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 struct QuotationLineDraft {
     key: u64,
     product_id: String,
@@ -119,6 +120,7 @@ struct QuotationTab {
     dirty: bool,
     error: Option<String>,
     notice: Option<String>,
+    recovered_remarks: Option<String>,
     customer_id: String,
     purpose: String,
     delivery_country_code: String,
@@ -148,6 +150,7 @@ impl QuotationTab {
             dirty: false,
             error: None,
             notice: None,
+            recovered_remarks: None,
             customer_id: default_customer_id.to_string(),
             purpose: "installation".to_string(),
             delivery_country_code: String::new(),
@@ -177,6 +180,7 @@ impl QuotationTab {
             dirty: false,
             error: None,
             notice: None,
+            recovered_remarks: None,
             customer_id: summary.customer_id.to_string(),
             purpose: summary.purpose.clone(),
             delivery_country_code: String::new(),
@@ -212,6 +216,7 @@ impl QuotationTab {
         self.dirty = false;
         self.error = None;
         self.notice = notice;
+        self.recovered_remarks = None;
         self.customer_id = q.customer_id.to_string();
         self.purpose = q.purpose.clone();
         self.delivery_country_code = q.delivery_country_code.clone().unwrap_or_default();
@@ -221,6 +226,56 @@ impl QuotationTab {
         self.line_drafts = line_drafts;
         self.next_line_key = next_key;
         self.detail = Some(q.clone());
+    }
+
+    fn restore_remarks(&mut self, draft: tradocraft_api_client::editor_drafts::EditorDraft) {
+        let Ok(lines) = serde_json::from_value::<Vec<QuotationLineDraft>>(draft.content) else {
+            return;
+        };
+        if Some(draft.record_version) != self.version.map(|version| version.to_string()) {
+            self.recovered_remarks = Some(
+                lines
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, line)| {
+                        !line.customer_remark.is_empty() || !line.production_remark.is_empty()
+                    })
+                    .map(|(position, line)| {
+                        format!(
+                            "Line {} ({})\nCustomer remark: {}\nProduction remark: {}",
+                            position + 1,
+                            line.description,
+                            line.customer_remark,
+                            line.production_remark
+                        )
+                    })
+                    .collect::<Vec<_>>()
+                    .join("\n\n"),
+            );
+            return;
+        }
+        self.next_line_key = lines.iter().map(|line| line.key).max().unwrap_or_default() + 1;
+        self.line_drafts = lines;
+        self.dirty = true;
+        self.notice = Some("Recovered unsaved quotation lines.".into());
+    }
+
+    fn remark_draft_location(&self, ctx: AppContext) -> Option<DraftLocation> {
+        DraftLocation::new(
+            &ctx.session.get_untracked()?,
+            "quotation_remarks",
+            self.quotation_id?,
+        )
+    }
+
+    fn autosave_remarks(&self, ctx: AppContext) {
+        if let (Some(location), Some(version), Ok(content)) = (
+            self.remark_draft_location(ctx),
+            self.version,
+            serde_json::to_value(&self.line_drafts),
+        ) {
+            location.edit(version.to_string(), content);
+        }
     }
 
     fn is_editable(&self) -> bool {
@@ -312,6 +367,7 @@ fn update_quotation_tab_by_instance(
 }
 
 fn close_quotation_tab(
+    ctx: AppContext,
     tabs: &RwSignal<Vec<QuotationTab>>,
     active_tab_id: &RwSignal<Option<String>>,
     tab_id: &str,
@@ -319,7 +375,9 @@ fn close_quotation_tab(
     let mut next_active = None;
     tabs.update(|list| {
         if let Some(idx) = list.iter().position(|t| t.tab_id == tab_id) {
-            list.remove(idx);
+            if let Some(location) = list.remove(idx).remark_draft_location(ctx) {
+                location.flush();
+            }
             if !list.is_empty() {
                 let pick = idx.min(list.len() - 1);
                 next_active = Some(list[pick].tab_id.clone());
@@ -487,6 +545,7 @@ pub fn QuotationsPage() -> impl IntoView {
             return;
         };
         if let Some(session) = ctx.session.get_untracked() {
+            let draft = DraftLocation::new(&session, "quotation_remarks", summary.id);
             let connection = session.connection;
             let quotation_id = summary.id;
             spawn_local(async move {
@@ -496,12 +555,22 @@ pub fn QuotationsPage() -> impl IntoView {
                 };
                 match res {
                     Ok(fresh) => {
+                        let recovered = match draft {
+                            Some(location) => location.recover().await,
+                            None => None,
+                        };
+                        if open_tabs.try_get_untracked().is_none() {
+                            return;
+                        }
                         update_quotation_tab_by_instance(&open_tabs, instance_id, |tab| {
                             if tab.busy {
                                 return;
                             }
                             if !tab.dirty {
                                 tab.apply_quotation(&fresh, None);
+                                if let Some(draft) = recovered {
+                                    tab.restore_remarks(draft);
+                                }
                             } else {
                                 tab.loading_detail = false;
                                 if tab.version.is_none() {
@@ -741,6 +810,15 @@ pub fn QuotationsPage() -> impl IntoView {
                             });
 
                             let current_id = tab_id_submit.clone();
+                            let expected_content = serde_json::to_value(&snapshot.line_drafts).ok();
+                            let pending = snapshot.quotation_id
+                                .and_then(|id| DraftLocation::new(&session, "quotation_remarks", id))
+                                .and_then(|location| {
+                                    location
+                                        .local_draft()
+                                        .filter(|draft| expected_content.as_ref() == Some(&draft.content))
+                                        .map(|draft| (location, draft))
+                                });
                             let connection = session.connection;
                             let quotation_id = snapshot.quotation_id;
                             spawn_local(async move {
@@ -753,6 +831,9 @@ pub fn QuotationsPage() -> impl IntoView {
                                 };
                                 match res {
                                     Ok(saved) => {
+                                        if let Some((location, draft)) = pending {
+                                            location.submitted(&draft);
+                                        }
                                         let next_id = format!("edit:{}", saved.id);
                                         let mut updated_current_tab = false;
                                         open_tabs.update(|list| {
@@ -954,7 +1035,7 @@ pub fn QuotationsPage() -> impl IntoView {
                                                         type="button"
                                                         class="tc-tab-close"
                                                         aria-label="Close tab"
-                                                        on:click=move |_| close_quotation_tab(&open_tabs, &active_tab_id, &close_id)
+                                                        on:click=move |_| close_quotation_tab(ctx, &open_tabs, &active_tab_id, &close_id)
                                                     >
                                                         "×"
                                                     </button>
@@ -1048,6 +1129,18 @@ pub fn QuotationsPage() -> impl IntoView {
                                             <div class="tc-alert-success" role="status" data-target="quotation-form-notice">
                                                 {msg}
                                             </div>
+                                        })
+                                }}
+
+                                {move || {
+                                    let id = tab_id_sv.get_value();
+                                    read_quotation_tab(&open_tabs, &id, |t| t.recovered_remarks.clone())
+                                        .flatten()
+                                        .map(|remarks| view! {
+                                            <details class="tc-card" data-target="quotation-recovered-remarks">
+                                                <summary>"Copy remarks from an earlier quotation version"</summary>
+                                                <pre style="white-space: pre-wrap;">{remarks}</pre>
+                                            </details>
                                         })
                                 }}
 
@@ -1184,6 +1277,7 @@ pub fn QuotationsPage() -> impl IntoView {
                                                             tab.next_line_key += 1;
                                                             tab.line_drafts.push(QuotationLineDraft::new_blank(key, &default_prod));
                                                             tab.dirty = true;
+                                                            tab.autosave_remarks(ctx);
                                                         });
                                                     });
                                                 }
@@ -1241,6 +1335,7 @@ pub fn QuotationsPage() -> impl IntoView {
                                                                                                             l.product_id = v;
                                                                                                         }
                                                                                                         t.dirty = true;
+                                                                                                        t.autosave_remarks(ctx);
                                                                                                     });
                                                                                                 });
                                                                                             }
@@ -1269,6 +1364,7 @@ pub fn QuotationsPage() -> impl IntoView {
                                                                                                     l.product_id = v;
                                                                                                 }
                                                                                                 t.dirty = true;
+                                                                                                t.autosave_remarks(ctx);
                                                                                             });
                                                                                         });
                                                                                     }
@@ -1310,6 +1406,7 @@ pub fn QuotationsPage() -> impl IntoView {
                                                                                                 l.quantity = v;
                                                                                             }
                                                                                             t.dirty = true;
+                                                                                            t.autosave_remarks(ctx);
                                                                                         });
                                                                                     }
                                                                                 }
@@ -1343,6 +1440,7 @@ pub fn QuotationsPage() -> impl IntoView {
                                                                                                 l.line_discount_percent = v;
                                                                                             }
                                                                                             t.dirty = true;
+                                                                                            t.autosave_remarks(ctx);
                                                                                         });
                                                                                     }
                                                                                 }
@@ -1377,6 +1475,7 @@ pub fn QuotationsPage() -> impl IntoView {
                                                                                                 l.description = v;
                                                                                             }
                                                                                             t.dirty = true;
+                                                                                            t.autosave_remarks(ctx);
                                                                                         });
                                                                                     }
                                                                                 }
@@ -1408,6 +1507,7 @@ pub fn QuotationsPage() -> impl IntoView {
                                                                                                 l.customer_remark = v;
                                                                                             }
                                                                                             t.dirty = true;
+                                                                                        t.autosave_remarks(ctx);
                                                                                         });
                                                                                     }
                                                                                 }
@@ -1439,6 +1539,7 @@ pub fn QuotationsPage() -> impl IntoView {
                                                                                                 l.production_remark = v;
                                                                                             }
                                                                                             t.dirty = true;
+                                                                                        t.autosave_remarks(ctx);
                                                                                         });
                                                                                     }
                                                                                 }
@@ -1463,6 +1564,7 @@ pub fn QuotationsPage() -> impl IntoView {
                                                                                         }
                                                                                         t.line_drafts.retain(|l| l.key != line_key);
                                                                                         t.dirty = true;
+                                                                                        t.autosave_remarks(ctx);
                                                                                     });
                                                                                 }
                                                                             }
@@ -1666,7 +1768,7 @@ pub fn QuotationsPage() -> impl IntoView {
                                             type="button"
                                             data-target="quotation-cancel"
                                             class="tc-btn"
-                                            on:click=move |_| close_quotation_tab(&open_tabs, &active_tab_id, &tab_id_cancel)
+                                            on:click=move |_| close_quotation_tab(ctx, &open_tabs, &active_tab_id, &tab_id_cancel)
                                         >
                                             "Close"
                                         </button>

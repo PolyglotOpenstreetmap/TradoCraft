@@ -9,6 +9,7 @@ use leptos::ev::SubmitEvent;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use leptos_router::components::A;
+use serde::{Deserialize, Serialize};
 use tradocraft_api_client::kb::{
     KbCategory, KbEntry, KbEntryInput, KbEntrySummary, KbEntryText, ListKbEntriesParams,
     KB_LANGUAGES, KB_VISIBILITIES,
@@ -17,6 +18,7 @@ use tradocraft_api_client::{ApiError, Client};
 use uuid::Uuid;
 
 use crate::components::async_ops::live_client;
+use crate::components::editor_drafts::DraftLocation;
 use crate::pages::kb::snippet_segments;
 use crate::pages::{opt_trimmed, set_alive};
 use crate::state::AppContext;
@@ -67,7 +69,7 @@ fn parse_tags(raw: &str) -> Vec<String> {
 }
 
 /// One language of the editor form.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 struct TextDraft {
     language: String,
     title: String,
@@ -219,6 +221,14 @@ impl TextSlot {
     }
 }
 
+#[derive(PartialEq, Serialize, Deserialize)]
+struct ArticleDraft {
+    texts: Vec<TextDraft>,
+    category: String,
+    visibility: String,
+    tags: String,
+}
+
 /// Everything the handlers share. All fields are `Copy`.
 #[derive(Clone, Copy)]
 struct StaffUi {
@@ -249,7 +259,95 @@ impl StaffUi {
         }
     }
 
+    fn draft_location(self, mode: EditorMode) -> Option<DraftLocation> {
+        let id = match mode {
+            EditorMode::New => Uuid::nil(),
+            EditorMode::Edit(id) => id,
+        };
+        DraftLocation::new(&self.ctx.session.get_untracked()?, "kb_article", id)
+    }
+
+    fn draft_version(self) -> String {
+        self.active.with_untracked(|entry| {
+            entry
+                .as_ref()
+                .map(|e| e.updated_at.timestamp_micros().to_string())
+                .unwrap_or_default()
+        })
+    }
+
+    fn draft_content(self) -> ArticleDraft {
+        ArticleDraft {
+            texts: self.slots.iter().map(|slot| slot.draft()).collect(),
+            category: self.edit_category.get_untracked(),
+            visibility: self.edit_visibility.get_untracked(),
+            tags: self.edit_tags.get_untracked(),
+        }
+    }
+
+    fn autosave(self) {
+        if let Some(location) = self
+            .editor
+            .get_untracked()
+            .and_then(|mode| self.draft_location(mode))
+        {
+            if let Ok(content) = serde_json::to_value(self.draft_content()) {
+                location.edit(self.draft_version(), content);
+            }
+        }
+    }
+
+    fn recover_draft(self, mode: EditorMode) {
+        let Some(location) = self.draft_location(mode) else {
+            return;
+        };
+        let owner = self.article_gen.get_untracked();
+        let initial = self.draft_content();
+        spawn_local(async move {
+            let Some(draft) = location.recover().await else {
+                return;
+            };
+            if self.article_gen.try_get_untracked() != Some(owner)
+                || self.editor.get_untracked() != Some(mode)
+                || self.draft_content() != initial
+            {
+                return;
+            }
+            let Ok(content) = serde_json::from_value::<ArticleDraft>(draft.content) else {
+                return;
+            };
+            for slot in self.slots {
+                if let Some(text) = content
+                    .texts
+                    .iter()
+                    .find(|text| text.language == slot.language)
+                {
+                    slot.title.set(text.title.clone());
+                    slot.summary.set(text.summary.clone());
+                    slot.body.set(text.body.clone());
+                }
+            }
+            self.edit_category.set(content.category);
+            self.edit_visibility.set(content.visibility);
+            self.edit_tags.set(content.tags);
+            if draft.record_version != self.draft_version() {
+                self.error.set(Some("Recovered a draft from an earlier article version. Review the article before saving.".into()));
+            }
+        });
+    }
+
+    fn flush_draft(self) {
+        if let Some(location) = self
+            .editor
+            .get_untracked()
+            .and_then(|mode| self.draft_location(mode))
+        {
+            location.flush();
+        }
+    }
+
     fn open(self, id: Uuid) {
+        self.flush_draft();
         let req_gen = self.article_gen.get_untracked().wrapping_add(1);
         self.article_gen.set(req_gen);
         self.selected.set(Some(id));
@@ -287,6 +385,7 @@ impl StaffUi {
     }
 
     fn close(self) {
+        self.flush_draft();
         self.article_gen.update(|g| *g = g.wrapping_add(1));
         self.selected.set(None);
         self.active.set(None);
@@ -295,6 +394,7 @@ impl StaffUi {
     }
 
     fn start_new(self) {
+        self.flush_draft();
         // A pending article request must not fill or block the new editor.
         self.article_gen.update(|g| *g = g.wrapping_add(1));
         self.loading_article.set(false);
@@ -309,9 +409,11 @@ impl StaffUi {
         self.selected.set(None);
         self.active.set(None);
         self.editor.set(Some(EditorMode::New));
+        self.recover_draft(EditorMode::New);
     }
 
     fn start_edit(self, entry: &KbEntry) {
+        self.flush_draft();
         self.article_gen.update(|g| *g = g.wrapping_add(1));
         self.loading_article.set(false);
         for slot in self.slots {
@@ -328,6 +430,7 @@ impl StaffUi {
         self.edit_lang.set(first);
         self.error.set(None);
         self.editor.set(Some(EditorMode::Edit(entry.id)));
+        self.recover_draft(EditorMode::Edit(entry.id));
     }
 
     /// Runs a status change and shows the entry the server returns.
@@ -371,19 +474,30 @@ impl StaffUi {
             EditorMode::New => None,
         };
         let drafts: Vec<TextDraft> = self.slots.iter().map(|s| s.draft()).collect();
-        let input = match build_input(
-            base.as_ref(),
-            &self.edit_category.get_untracked(),
-            &self.edit_visibility.get_untracked(),
-            &self.edit_tags.get_untracked(),
-            &drafts,
-        ) {
+        let category = self.edit_category.get_untracked();
+        let visibility = self.edit_visibility.get_untracked();
+        let tags = self.edit_tags.get_untracked();
+        let input = match build_input(base.as_ref(), &category, &visibility, &tags, &drafts) {
             Ok(input) => input,
             Err(msg) => {
                 self.error.set(Some(msg));
                 return;
             }
         };
+        let expected_content = serde_json::to_value(ArticleDraft {
+            texts: drafts,
+            category,
+            visibility,
+            tags,
+        })
+        .ok();
+        let pending = self.draft_location(mode).and_then(|location| {
+            location
+                .local_draft()
+                .filter(|draft| expected_content.as_ref() == Some(&draft.content))
+                .map(|draft| (location, draft))
+        });
+        let expected_updated_at = base.as_ref().map(|entry| entry.updated_at);
         let client = self.client();
         // The editor (or article) this save belongs to; a newer one must not be overwritten.
         let owner = self.article_gen.get_untracked();
@@ -401,7 +515,11 @@ impl StaffUi {
             };
             let saved = match mode {
                 EditorMode::New => client.create_kb_entry(&input).await,
-                EditorMode::Edit(id) => client.update_kb_entry(id, &input).await,
+                EditorMode::Edit(id) => {
+                    client
+                        .update_kb_entry_checked(id, &input, expected_updated_at)
+                        .await
+                }
             };
             let saved = match saved {
                 Ok(entry) => entry,
@@ -412,6 +530,9 @@ impl StaffUi {
                     return;
                 }
             };
+            if let Some((location, draft)) = pending {
+                location.submitted(&draft);
+            }
             let mut entry = saved;
             let mut publish_error = None;
             if publish {
@@ -1088,6 +1209,7 @@ fn editor_view(
                     class="tc-btn tc-btn-sm tc-btn-ghost"
                     data-target="kb-staff-editor-cancel"
                     on:click=move |_| {
+                        ui.flush_draft();
                         ui.editor.set(None);
                         ui.error.set(None);
                     }
@@ -1103,8 +1225,9 @@ fn editor_view(
                         id="kb-editor-category"
                         data-target="kb-staff-editor-category"
                         class="tc-select"
+                        disabled=move || ui.saving.get()
                         prop:value=move || ui.edit_category.get()
-                        on:change=move |ev| ui.edit_category.set(event_target_value(&ev))
+                        on:change=move |ev| { ui.edit_category.set(event_target_value(&ev)); ui.autosave(); }
                     >
                         <option value="">"No category"</option>
                         {move || categories
@@ -1124,9 +1247,9 @@ fn editor_view(
                         id="kb-editor-visibility"
                         data-target="kb-staff-editor-visibility"
                         class="tc-select"
-                        disabled=visibility_locked
+                        disabled=move || ui.saving.get() || visibility_locked()
                         prop:value=move || ui.edit_visibility.get()
-                        on:change=move |ev| ui.edit_visibility.set(event_target_value(&ev))
+                        on:change=move |ev| { ui.edit_visibility.set(event_target_value(&ev)); ui.autosave(); }
                     >
                         {KB_VISIBILITIES
                             .into_iter()
@@ -1142,8 +1265,9 @@ fn editor_view(
                         data-target="kb-staff-editor-tags"
                         class="tc-input"
                         type="text"
+                        disabled=move || ui.saving.get()
                         prop:value=move || ui.edit_tags.get()
-                        on:input=move |ev| ui.edit_tags.set(event_target_value(&ev))
+                        on:input=move |ev| { ui.edit_tags.set(event_target_value(&ev)); ui.autosave(); }
                     />
                 </div>
 
@@ -1184,8 +1308,9 @@ fn editor_view(
                                     data-target=format!("kb-staff-editor-title-{}", slot.language)
                                     class="tc-input"
                                     type="text"
-                                    prop:value=move || slot.title.get()
-                                    on:input=move |ev| slot.title.set(event_target_value(&ev))
+                                    disabled=move || ui.saving.get()
+                        prop:value=move || slot.title.get()
+                                    on:input=move |ev| { slot.title.set(event_target_value(&ev)); ui.autosave(); }
                                 />
                             </div>
                             <div class="tc-field">
@@ -1195,8 +1320,9 @@ fn editor_view(
                                     data-target=format!("kb-staff-editor-summary-{}", slot.language)
                                     class="tc-input"
                                     type="text"
-                                    prop:value=move || slot.summary.get()
-                                    on:input=move |ev| slot.summary.set(event_target_value(&ev))
+                                    disabled=move || ui.saving.get()
+                        prop:value=move || slot.summary.get()
+                                    on:input=move |ev| { slot.summary.set(event_target_value(&ev)); ui.autosave(); }
                                 />
                             </div>
                             <div class="tc-field">
@@ -1206,8 +1332,9 @@ fn editor_view(
                                     data-target=format!("kb-staff-editor-body-{}", slot.language)
                                     class="tc-input"
                                     rows="10"
-                                    prop:value=move || slot.body.get()
-                                    on:input=move |ev| slot.body.set(event_target_value(&ev))
+                                    disabled=move || ui.saving.get()
+                        prop:value=move || slot.body.get()
+                                    on:input=move |ev| { slot.body.set(event_target_value(&ev)); ui.autosave(); }
                                 ></textarea>
                             </div>
                           </div>

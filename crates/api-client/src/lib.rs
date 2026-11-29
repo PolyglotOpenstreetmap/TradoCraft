@@ -14,6 +14,7 @@ pub mod customer_billing;
 pub mod customer_details;
 pub mod customers;
 pub mod delivery;
+pub mod editor_drafts;
 pub mod engineering;
 pub mod error;
 pub mod favorites;

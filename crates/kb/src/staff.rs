@@ -662,11 +662,12 @@ async fn snapshot(
 struct Current {
     status: String,
     visibility: String,
+    updated_at: DateTime<Utc>,
 }
 
 async fn lock_entry(conn: &mut PgConnection, company_id: Uuid, id: Uuid) -> AppResult<Current> {
     sqlx::query_as(
-        "SELECT status, visibility FROM kb.entries WHERE id = $1 AND company_id = $2 FOR UPDATE",
+        "SELECT status, visibility, updated_at FROM kb.entries WHERE id = $1 AND company_id = $2 FOR UPDATE",
     )
     .bind(id)
     .bind(company_id)
@@ -675,21 +676,36 @@ async fn lock_entry(conn: &mut PgConnection, company_id: Uuid, id: Uuid) -> AppR
     .ok_or(AppError::NotFound("knowledge base entry"))
 }
 
+#[derive(Deserialize)]
+struct EntryUpdateParams {
+    expected_updated_at: Option<DateTime<Utc>>,
+}
+
 /// Edits an entry. Editing a published entry saves a new version when the texts changed, and
 /// changing the visibility of a published entry needs the right to publish.
-#[utoipa::path(put, path = "/kb/entries/{id}", tag = "kb", operation_id = "update_kb_entry", params(("id" = Uuid, Path)),
+#[utoipa::path(put, path = "/kb/entries/{id}", tag = "kb", operation_id = "update_kb_entry", params(("id" = Uuid, Path), ("expected_updated_at" = Option<DateTime<Utc>>, Query)),
     request_body = EntryInput,
-    responses((status = 200, body = Entry), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody), (status = 422, body = ErrorBody)))]
+    responses((status = 200, body = Entry), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody), (status = 409, body = ErrorBody), (status = 422, body = ErrorBody)))]
 async fn update_entry(
     State(state): State<AppState>,
     user: CurrentUser,
     Path(id): Path<Uuid>,
+    Query(params): Query<EntryUpdateParams>,
     Json(input): Json<EntryInput>,
 ) -> AppResult<Json<Entry>> {
     user.require(Permission::KbWrite)?;
     let texts = input.validate()?;
     let mut tx = state.db.begin().await?;
     let cur = lock_entry(&mut tx, user.company_id, id).await?;
+    if params
+        .expected_updated_at
+        .is_some_and(|expected| expected != cur.updated_at)
+    {
+        return Err(AppError::ConflictCode(
+            "record_changed",
+            "The article changed while you were editing it.".into(),
+        ));
+    }
     if cur.status == "published" && cur.visibility != input.visibility {
         user.require(Permission::KbAdmin)?;
     }

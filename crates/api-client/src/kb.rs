@@ -226,6 +226,21 @@ impl Client {
             .await
     }
 
+    /// Updates an entry only if its last modification is still the one being edited.
+    pub async fn update_kb_entry_checked(
+        &self,
+        id: Uuid,
+        req: &KbEntryInput,
+        expected_updated_at: Option<DateTime<Utc>>,
+    ) -> Result<KbEntry, ApiError> {
+        self.put_json_with_query(
+            &format!("/api/v1/kb/entries/{id}"),
+            &[("expected_updated_at", expected_updated_at)],
+            req,
+        )
+        .await
+    }
+
     /// Publishes a draft or archived entry (`POST /api/v1/kb/entries/{id}/publish`); needs
     /// `kb.admin`.
     pub async fn publish_kb_entry(&self, id: Uuid) -> Result<KbEntry, ApiError> {

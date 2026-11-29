@@ -20,6 +20,7 @@ import '../models/company_settings_input.dart';
 import '../models/company_user.dart';
 import '../models/country_vat_rate.dart';
 import '../models/country_vat_rate_input.dart';
+import '../models/editor_draft.dart';
 import '../models/environment_info.dart';
 import '../models/language_info.dart';
 import '../models/me.dart';
@@ -27,6 +28,7 @@ import '../models/module_info.dart';
 import '../models/modules_input.dart';
 import '../models/public_provider.dart';
 import '../models/role_info.dart';
+import '../models/save_editor_draft.dart';
 import '../models/setup_status.dart';
 import '../models/user_preferences.dart';
 import '../models/worker_status.dart';
@@ -166,6 +168,26 @@ abstract class CoreClient {
 
   @GET('/api/v1/me')
   Future<Me> me();
+
+  @GET('/api/v1/me/editor-drafts/{kind}/{id}')
+  Future<EditorDraft?> getDraft({
+    @Path('kind') required String kind,
+    @Path('id') required String id,
+  });
+
+  @PUT('/api/v1/me/editor-drafts/{kind}/{id}')
+  Future<void> putDraft({
+    @Path('kind') required String kind,
+    @Path('id') required String id,
+    @Body() required SaveEditorDraft body,
+  });
+
+  @DELETE('/api/v1/me/editor-drafts/{kind}/{id}/{revision}')
+  Future<void> deleteDraft({
+    @Path('kind') required String kind,
+    @Path('id') required String id,
+    @Path('revision') required String revision,
+  });
 
   /// Returns the authenticated user's preferences.
   @GET('/api/v1/me/preferences')
