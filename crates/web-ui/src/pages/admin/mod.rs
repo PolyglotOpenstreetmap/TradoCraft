@@ -4,6 +4,7 @@
 pub mod attributes;
 pub mod audit;
 pub mod company;
+mod dart_editor;
 pub mod identity;
 mod import_scripts;
 pub mod imports;
@@ -38,10 +39,11 @@ pub enum AdminSection {
     Identity,
     Audit,
     Import,
+    Scripts,
 }
 
 impl AdminSection {
-    pub const ALL: [AdminSection; 10] = [
+    pub const ALL: [AdminSection; 11] = [
         AdminSection::Users,
         AdminSection::Modules,
         AdminSection::Company,
@@ -52,6 +54,7 @@ impl AdminSection {
         AdminSection::Identity,
         AdminSection::Audit,
         AdminSection::Import,
+        AdminSection::Scripts,
     ];
 
     /// The path segment: `/admin/<key>`.
@@ -67,6 +70,7 @@ impl AdminSection {
             Self::Identity => "identity",
             Self::Audit => "audit",
             Self::Import => "import",
+            Self::Scripts => "scripts",
         }
     }
 
@@ -82,6 +86,7 @@ impl AdminSection {
             Self::Identity => "Identity providers",
             Self::Audit => "Audit trail",
             Self::Import => "Import",
+            Self::Scripts => "Scripts",
         }
     }
 
@@ -94,7 +99,9 @@ impl AdminSection {
     pub fn allowed(self, can: &impl Fn(&str) -> bool) -> bool {
         match self {
             // User administration needs users.admin; price zones are open to prices.write.
-            Self::Users | Self::Modules | Self::Company | Self::Vat => can("users.admin"),
+            Self::Users | Self::Modules | Self::Company | Self::Vat | Self::Scripts => {
+                can("users.admin")
+            }
             Self::Zones => can("prices.write"),
             Self::Attributes | Self::Baseline => can("products.write"),
             Self::Identity => can("identity.admin"),
@@ -249,6 +256,7 @@ pub fn AdminPage() -> impl IntoView {
                         Some(AdminSection::Identity) => view! { <identity::IdentitySection /> }.into_any(),
                         Some(AdminSection::Audit) => view! { <audit::AuditSection /> }.into_any(),
                         Some(AdminSection::Import) => view! { <imports::ImportsSection /> }.into_any(),
+                        Some(AdminSection::Scripts) => view! { <dart_editor::DartEditor /> }.into_any(),
                         None => view! { <div></div> }.into_any(),
                     }}
                 </Show>
