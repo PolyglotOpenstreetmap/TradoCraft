@@ -2107,6 +2107,7 @@ pub fn ImportsSection() -> impl IntoView {
                 </button>
             </div>
             <FeedbackView fb prefix="admin-import" />
+            <Show when=move || !history.get()><super::import_scripts::ImportScripts /></Show>
             <Show when=move || history.get()>
                 <JobHistory />
             </Show>

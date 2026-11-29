@@ -279,13 +279,13 @@ fn file_name(raw: Option<&str>, format: Format) -> String {
     }
 }
 
-struct StoredFile {
+pub(crate) struct StoredFile {
     filename: String,
-    format: String,
-    size_bytes: i64,
+    pub(crate) format: String,
+    pub(crate) size_bytes: i64,
 }
 
-async fn file_meta(db: &PgPool, company_id: Uuid, id: Uuid) -> AppResult<StoredFile> {
+pub(crate) async fn file_meta(db: &PgPool, company_id: Uuid, id: Uuid) -> AppResult<StoredFile> {
     let row: Option<(String, String, i64)> = sqlx::query_as(
         "SELECT filename, format, size_bytes FROM core.import_files
          WHERE id = $1 AND company_id = $2",
@@ -302,7 +302,7 @@ async fn file_meta(db: &PgPool, company_id: Uuid, id: Uuid) -> AppResult<StoredF
     })
 }
 
-async fn file_bytes(
+pub(crate) async fn file_bytes(
     db: &PgPool,
     blobs: &tradocraft_core::BlobStore,
     company_id: Uuid,
@@ -939,6 +939,7 @@ async fn cancel_job(
 
 pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
+        .merge(crate::scripts::router())
         .routes(routes!(list_entities))
         .routes(routes!(export_entity))
         .routes(routes!(preview_file))

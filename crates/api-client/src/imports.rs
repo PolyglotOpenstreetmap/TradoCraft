@@ -500,3 +500,51 @@ mod tests {
         assert_eq!(v["match_on"], "key");
     }
 }
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct ImportScript {
+    pub id: String,
+    pub label: String,
+    pub inputs: Vec<ImportScriptField>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct ImportScriptField {
+    pub key: String,
+    pub label: String,
+    pub kind: ImportScriptInputKind,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ImportScriptInputKind {
+    File,
+    Date,
+}
+
+#[derive(Debug, Default, Serialize)]
+pub struct ImportScriptInputs {
+    pub files: std::collections::BTreeMap<String, uuid::Uuid>,
+    pub dates: std::collections::BTreeMap<String, String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct ImportScriptPreview {
+    pub has_issues: bool,
+    pub files: std::collections::BTreeMap<String, String>,
+}
+
+impl crate::Client {
+    pub async fn list_import_scripts(&self) -> Result<Vec<ImportScript>, crate::ApiError> {
+        self.get_json("/api/v1/imports/scripts", &()).await
+    }
+
+    pub async fn preview_import_script(
+        &self,
+        id: &str,
+        inputs: &ImportScriptInputs,
+    ) -> Result<ImportScriptPreview, crate::ApiError> {
+        self.post_json(&format!("/api/v1/imports/scripts/{id}/preview"), inputs)
+            .await
+    }
+}
