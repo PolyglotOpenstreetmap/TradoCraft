@@ -7,6 +7,7 @@ mod pending;
 mod registry;
 mod routes;
 pub mod run;
+mod scripts;
 
 pub use mapping::ColumnPair;
 pub use pending::{

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../l10n/l10n.dart';
 import 'check_apply_steps.dart';
 import 'import_steps.dart';
+import 'import_scripts.dart';
 import 'import_wizard.dart';
 import 'job_history.dart';
 import 'mapping_editor.dart';
@@ -88,6 +89,7 @@ class _ImportsPageState extends ConsumerState<ImportsPage> {
                     child: ListView(
                       padding: const EdgeInsets.all(16),
                       children: [
+                        const ImportScripts(),
                         _Section(
                           number: 1,
                           title: l.impStepFile,
