@@ -787,6 +787,7 @@ pub fn OrdersPage() -> impl IntoView {
                                     on_updated=Callback::new(move |updated: Order| {
                                         tab_id_sv.with_value(|tid| {
                                             update_order_tab(&open_tabs, tid, |tab| {
+                                                tab.op_gen = tab.op_gen.wrapping_add(1);
                                                 tab.apply_order(&updated, None);
                                             });
                                         });

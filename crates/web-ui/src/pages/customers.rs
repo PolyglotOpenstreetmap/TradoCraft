@@ -330,8 +330,9 @@ pub fn CustomersPage() -> impl IntoView {
         fetch_customers(session.connection.clone(), params);
 
         let gb = group_by.get();
+        groups.set(Vec::new());
         if gb == "none" {
-            groups.set(Vec::new());
+            groups_guard.bump();
         } else {
             let gtoken = groups_guard.bump();
             let gparams = tradocraft_api_client::CustomerGroupsParams {
@@ -574,21 +575,21 @@ pub fn CustomersPage() -> impl IntoView {
                             <div class="tc-toolbar" style="flex-wrap: wrap;" data-target="customers-groups">
                                 {groups.get().into_iter().map(|g| {
                                     let val = g.value.clone();
-                                    let is_country = group_by.get_untracked() == "country_code";
-                                    view! {
-                                        <button
-                                            type="button"
-                                            class="tc-btn tc-btn-sm"
-                                            on:click=move |_| {
-                                                if is_country {
-                                                    country_filter.set(val.clone());
-                                                } else {
-                                                    search.set(val.clone());
-                                                }
-                                            }
-                                        >
-                                            {format!("{} ({})", g.value, g.count)}
-                                        </button>
+                                    let label = format!("{} ({})", g.value, g.count);
+                                    if group_by.get_untracked() == "country_code" {
+                                        view! {
+                                            <button
+                                                type="button"
+                                                class="tc-btn tc-btn-sm"
+                                                on:click=move |_| country_filter.set(val.clone())
+                                            >
+                                                {label}
+                                            </button>
+                                        }.into_any()
+                                    } else {
+                                        view! {
+                                            <span class="tc-badge">{label}</span>
+                                        }.into_any()
                                     }
                                 }).collect_view()}
                             </div>

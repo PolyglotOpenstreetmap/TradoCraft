@@ -272,7 +272,6 @@ pub struct RuleOutcome {
     pub rule_id: Uuid,
     pub rule_name: String,
     pub result: String,
-    #[serde(default)]
     pub changes: Vec<serde_json::Value>,
 }
 
@@ -727,13 +726,10 @@ impl Client {
 
     pub async fn delete_helpdesk_calendar(
         &self,
-        team_id: Option<Uuid>,
+        team_id: Uuid,
     ) -> Result<BusinessCalendar, ApiError> {
-        let path = match team_id {
-            Some(id) => format!("/api/v1/helpdesk/calendar?team_id={id}"),
-            None => "/api/v1/helpdesk/calendar".to_string(),
-        };
-        self.delete_json(&path).await
+        self.delete_json(&format!("/api/v1/helpdesk/calendar?team_id={team_id}"))
+            .await
     }
 
     pub async fn add_helpdesk_holiday(
@@ -806,8 +802,11 @@ impl Client {
     pub async fn export_helpdesk_reports(
         &self,
         params: &HelpdeskReportParams,
+        table: &str,
     ) -> Result<Vec<u8>, ApiError> {
-        self.get_bytes_with_query("/api/v1/helpdesk/reports/export", params)
+        let mut with_table = params.clone();
+        with_table.table = Some(table.to_string());
+        self.get_bytes_with_query("/api/v1/helpdesk/reports/export", &with_table)
             .await
     }
 
@@ -1023,7 +1022,8 @@ impl Client {
         ticket_id: Uuid,
         tag: &str,
     ) -> Result<TicketDetail, ApiError> {
-        self.delete_json(&format!("/api/v1/tickets/{ticket_id}/tags/{tag}"))
+        let seg = crate::customer_details::encode_segment(tag);
+        self.delete_json(&format!("/api/v1/tickets/{ticket_id}/tags/{seg}"))
             .await
     }
 

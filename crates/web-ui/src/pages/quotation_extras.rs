@@ -3,8 +3,8 @@
 
 use leptos::prelude::*;
 use tradocraft_api_client::sales::{
-    PricingPreview, PricingPreviewInput, Quotation, QuotationLineInput, QuotationStatus,
-    RepricingComparison, ReviseInput, RevisionPricing,
+    PricingPreview, PricingPreviewInput, Quotation, QuotationStatus, RepricingComparison,
+    ReviseInput, RevisionPricing,
 };
 use uuid::Uuid;
 
@@ -192,9 +192,7 @@ pub fn QuotationDetailExtras(
 /// Live pricing preview trigger & result panel for the quotation line editor.
 #[component]
 pub fn QuotationPricingPreview(
-    customer_id: Signal<String>,
-    lines: Signal<Result<Vec<QuotationLineInput>, String>>,
-    quotation_id: Option<Uuid>,
+    build_request: Signal<Result<PricingPreviewInput, String>>,
 ) -> impl IntoView {
     let ctx = expect_context::<AppContext>();
     let fb = Feedback::new();
@@ -211,12 +209,8 @@ pub fn QuotationPricingPreview(
                     data-target="quotation-preview-btn"
                     disabled=move || busy.get()
                     on:click=move |_| {
-                        let Ok(cid) = Uuid::parse_str(customer_id.get_untracked().trim()) else {
-                            fb.fail("Select a valid customer first.");
-                            return;
-                        };
-                        let parsed_lines = match lines.get_untracked() {
-                            Ok(l) if !l.is_empty() => l,
+                        let req = match build_request.get_untracked() {
+                            Ok(r) if !r.lines.is_empty() => r,
                             Ok(_) => {
                                 fb.fail("Add at least one line to preview pricing.");
                                 return;
@@ -229,12 +223,6 @@ pub fn QuotationPricingPreview(
                         fb.clear();
                         let token = guard.bump();
                         busy.set(true);
-                        let req = PricingPreviewInput {
-                            customer_id: cid,
-                            lines: parsed_lines,
-                            quotation_id,
-                            ..PricingPreviewInput::default()
-                        };
                         spawn_api(
                             ctx,
                             move |c| async move { c.preview_pricing(&req).await },

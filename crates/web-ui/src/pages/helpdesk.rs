@@ -707,7 +707,13 @@ pub fn HelpdeskPage() -> impl IntoView {
                                     <crate::pages::helpdesk_extras::HelpdeskBoard
                                         tickets=Signal::derive(move || items.get())
                                         on_open=Callback::new(move |s: TicketSummary| open_ticket_row(s))
-                                        on_moved=Callback::new(move |_| reload_nonce.update(|n| *n += 1))
+                                        on_moved=Callback::new(move |fresh: TicketDetail| {
+                                            let tid = format!("ticket:{}", fresh.ticket.id);
+                                            update_ticket_tab(&open_tabs, &tid, |tab| {
+                                                tab.apply_detail(&fresh, None);
+                                            });
+                                            reload_nonce.update(|n| *n += 1);
+                                        })
                                     />
                                 }
                             >
@@ -2605,37 +2611,63 @@ pub fn HelpdeskPage() -> impl IntoView {
                                                             }
                                                         }
                                                     }}
-                                                    {move || {
+                                                    {
                                                         let tid_deep = tab_id_sv.get_value();
-                                                        let detail_sig = Signal::derive(move || {
-                                                            read_ticket_tab(&open_tabs, &tid_deep, |t| t.detail.clone()).flatten()
+                                                        let ticket_id_memo = Memo::new(move |_| {
+                                                            read_ticket_tab(&open_tabs, &tid_deep, |t| {
+                                                                t.detail.as_ref().map(|x| x.ticket.id)
+                                                            })
+                                                            .flatten()
                                                         });
-                                                        let ticket_id_opt = detail_sig.with_untracked(|d| d.as_ref().map(|x| x.ticket.id));
-                                                        let tid_u = tab_id_sv.get_value();
-                                                        let tid_ins = tab_id_sv.get_value();
-                                                        ticket_id_opt.map(|tk_id| view! {
-                                                            <crate::pages::helpdesk_extras::TicketDeepExtras
-                                                                ticket_id=tk_id
-                                                                detail=detail_sig
-                                                                on_updated=Callback::new(move |fresh: TicketDetail| {
-                                                                    update_ticket_tab(&open_tabs, &tid_u, |tab| {
-                                                                        tab.apply_detail(&fresh, None);
-                                                                    });
-                                                                    reload_nonce.update(|n| *n += 1);
-                                                                })
-                                                                on_insert_text=Callback::new(move |txt: String| {
-                                                                    update_ticket_tab(&open_tabs, &tid_ins, |tab| {
-                                                                        if tab.reply_body.trim().is_empty() {
-                                                                            tab.reply_body = txt;
-                                                                        } else {
-                                                                            tab.reply_body.push_str("\n\n");
-                                                                            tab.reply_body.push_str(&txt);
-                                                                        }
-                                                                    });
-                                                                })
-                                                            />
-                                                        })
-                                                    }}
+                                                        move || {
+                                                            let tid_detail = tab_id_sv.get_value();
+                                                            let tid_u = tab_id_sv.get_value();
+                                                            let tid_ins = tab_id_sv.get_value();
+                                                            ticket_id_memo.get().map(|tk_id| {
+                                                                let detail_sig = Signal::derive(move || {
+                                                                    read_ticket_tab(&open_tabs, &tid_detail, |t| t.detail.clone()).flatten()
+                                                                });
+                                                                view! {
+                                                                    <crate::pages::helpdesk_extras::TicketDeepExtras
+                                                                        ticket_id=tk_id
+                                                                        detail=detail_sig
+                                                                        on_updated=Callback::new(move |fresh: TicketDetail| {
+                                                                            update_ticket_tab(&open_tabs, &tid_u, |tab| {
+                                                                                tab.apply_detail(&fresh, None);
+                                                                            });
+                                                                            reload_nonce.update(|n| *n += 1);
+                                                                        })
+                                                                        on_replaced=Callback::new(move |fresh: TicketDetail| {
+                                                                            let new_tid = format!("ticket:{}", fresh.ticket.id);
+                                                                            let exists = open_tabs.with_untracked(|list| list.iter().any(|t| t.tab_id == new_tid));
+                                                                            if exists {
+                                                                                update_ticket_tab(&open_tabs, &new_tid, |tab| {
+                                                                                    tab.apply_detail(&fresh, None);
+                                                                                });
+                                                                            } else {
+                                                                                open_tabs.update(|list| {
+                                                                                    let mut tab = TicketTab::from_summary(&fresh.ticket, false);
+                                                                                    tab.apply_detail(&fresh, None);
+                                                                                    list.push(tab);
+                                                                                });
+                                                                            }
+                                                                            active_tab_id.set(Some(new_tid));
+                                                                            reload_nonce.update(|n| *n += 1);
+                                                                        })
+                                                                        on_insert_text=Callback::new(move |(txt, is_internal): (String, bool)| {
+                                                                            update_ticket_tab(&open_tabs, &tid_ins, |tab| {
+                                                                                if is_internal {
+                                                                                    tab.note_body = merge_draft(&tab.note_body, &txt);
+                                                                                } else {
+                                                                                    tab.reply_body = merge_draft(&tab.reply_body, &txt);
+                                                                                }
+                                                                            });
+                                                                        })
+                                                                    />
+                                                                }
+                                                            })
+                                                        }
+                                                    }
                                                 </div>
                                             }
                                         }

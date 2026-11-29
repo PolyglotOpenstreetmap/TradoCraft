@@ -335,8 +335,7 @@ pub fn OrderDetailExtras(
                                         on:change=move |ev| priority_val.set(event_target_value(&ev))>
                                         <option value="low">"Low"</option>
                                         <option value="normal">"Normal"</option>
-                                        <option value="high">"High"</option>
-                                        <option value="urgent">"Urgent"</option>
+                                        <option value="expedite">"Expedite"</option>
                                     </select></label>
                                 <label class="tc-field"><span>"Reason *"</span>
                                     <input class="tc-input" data-target="order-priority-reason" prop:value=move || priority_reason.get()
@@ -356,7 +355,7 @@ pub fn OrderDetailExtras(
                                     <tbody>
                                         {priority_requests.get().into_iter().map(|pr| {
                                             let rid = pr.id;
-                                            let pending = pr.status == "pending";
+                                            let pending = pr.status == "open";
                                             view! {
                                                 <tr>
                                                     <td>{pr.requested_priority}</td>

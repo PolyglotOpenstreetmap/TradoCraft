@@ -61,14 +61,18 @@ pub fn HelpdeskSettingsPage() -> impl IntoView {
     let policies = RwSignal::new(Vec::<SlaPolicy>::new());
     let notices = RwSignal::new(Vec::<SlaNoticeRule>::new());
     let templates = RwSignal::new(Vec::<ChecklistTemplate>::new());
+    let loaded = RwSignal::new(false);
 
     // New mailbox form
     let mb_name = RwSignal::new(String::new());
     let mb_addr = RwSignal::new(String::new());
-    let mb_kind = RwSignal::new("imap".to_string());
+    let mb_kind = RwSignal::new("imap_smtp".to_string());
     let mb_secret = RwSignal::new(String::new());
     let mb_imap_host = RwSignal::new(String::new());
     let mb_smtp_host = RwSignal::new(String::new());
+    let mb_username = RwSignal::new(String::new());
+    let mb_tenant_id = RwSignal::new(String::new());
+    let mb_client_id = RwSignal::new(String::new());
 
     // New checklist template form
     let tpl_name = RwSignal::new(String::new());
@@ -76,6 +80,7 @@ pub fn HelpdeskSettingsPage() -> impl IntoView {
 
     Effect::new(move |_| {
         nonce.get();
+        loaded.set(false);
         let token = guard.bump();
         spawn_api(
             ctx,
@@ -106,8 +111,10 @@ pub fn HelpdeskSettingsPage() -> impl IntoView {
                         set_alive(policies, sp);
                         set_alive(notices, sn.rules);
                         set_alive(templates, ct);
+                        set_alive(loaded, true);
                     }
                     Err(e) => {
+                        set_alive(loaded, false);
                         fb.fail(e.user_message());
                     }
                 }
@@ -148,16 +155,31 @@ pub fn HelpdeskSettingsPage() -> impl IntoView {
             fb.fail("Mailbox name, address, and secret ref are required.");
             return;
         }
+        let kind = mb_kind.get_untracked();
+        let username = opt_trimmed(&mb_username.get_untracked());
+        let tenant_id = opt_trimmed(&mb_tenant_id.get_untracked());
+        let client_id = opt_trimmed(&mb_client_id.get_untracked());
+        if kind == "imap_smtp" && username.is_none() {
+            fb.fail("IMAP/SMTP username is required.");
+            return;
+        }
+        if kind == "graph" && (tenant_id.is_none() || client_id.is_none()) {
+            fb.fail("Microsoft Graph tenant ID and client ID are required.");
+            return;
+        }
         let req = MailboxInput {
             name,
             address,
-            kind: mb_kind.get_untracked(),
+            kind,
             secret_ref,
             active: true,
             inbound_enabled: true,
             imap_tls: true,
             imap_host: opt_trimmed(&mb_imap_host.get_untracked()),
             smtp_host: opt_trimmed(&mb_smtp_host.get_untracked()),
+            username,
+            tenant_id,
+            client_id,
             ..MailboxInput::default()
         };
         busy.update(|b| *b += 1);
@@ -169,7 +191,16 @@ pub fn HelpdeskSettingsPage() -> impl IntoView {
                 match res {
                     Ok(_) => {
                         fb.ok("Mailbox created.");
-                        for s in [mb_name, mb_addr, mb_secret, mb_imap_host, mb_smtp_host] {
+                        for s in [
+                            mb_name,
+                            mb_addr,
+                            mb_secret,
+                            mb_imap_host,
+                            mb_smtp_host,
+                            mb_username,
+                            mb_tenant_id,
+                            mb_client_id,
+                        ] {
                             set_alive(s, String::new());
                         }
                         nonce.try_update(|n| *n = n.wrapping_add(1));
@@ -260,7 +291,7 @@ pub fn HelpdeskSettingsPage() -> impl IntoView {
                     </div>
                     <div class="tc-form-actions">
                         <button type="submit" class="tc-btn tc-btn-primary" data-target="hd-settings-save"
-                            disabled=move || busy.get() > 0>"Save settings"</button>
+                            disabled=move || { !loaded.get() || busy.get() > 0 }>"Save settings"</button>
                     </div>
                 </form>
             </section>
@@ -313,22 +344,38 @@ pub fn HelpdeskSettingsPage() -> impl IntoView {
                                 on:input=move |ev| mb_addr.set(event_target_value(&ev)) /></label>
                         <label class="tc-field"><span>"Kind"</span>
                             <select class="tc-select" data-target="mb-kind"
+                                prop:value=move || mb_kind.get()
                                 on:change=move |ev| mb_kind.set(event_target_value(&ev))>
-                                <option value="imap">"IMAP / SMTP"</option>
+                                <option value="imap_smtp">"IMAP / SMTP"</option>
                                 <option value="graph">"Microsoft Graph"</option>
                             </select></label>
                         <label class="tc-field"><span>"Secret ref *"</span>
                             <input class="tc-input tc-mono" data-target="mb-secret" prop:value=move || mb_secret.get()
                                 on:input=move |ev| mb_secret.set(event_target_value(&ev)) /></label>
                     </div>
-                    <div class="tc-form-row">
-                        <label class="tc-field"><span>"IMAP host"</span>
-                            <input class="tc-input" prop:value=move || mb_imap_host.get()
-                                on:input=move |ev| mb_imap_host.set(event_target_value(&ev)) /></label>
-                        <label class="tc-field"><span>"SMTP host"</span>
-                            <input class="tc-input" prop:value=move || mb_smtp_host.get()
-                                on:input=move |ev| mb_smtp_host.set(event_target_value(&ev)) /></label>
-                    </div>
+                    <Show when=move || mb_kind.get() == "imap_smtp">
+                        <div class="tc-form-row">
+                            <label class="tc-field"><span>"Username *"</span>
+                                <input class="tc-input" data-target="mb-username" prop:value=move || mb_username.get()
+                                    on:input=move |ev| mb_username.set(event_target_value(&ev)) /></label>
+                            <label class="tc-field"><span>"IMAP host"</span>
+                                <input class="tc-input" prop:value=move || mb_imap_host.get()
+                                    on:input=move |ev| mb_imap_host.set(event_target_value(&ev)) /></label>
+                            <label class="tc-field"><span>"SMTP host"</span>
+                                <input class="tc-input" prop:value=move || mb_smtp_host.get()
+                                    on:input=move |ev| mb_smtp_host.set(event_target_value(&ev)) /></label>
+                        </div>
+                    </Show>
+                    <Show when=move || mb_kind.get() == "graph">
+                        <div class="tc-form-row">
+                            <label class="tc-field"><span>"Tenant ID *"</span>
+                                <input class="tc-input tc-mono" data-target="mb-tenant-id" prop:value=move || mb_tenant_id.get()
+                                    on:input=move |ev| mb_tenant_id.set(event_target_value(&ev)) /></label>
+                            <label class="tc-field"><span>"Client ID *"</span>
+                                <input class="tc-input tc-mono" data-target="mb-client-id" prop:value=move || mb_client_id.get()
+                                    on:input=move |ev| mb_client_id.set(event_target_value(&ev)) /></label>
+                        </div>
+                    </Show>
                     <div class="tc-form-actions">
                         <button type="submit" class="tc-btn tc-btn-primary" data-target="mb-add"
                             disabled=move || busy.get() > 0>"Add mailbox"</button>
@@ -366,7 +413,7 @@ pub fn HelpdeskSettingsPage() -> impl IntoView {
                 </table>
                 <div class="tc-form-actions">
                     <button type="button" class="tc-btn tc-btn-primary" data-target="sla-policies-save"
-                        disabled=move || busy.get() > 0
+                        disabled=move || { !loaded.get() || busy.get() > 0 }
                         on:click=move |_| {
                             let req = SlaPoliciesInput { policies: policies.get_untracked() };
                             busy.update(|b| *b += 1);
@@ -390,7 +437,7 @@ pub fn HelpdeskSettingsPage() -> impl IntoView {
                 <p class="tc-muted">{move || format!("{} SLA notice rule(s) configured.", notices.with(Vec::len))}</p>
                 <div class="tc-form-actions">
                     <button type="button" class="tc-btn" data-target="sla-notices-save"
-                        disabled=move || busy.get() > 0
+                        disabled=move || { !loaded.get() || busy.get() > 0 }
                         on:click=move |_| {
                             let req = SlaNoticeSettings { rules: notices.get_untracked() };
                             busy.update(|b| *b += 1);
@@ -471,6 +518,7 @@ pub fn HelpdeskCalendarPage() -> impl IntoView {
     let guard = RequestGuard::new();
 
     let team_id_str = RwSignal::new(String::new());
+    let loaded_scope = RwSignal::new(Option::<Option<Uuid>>::None);
     let teams = RwSignal::new(Vec::<Team>::new());
     let cal = RwSignal::new(Option::<BusinessCalendar>::None);
     let enabled = RwSignal::new(true);
@@ -483,6 +531,7 @@ pub fn HelpdeskCalendarPage() -> impl IntoView {
     Effect::new(move |_| {
         nonce.get();
         let tid = Uuid::parse_str(team_id_str.get().trim()).ok();
+        loaded_scope.set(None);
         let token = guard.bump();
         spawn_api(
             ctx,
@@ -502,8 +551,10 @@ pub fn HelpdeskCalendarPage() -> impl IntoView {
                         set_alive(time_zone, c.time_zone.clone());
                         set_alive(hours, c.hours.clone());
                         set_alive(cal, Some(c));
+                        set_alive(loaded_scope, Some(tid));
                     }
                     Err(e) => {
+                        set_alive(loaded_scope, None);
                         fb.fail(e.user_message());
                     }
                 }
@@ -514,6 +565,10 @@ pub fn HelpdeskCalendarPage() -> impl IntoView {
     let on_save_cal = move |ev: SubmitEvent| {
         ev.prevent_default();
         let tid = Uuid::parse_str(team_id_str.get_untracked().trim()).ok();
+        if loaded_scope.get_untracked() != Some(tid) {
+            fb.fail("Wait for the selected calendar scope to finish loading.");
+            return;
+        }
         let req = CalendarInput {
             enabled: enabled.get_untracked(),
             time_zone: time_zone.get_untracked().trim().to_string(),
@@ -527,7 +582,12 @@ pub fn HelpdeskCalendarPage() -> impl IntoView {
                 busy.try_update(|b| *b = b.saturating_sub(1));
                 match res {
                     Ok(c) => {
-                        set_alive(cal, Some(c));
+                        let cur = team_id_str
+                            .try_get_untracked()
+                            .map(|s| Uuid::parse_str(s.trim()).ok());
+                        if cur == Some(tid) {
+                            set_alive(cal, Some(c));
+                        }
                         fb.ok("Calendar saved.");
                     }
                     Err(e) => {
@@ -609,28 +669,57 @@ pub fn HelpdeskCalendarPage() -> impl IntoView {
                                 on:input=move |ev| time_zone.set(event_target_value(&ev)) /></label>
                     </div>
                     <table class="tc-table">
-                        <thead><tr><th>"Weekday (1=Mon..7=Sun)"</th><th>"Start"</th><th>"End"</th></tr></thead>
+                        <thead><tr><th>"Active"</th><th>"Weekday (1=Mon..7=Sun)"</th><th>"Start"</th><th>"End"</th></tr></thead>
                         <tbody>
-                            {move || hours.get().into_iter().enumerate().map(|(idx, h)| view! {
-                                <tr>
-                                    <td>{h.weekday}</td>
-                                    <td><input class="tc-input" prop:value=h.start_time
-                                        on:input=move |ev| {
-                                            let v = event_target_value(&ev);
-                                            hours.update(|list| if let Some(x) = list.get_mut(idx) { x.start_time = v; });
-                                        } /></td>
-                                    <td><input class="tc-input" prop:value=h.end_time
-                                        on:input=move |ev| {
-                                            let v = event_target_value(&ev);
-                                            hours.update(|list| if let Some(x) = list.get_mut(idx) { x.end_time = v; });
-                                        } /></td>
-                                </tr>
-                            }).collect_view()}
+                            {move || {
+                                let list = hours.get();
+                                (1_i32..=7).map(|wd| {
+                                    let existing = list.iter().find(|h| h.weekday == wd).cloned();
+                                    let is_on = existing.is_some();
+                                    let start = existing.as_ref().map(|h| h.start_time.clone()).unwrap_or_else(|| "09:00".into());
+                                    let end = existing.as_ref().map(|h| h.end_time.clone()).unwrap_or_else(|| "17:00".into());
+                                    view! {
+                                        <tr>
+                                            <td>
+                                                <input type="checkbox" prop:checked=is_on
+                                                    on:change=move |ev| {
+                                                        let checked = event_target_checked(&ev);
+                                                        hours.update(|hlist| {
+                                                            if checked {
+                                                                if !hlist.iter().any(|x| x.weekday == wd) {
+                                                                    hlist.push(HelpdeskWorkingHours {
+                                                                        weekday: wd,
+                                                                        start_time: "09:00".into(),
+                                                                        end_time: "17:00".into(),
+                                                                    });
+                                                                    hlist.sort_by_key(|x| x.weekday);
+                                                                }
+                                                            } else {
+                                                                hlist.retain(|x| x.weekday != wd);
+                                                            }
+                                                        });
+                                                    } />
+                                            </td>
+                                            <td>{wd}</td>
+                                            <td><input class="tc-input" prop:value=start disabled=!is_on
+                                                on:input=move |ev| {
+                                                    let v = event_target_value(&ev);
+                                                    hours.update(|hlist| if let Some(x) = hlist.iter_mut().find(|x| x.weekday == wd) { x.start_time = v; });
+                                                } /></td>
+                                            <td><input class="tc-input" prop:value=end disabled=!is_on
+                                                on:input=move |ev| {
+                                                    let v = event_target_value(&ev);
+                                                    hours.update(|hlist| if let Some(x) = hlist.iter_mut().find(|x| x.weekday == wd) { x.end_time = v; });
+                                                } /></td>
+                                        </tr>
+                                    }
+                                }).collect_view()
+                            }}
                         </tbody>
                     </table>
                     <div class="tc-form-actions">
                         <button type="submit" class="tc-btn tc-btn-primary" data-target="cal-save"
-                            disabled=move || busy.get() > 0>"Save calendar"</button>
+                            disabled=move || { loaded_scope.get() != Some(Uuid::parse_str(team_id_str.get().trim()).ok()) || busy.get() > 0 }>"Save calendar"</button>
                     </div>
                 </form>
             </div>
@@ -640,32 +729,43 @@ pub fn HelpdeskCalendarPage() -> impl IntoView {
                 <table class="tc-table">
                     <thead><tr><th>"Date"</th><th>"Name"</th><th>"Actions"</th></tr></thead>
                     <tbody>
-                        {move || cal.get().map(|c| c.holidays).unwrap_or_default().into_iter().map(|h| {
-                            let hid = h.id;
-                            view! {
-                                <tr>
-                                    <td>{h.day.to_string()}</td>
-                                    <td>{h.name}</td>
-                                    <td>
-                                        <button type="button" class="tc-btn tc-btn-sm tc-btn-danger"
-                                            on:click=move |_| {
-                                                busy.update(|b| *b += 1);
-                                                spawn_api(
-                                                    ctx,
-                                                    move |c| async move { c.delete_helpdesk_holiday(hid).await },
-                                                    move |res| {
-                                                        busy.try_update(|b| *b = b.saturating_sub(1));
-                                                        match res {
-                                                            Ok(()) => { fb.ok("Holiday removed."); nonce.try_update(|n| *n = n.wrapping_add(1)); }
-                                                            Err(e) => { fb.fail(e.user_message()); }
-                                                        }
-                                                    },
-                                                );
-                                            }>"Delete"</button>
-                                    </td>
-                                </tr>
-                            }
-                        }).collect_view()}
+                        {move || {
+                            let c_opt = cal.get();
+                            let inherited_hols = c_opt.as_ref().is_some_and(|c| c.holidays_inherited);
+                            c_opt.map(|c| c.holidays).unwrap_or_default().into_iter().map(move |h| {
+                                let hid = h.id;
+                                view! {
+                                    <tr>
+                                        <td>{h.day.to_string()}</td>
+                                        <td>{h.name}</td>
+                                        <td>
+                                            {if inherited_hols {
+                                                view! { <span class="tc-badge">"Global (inherited)"</span> }.into_any()
+                                            } else {
+                                                view! {
+                                                    <button type="button" class="tc-btn tc-btn-sm tc-btn-danger"
+                                                        disabled=move || busy.get() > 0
+                                                        on:click=move |_| {
+                                                            busy.update(|b| *b += 1);
+                                                            spawn_api(
+                                                                ctx,
+                                                                move |c| async move { c.delete_helpdesk_holiday(hid).await },
+                                                                move |res| {
+                                                                    busy.try_update(|b| *b = b.saturating_sub(1));
+                                                                    match res {
+                                                                        Ok(()) => { fb.ok("Holiday removed."); nonce.try_update(|n| *n = n.wrapping_add(1)); }
+                                                                        Err(e) => { fb.fail(e.user_message()); }
+                                                                    }
+                                                                },
+                                                            );
+                                                        }>"Delete"</button>
+                                                }.into_any()
+                                            }}
+                                        </td>
+                                    </tr>
+                                }
+                            }).collect_view()
+                        }}
                     </tbody>
                 </table>
                 <form class="tc-form" on:submit=on_add_holiday>
@@ -735,17 +835,45 @@ pub fn HelpdeskAutomationPage() -> impl IntoView {
             fb.fail("Rule name is required.");
             return;
         }
+        let kind = action_kind.get_untracked().trim().to_string();
+        let val_raw = action_val.get_untracked();
+        let mut action = RuleAction {
+            kind: kind.clone(),
+            ..RuleAction::default()
+        };
+        match kind.as_str() {
+            "set_team" => {
+                let Ok(tid) = Uuid::parse_str(val_raw.trim()) else {
+                    fb.fail("set_team requires a valid team UUID.");
+                    return;
+                };
+                action.team_id = Some(tid);
+            }
+            "set_owner" | "assign_user" => {
+                let Ok(uid) = Uuid::parse_str(val_raw.trim()) else {
+                    fb.fail("Action requires a valid user UUID.");
+                    return;
+                };
+                action.user_id = Some(uid);
+            }
+            "apply_template" => {
+                let Ok(tpl_id) = Uuid::parse_str(val_raw.trim()) else {
+                    fb.fail("apply_template requires a valid template UUID.");
+                    return;
+                };
+                action.template_id = Some(tpl_id);
+            }
+            _ => {
+                action.value = opt_trimmed(&val_raw);
+            }
+        }
         let req = AutomationRuleInput {
             name: n,
             trigger: trigger.get_untracked(),
             active: true,
             stop_on_match: false,
             conditions: RuleConditions::default(),
-            actions: vec![RuleAction {
-                kind: action_kind.get_untracked(),
-                value: opt_trimmed(&action_val.get_untracked()),
-                ..RuleAction::default()
-            }],
+            actions: vec![action],
         };
         busy.update(|b| *b += 1);
         spawn_api(
@@ -823,25 +951,33 @@ pub fn HelpdeskAutomationPage() -> impl IntoView {
                                     <td style="display: flex; gap: 4px;">
                                         {(idx > 0).then(|| view! {
                                             <button type="button" class="tc-btn tc-btn-sm"
+                                                disabled=move || busy.get() > 0
                                                 on:click=move |_| {
                                                     let mut ids: Vec<Uuid> = rules.with_untracked(|l| l.iter().map(|x| x.id).collect());
                                                     ids.swap(idx, idx - 1);
                                                     busy.update(|b| *b += 1);
                                                     spawn_api(ctx, move |c| async move { c.reorder_automation_rules(&RuleOrder { ids }).await }, move |res| {
                                                         busy.try_update(|b| *b = b.saturating_sub(1));
-                                                        if let Ok(v) = res { set_alive(rules, v); }
+                                                        match res {
+                                                            Ok(v) => { set_alive(rules, v); }
+                                                            Err(e) => { fb.fail(e.user_message()); nonce.try_update(|x| *x = x.wrapping_add(1)); }
+                                                        }
                                                     });
                                                 }>"↑"</button>
                                         })}
                                         {(idx + 1 < len).then(|| view! {
                                             <button type="button" class="tc-btn tc-btn-sm"
+                                                disabled=move || busy.get() > 0
                                                 on:click=move |_| {
                                                     let mut ids: Vec<Uuid> = rules.with_untracked(|l| l.iter().map(|x| x.id).collect());
                                                     ids.swap(idx, idx + 1);
                                                     busy.update(|b| *b += 1);
                                                     spawn_api(ctx, move |c| async move { c.reorder_automation_rules(&RuleOrder { ids }).await }, move |res| {
                                                         busy.try_update(|b| *b = b.saturating_sub(1));
-                                                        if let Ok(v) = res { set_alive(rules, v); }
+                                                        match res {
+                                                            Ok(v) => { set_alive(rules, v); }
+                                                            Err(e) => { fb.fail(e.user_message()); nonce.try_update(|x| *x = x.wrapping_add(1)); }
+                                                        }
                                                     });
                                                 }>"↓"</button>
                                         })}
@@ -873,7 +1009,7 @@ pub fn HelpdeskAutomationPage() -> impl IntoView {
                                 on:change=move |ev| trigger.set(event_target_value(&ev))>
                                 <option value="created">"Ticket created"</option>
                                 <option value="updated">"Ticket updated"</option>
-                                <option value="reply_received">"Reply received"</option>
+                                <option value="customer_replied">"Reply received"</option>
                             </select></label>
                         <label class="tc-field"><span>"Action kind"</span>
                             <input class="tc-input" data-target="auto-action-kind" prop:value=move || action_kind.get()
@@ -900,7 +1036,7 @@ pub fn HelpdeskAutomationPage() -> impl IntoView {
                             <select class="tc-select" on:change=move |ev| dry_trigger.set(event_target_value(&ev))>
                                 <option value="created">"created"</option>
                                 <option value="updated">"updated"</option>
-                                <option value="reply_received">"reply_received"</option>
+                                <option value="customer_replied">"customer_replied"</option>
                             </select></label>
                     </div>
                     <div class="tc-form-actions">
@@ -986,7 +1122,6 @@ pub fn HelpdeskReportsPage() -> impl IntoView {
                         on:change=move |ev| group.set(event_target_value(&ev))>
                         <option value="day">"Daily"</option>
                         <option value="week">"Weekly"</option>
-                        <option value="month">"Monthly"</option>
                     </select>
                     <button type="button" class="tc-btn tc-btn-primary" data-target="hd-rep-apply"
                         on:click=move |_| { nonce.try_update(|n| *n = n.wrapping_add(1)); }>"Apply"</button>
@@ -994,7 +1129,7 @@ pub fn HelpdeskReportsPage() -> impl IntoView {
                         on:click=move |_| {
                             let params = build_params();
                             download_api_file(ctx, fb, "helpdesk-report.csv".to_string(), "text/csv", move |c| async move {
-                                c.export_helpdesk_reports(&params).await
+                                c.export_helpdesk_reports(&params, "volume").await
                             });
                         }>"Export CSV"</button>
                 </div>
@@ -1008,6 +1143,18 @@ pub fn HelpdeskReportsPage() -> impl IntoView {
                             r.csat.responses, r.csat.good, r.csat.bad,
                             r.time_billable_minutes
                         )}</p>
+                        <table class="tc-table">
+                            <thead><tr><th>"Period"</th><th>"Created"</th><th>"Closed"</th></tr></thead>
+                            <tbody>
+                                {r.volume.into_iter().map(|v| view! {
+                                    <tr>
+                                        <td>{v.period.to_string()}</td>
+                                        <td class="tc-num">{v.created}</td>
+                                        <td class="tc-num">{v.closed}</td>
+                                    </tr>
+                                }).collect_view()}
+                            </tbody>
+                        </table>
                         <table class="tc-table">
                             <thead><tr><th>"Status"</th><th>"Count"</th></tr></thead>
                             <tbody>

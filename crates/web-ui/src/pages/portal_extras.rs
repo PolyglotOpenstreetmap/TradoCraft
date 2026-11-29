@@ -7,19 +7,20 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 use leptos_router::hooks::{use_params_map, use_query_map};
 use tradocraft_api_client::portal::{
-    ListPublicKbEntriesParams, ReaderCategory, ReaderEntry, ReaderSummary,
+    ListPublicKbEntriesParams, ReaderCategory, ReaderEntry, ReaderImage, ReaderSummary,
 };
 use tradocraft_api_client::portal_extras::{
     AnnounceRepair, CsatInfo, CsatInput, NewPriorityRequest, PortalRepair, PortalRepairDetail,
     ProfileInput, UnsubscribeInfo,
 };
+use tradocraft_api_client::FileInfo;
 use uuid::Uuid;
 
-use crate::components::async_ops::set_alive;
+use crate::components::async_ops::{set_alive, RequestGuard};
 use crate::components::chatter::format_timestamp;
 use crate::components::feedback::{Feedback, FeedbackView};
 use crate::components::files::{begin_file_read, save_file};
-use crate::components::portal_shell::{portal_api_client, PortalContext};
+use crate::components::portal_shell::{fragment_param, portal_api_client, PortalContext};
 use crate::state::AppContext;
 
 /// `/portal/repairs` — Announce repairs, inspect repair details, and upload photos.
@@ -58,10 +59,16 @@ pub fn PortalRepairsPage() -> impl IntoView {
         });
     });
 
+    let open_repair_guard = RequestGuard::new();
     let open_repair = move |id: Uuid| {
+        let token = open_repair_guard.bump();
         let client = portal.client();
         spawn_local(async move {
-            match client.get_portal_repair(id).await {
+            let res = client.get_portal_repair(id).await;
+            if !open_repair_guard.is_current(token) {
+                return;
+            }
+            match res {
                 Ok(d) => {
                     set_alive(selected, Some(d));
                 }
@@ -214,22 +221,36 @@ pub fn PortalHelpPage() -> impl IntoView {
     let entries = RwSignal::new(Vec::<ReaderSummary>::new());
     let active = RwSignal::new(Option::<ReaderEntry>::None);
 
+    let search_guard = RequestGuard::new();
+    let article_guard = RequestGuard::new();
+
     Effect::new(move |_| {
         let q = search.get();
         let Some(tok) = portal.token.get() else {
+            search_guard.bump();
+            article_guard.bump();
+            entries.set(Vec::new());
+            active.set(None);
             return;
         };
+        let token = search_guard.bump();
         let client = portal_api_client(&portal.base_url.get_untracked(), Some(&tok));
         spawn_local(async move {
             if let Ok(c) = client.list_portal_kb_categories(None).await {
-                set_alive(cats, c);
+                if search_guard.is_current(token) {
+                    set_alive(cats, c);
+                }
             }
             let params = ListPublicKbEntriesParams {
                 q: (!q.trim().is_empty()).then_some(q),
                 limit: Some(50),
                 ..ListPublicKbEntriesParams::default()
             };
-            match client.list_portal_kb_entries(&params).await {
+            let res = client.list_portal_kb_entries(&params).await;
+            if !search_guard.is_current(token) {
+                return;
+            }
+            match res {
                 Ok(v) => {
                     set_alive(entries, v);
                 }
@@ -265,9 +286,14 @@ pub fn PortalHelpPage() -> impl IntoView {
                                         <td class="tc-mono">{e.number}</td>
                                         <td><button type="button" class="tc-link"
                                             on:click=move |_| {
+                                                let token = article_guard.bump();
                                                 let client = portal.client();
                                                 spawn_local(async move {
-                                                    match client.get_portal_kb_entry(id, None).await {
+                                                    let res = client.get_portal_kb_entry(id, None).await;
+                                                    if !article_guard.is_current(token) {
+                                                        return;
+                                                    }
+                                                    match res {
                                                         Ok(ent) => { set_alive(active, Some(ent)); }
                                                         Err(err) => { fb.fail(err.user_message()); }
                                                     }
@@ -286,7 +312,14 @@ pub fn PortalHelpPage() -> impl IntoView {
                     view! {
                         <article class="tc-card" data-target="portal-kb-article">
                             <h2>{ent.title}</h2>
-                            <div style="white-space: pre-wrap;">{ent.body}</div>
+                            {render_kb_body(&ent.body, &ent.images)}
+                            {(!ent.images.is_empty()).then(|| view! {
+                                <div class="tc-chip-row" style="margin-top: var(--space-xs);">
+                                    {ent.images.iter().map(|img| view! {
+                                        <span class="tc-badge tc-mono">{img.filename.clone()}</span>
+                                    }).collect_view()}
+                                </div>
+                            })}
                             <div class="tc-toolbar" style="margin-top: var(--space-sm);">
                                 <span>"Was this helpful?"</span>
                                 <button type="button" class="tc-btn tc-btn-sm" data-target="portal-kb-vote-yes"
@@ -326,13 +359,15 @@ pub fn PortalProfilePage() -> impl IntoView {
     let busy = RwSignal::new(false);
     let addr_form = RwSignal::new("formal".to_string());
     let title = RwSignal::new(String::new());
-    let language = RwSignal::new("nl".to_string());
+    let language = RwSignal::new(String::new());
+    let effective_lang = RwSignal::new(String::new());
 
     Effect::new(move |_| {
         if let Some(p) = portal.profile.get() {
             set_alive(addr_form, p.address_form);
             set_alive(title, p.title);
-            set_alive(language, p.language.unwrap_or(p.effective_language));
+            set_alive(language, p.language.unwrap_or_default());
+            set_alive(effective_lang, p.effective_language);
         }
     });
 
@@ -346,11 +381,15 @@ pub fn PortalProfilePage() -> impl IntoView {
                 (!l.is_empty()).then_some(l)
             },
         };
+        let req_gen = portal.session_gen.get_untracked();
         let client = portal.client();
         busy.set(true);
         spawn_local(async move {
             let res = client.update_portal_profile(&req).await;
             set_alive(busy, false);
+            if portal.session_gen.try_get_untracked() != Some(req_gen) {
+                return;
+            }
             match res {
                 Ok(p) => {
                     portal.profile.set(Some(p));
@@ -383,8 +422,11 @@ pub fn PortalProfilePage() -> impl IntoView {
                             <label class="tc-field"><span>"Title"</span>
                                 <input class="tc-input" data-target="portal-prof-title" prop:value=move || title.get()
                                     on:input=move |ev| title.set(event_target_value(&ev)) /></label>
-                            <label class="tc-field"><span>"Language"</span>
-                                <input class="tc-input" data-target="portal-prof-lang" prop:value=move || language.get()
+                            <label class="tc-field"><span>{move || {
+                                let eff = effective_lang.get();
+                                if eff.is_empty() { "Language (blank = inherit)".to_string() } else { format!("Language (blank = inherit: {eff})") }
+                            }}</span>
+                                <input class="tc-input" data-target="portal-prof-lang" placeholder="Inherit" prop:value=move || language.get()
                                     on:input=move |ev| language.set(event_target_value(&ev)) /></label>
                         </div>
                         <div class="tc-form-actions">
@@ -403,7 +445,7 @@ pub fn PortalProfilePage() -> impl IntoView {
 pub fn PortalOrderPriorityPanel(order_id: Uuid) -> impl IntoView {
     let portal = expect_context::<PortalContext>();
     let fb = Feedback::new();
-    let priority = RwSignal::new("high".to_string());
+    let priority = RwSignal::new("expedite".to_string());
     let message = RwSignal::new(String::new());
     let busy = RwSignal::new(false);
 
@@ -413,9 +455,8 @@ pub fn PortalOrderPriorityPanel(order_id: Uuid) -> impl IntoView {
             <div class="tc-form-row">
                 <select class="tc-select" data-target="portal-order-prio-select"
                     on:change=move |ev| priority.set(event_target_value(&ev))>
-                    <option value="normal">"Normal"</option>
-                    <option value="high" selected=true>"High"</option>
-                    <option value="urgent">"Urgent"</option>
+                    <option value="low">"Low"</option>
+                    <option value="expedite" selected=true>"Expedite"</option>
                 </select>
                 <input class="tc-input" data-target="portal-order-prio-msg" placeholder="Reason for priority request…"
                     prop:value=move || message.get()
@@ -450,10 +491,17 @@ pub fn PortalOrderPriorityPanel(order_id: Uuid) -> impl IntoView {
 
 /// Inline panel for portal ticket attachments upload/download.
 #[component]
-pub fn PortalTicketAttachmentsPanel(ticket_id: Uuid, on_uploaded: Callback<()>) -> impl IntoView {
+pub fn PortalTicketAttachmentsPanel(
+    ticket_id: Uuid,
+    on_uploaded: Callback<FileInfo>,
+) -> impl IntoView {
     let portal = expect_context::<PortalContext>();
     let fb = Feedback::new();
     let busy = RwSignal::new(false);
+    let alive = RwSignal::new(true);
+    on_cleanup(move || {
+        let _ = alive.try_set(false);
+    });
 
     view! {
         <div style="display: flex; flex-direction: column; gap: var(--space-xs);" data-target="portal-ticket-attachments">
@@ -482,7 +530,9 @@ pub fn PortalTicketAttachmentsPanel(ticket_id: Uuid, on_uploaded: Callback<()>) 
                                     match r {
                                         Ok(info) => {
                                             fb.ok(format!("Uploaded '{}'.", info.filename));
-                                            on_uploaded.run(());
+                                            if alive.try_get_untracked() == Some(true) {
+                                                on_uploaded.run(info);
+                                            }
                                         }
                                         Err(e) => { fb.fail(e.user_message()); }
                                     }
@@ -523,7 +573,7 @@ pub fn download_portal_attachment(
     });
 }
 
-/// Unauthenticated `/csat/:token` page.
+/// Unauthenticated `/csat` and `/csat/:token` page.
 #[component]
 pub fn PublicCsatPage() -> impl IntoView {
     let app_ctx = expect_context::<AppContext>();
@@ -532,11 +582,20 @@ pub fn PublicCsatPage() -> impl IntoView {
     let info = RwSignal::new(Option::<CsatInfo>::None);
     let comment = RwSignal::new(String::new());
     let busy = RwSignal::new(false);
+    let guard = RequestGuard::new();
 
-    let token = Memo::new(move |_| params.with(|p| p.get("token").unwrap_or_default()));
+    let token = Memo::new(move |_| {
+        params
+            .with(|p| p.get("token"))
+            .filter(|t| !t.trim().is_empty())
+            .or_else(|| fragment_param("token"))
+            .unwrap_or_default()
+    });
 
     Effect::new(move |_| {
         let tok = token.get();
+        info.set(None);
+        let req_tok = guard.bump();
         if tok.is_empty() {
             return;
         }
@@ -546,7 +605,11 @@ pub fn PublicCsatPage() -> impl IntoView {
         });
         let client = portal_api_client(&base, None);
         spawn_local(async move {
-            match client.get_csat(&tok).await {
+            let res = client.get_csat(&tok).await;
+            if !guard.is_current(req_tok) {
+                return;
+            }
+            match res {
                 Ok(i) => {
                     set_alive(info, Some(i));
                 }
@@ -588,40 +651,59 @@ pub fn PublicCsatPage() -> impl IntoView {
         <div class="tc-card" data-target="public-csat-page">
             <h1 class="tc-page-title">"How did we do?"</h1>
             <FeedbackView fb prefix="public-csat" />
-            {move || info.get().map(|i| view! {
-                <div style="display: flex; flex-direction: column; gap: var(--space-sm);">
-                    <p>{format!("{} — Ticket {} ({})", i.company_name, i.ticket_number, i.subject)}</p>
-                    <p class="tc-muted">{format!("Status: {}", i.state)}</p>
-                    <label class="tc-field"><span>"Optional comment"</span>
-                        <textarea class="tc-input" data-target="csat-comment" prop:value=move || comment.get()
-                            on:input=move |ev| comment.set(event_target_value(&ev)) /></label>
-                    <div class="tc-toolbar">
-                        <button type="button" class="tc-btn tc-btn-primary" data-target="csat-good"
-                            disabled=move || busy.get()
-                            on:click=move |_| submit("good")>"Good"</button>
-                        <button type="button" class="tc-btn tc-btn-danger" data-target="csat-bad"
-                            disabled=move || busy.get()
-                            on:click=move |_| submit("bad")>"Needs improvement"</button>
+            {move || info.get().map(|i| {
+                let is_open = i.state == "open";
+                view! {
+                    <div style="display: flex; flex-direction: column; gap: var(--space-sm);">
+                        <p>{format!("{} — Ticket {} ({})", i.company_name, i.ticket_number, i.subject)}</p>
+                        <p class="tc-muted">{format!("Status: {}", i.state)}</p>
+                        <Show
+                            when=move || is_open
+                            fallback=move || view! {
+                                <p class="tc-muted" data-target="csat-closed">"This survey is no longer open for rating."</p>
+                            }
+                        >
+                            <label class="tc-field"><span>"Optional comment"</span>
+                                <textarea class="tc-input" data-target="csat-comment" prop:value=move || comment.get()
+                                    on:input=move |ev| comment.set(event_target_value(&ev)) /></label>
+                            <div class="tc-toolbar">
+                                <button type="button" class="tc-btn tc-btn-primary" data-target="csat-good"
+                                    disabled=move || busy.get()
+                                    on:click=move |_| submit("good")>"Good"</button>
+                                <button type="button" class="tc-btn tc-btn-danger" data-target="csat-bad"
+                                    disabled=move || busy.get()
+                                    on:click=move |_| submit("bad")>"Needs improvement"</button>
+                            </div>
+                        </Show>
                     </div>
-                </div>
+                }
             })}
         </div>
     }
 }
 
-/// Unauthenticated `/unsubscribe` page (`?token=...`).
+/// Unauthenticated `/unsubscribe` page (`?token=...` or `#token=...`).
 #[component]
 pub fn PublicUnsubscribePage() -> impl IntoView {
     let app_ctx = expect_context::<AppContext>();
     let query = use_query_map();
     let fb = Feedback::new();
-    let info = RwSignal::new(Option::<UnsubscribeInfo>::None);
+    let info = RwSignal::new(Option::<(String, UnsubscribeInfo)>::None);
     let busy = RwSignal::new(false);
+    let guard = RequestGuard::new();
 
-    let token = Memo::new(move |_| query.with(|q| q.get("token").unwrap_or_default()));
+    let token = Memo::new(move |_| {
+        query
+            .with(|q| q.get("token"))
+            .filter(|t| !t.trim().is_empty())
+            .or_else(|| fragment_param("token"))
+            .unwrap_or_default()
+    });
 
     Effect::new(move |_| {
         let tok = token.get();
+        info.set(None);
+        let req_tok = guard.bump();
         if tok.is_empty() {
             return;
         }
@@ -631,9 +713,13 @@ pub fn PublicUnsubscribePage() -> impl IntoView {
         });
         let client = portal_api_client(&base, None);
         spawn_local(async move {
-            match client.get_mailing_unsubscribe(&tok).await {
+            let res = client.get_mailing_unsubscribe(&tok).await;
+            if !guard.is_current(req_tok) {
+                return;
+            }
+            match res {
                 Ok(i) => {
-                    set_alive(info, Some(i));
+                    set_alive(info, Some((tok, i)));
                 }
                 Err(e) => {
                     fb.fail(e.user_message());
@@ -646,17 +732,19 @@ pub fn PublicUnsubscribePage() -> impl IntoView {
         <div class="tc-card" data-target="public-unsubscribe-page">
             <h1 class="tc-page-title">"Mailing preferences"</h1>
             <FeedbackView fb prefix="public-unsub" />
-            {move || info.get().map(|i| view! {
-                <div style="display: flex; flex-direction: column; gap: var(--space-sm);">
-                    <p>{format!("{} — Address: {}", i.company_name, i.email)}</p>
-                    <Show
-                        when=move || !i.unsubscribed
-                        fallback=|| view! { <p data-target="unsub-done">"You are unsubscribed from future mailings."</p> }
-                    >
-                        <button type="button" class="tc-btn tc-btn-primary" data-target="unsub-confirm"
-                            disabled=move || busy.get()
-                            on:click=move |_| {
-                                let tok = token.get_untracked();
+            {move || info.get().map(|(loaded_tok, i)| {
+                let loaded_tok_sv = StoredValue::new(loaded_tok);
+                view! {
+                    <div style="display: flex; flex-direction: column; gap: var(--space-sm);">
+                        <p>{format!("{} — Address: {}", i.company_name, i.email)}</p>
+                        <Show
+                            when=move || !i.unsubscribed
+                            fallback=|| view! { <p data-target="unsub-done">"You are unsubscribed from future mailings."</p> }
+                        >
+                            <button type="button" class="tc-btn tc-btn-primary" data-target="unsub-confirm"
+                                disabled=move || busy.get()
+                                on:click=move |_| {
+                                    let tok = loaded_tok_sv.get_value();
                                 let base = app_ctx.draft_connection.with_untracked(|c| match c {
                                     crate::api::ConnectionMode::Live(s) => s.base_url.clone(),
                                     crate::api::ConnectionMode::MockDemo => String::new(),
@@ -668,7 +756,13 @@ pub fn PublicUnsubscribePage() -> impl IntoView {
                                     set_alive(busy, false);
                                     match res {
                                         Ok(()) => {
-                                            info.update(|x| if let Some(v) = x { v.unsubscribed = true; });
+                                            info.update(|x| {
+                                                if let Some((t, v)) = x.as_mut() {
+                                                    if t == &tok {
+                                                        v.unsubscribed = true;
+                                                    }
+                                                }
+                                            });
                                             fb.ok("You have been unsubscribed.");
                                         }
                                         Err(e) => { fb.fail(e.user_message()); }
@@ -677,7 +771,44 @@ pub fn PublicUnsubscribePage() -> impl IntoView {
                             }>"Confirm unsubscribe"</button>
                     </Show>
                 </div>
+                }
             })}
         </div>
     }
+}
+
+/// Renders KB Markdown lines safely without raw HTML, expanding `image:<id>` references using `images`.
+fn render_kb_body(body: &str, images: &[ReaderImage]) -> impl IntoView {
+    let lines: Vec<String> = body.lines().map(|l| expand_image_refs(l, images)).collect();
+    view! {
+        <div style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; line-height: 1.55;">
+            {lines.into_iter().map(|line| {
+                let trimmed = line.trim();
+                if let Some(h) = trimmed.strip_prefix("### ") {
+                    view! { <h4 style="margin: 6px 0 0;">{h.to_string()}</h4> }.into_any()
+                } else if let Some(h) = trimmed.strip_prefix("## ") {
+                    view! { <h3 style="margin: 8px 0 0;">{h.to_string()}</h3> }.into_any()
+                } else if let Some(h) = trimmed.strip_prefix("# ") {
+                    view! { <h2 style="margin: 10px 0 0;">{h.to_string()}</h2> }.into_any()
+                } else if let Some(b) = trimmed.strip_prefix("- ").or_else(|| trimmed.strip_prefix("* ")) {
+                    view! { <div style="padding-left: 14px;">{format!("• {b}")}</div> }.into_any()
+                } else if trimmed.is_empty() {
+                    view! { <div style="height: 4px;" /> }.into_any()
+                } else {
+                    view! { <p style="margin: 0; white-space: pre-wrap;">{line}</p> }.into_any()
+                }
+            }).collect_view()}
+        </div>
+    }
+}
+
+fn expand_image_refs(line: &str, images: &[ReaderImage]) -> String {
+    let mut out = line.to_string();
+    for img in images {
+        let needle = format!("image:{}", img.id);
+        if out.contains(&needle) {
+            out = out.replace(&needle, &format!("[Image: {}]", img.filename));
+        }
+    }
+    out
 }

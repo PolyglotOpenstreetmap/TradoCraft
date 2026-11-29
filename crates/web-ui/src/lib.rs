@@ -61,6 +61,13 @@ use crate::state::{apply_theme_to_dom, AppContext};
 pub fn App() -> impl IntoView {
     let ctx = AppContext::new();
     provide_context(ctx);
+    let initial_portal_base = ctx.draft_connection.with_untracked(|c| match c {
+        crate::api::ConnectionMode::Live(s) => s.base_url.clone(),
+        crate::api::ConnectionMode::MockDemo => String::new(),
+    });
+    provide_context(crate::components::portal_shell::PortalContext::new(
+        initial_portal_base,
+    ));
     // Interface texts at runtime (ADR 0101): load the chosen language's catalogue once signed in.
     let i18n = crate::i18n::I18n::new();
     provide_context(i18n);
@@ -321,6 +328,14 @@ pub fn App() -> impl IntoView {
                         <PortalShell>
                             <crate::pages::portal_extras::PortalProfilePage />
                         </PortalShell>
+                    }
+                />
+                <Route
+                    path=path!("/csat")
+                    view=|| view! {
+                        <PublicShell>
+                            <crate::pages::portal_extras::PublicCsatPage />
+                        </PublicShell>
                     }
                 />
                 <Route

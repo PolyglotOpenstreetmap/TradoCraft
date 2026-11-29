@@ -24,7 +24,6 @@ const KANBAN_COLUMNS: &[(&str, &str)] = &[
     ("open", "Open"),
     ("pending_customer", "Pending customer"),
     ("pending_internal", "Pending internal"),
-    ("resolved", "Resolved"),
     ("closed", "Closed"),
 ];
 
@@ -33,11 +32,12 @@ const KANBAN_COLUMNS: &[(&str, &str)] = &[
 pub fn HelpdeskBoard(
     tickets: Signal<Vec<TicketSummary>>,
     on_open: Callback<TicketSummary>,
-    on_moved: Callback<()>,
+    on_moved: Callback<TicketDetail>,
 ) -> impl IntoView {
     let ctx = expect_context::<AppContext>();
     let fb = Feedback::new();
     let busy = RwSignal::new(false);
+    let reset_nonce = RwSignal::new(0_u64);
 
     view! {
         <div data-target="helpdesk-kanban-board" style="display: flex; flex-direction: column; gap: var(--space-sm);">
@@ -71,6 +71,13 @@ pub fn HelpdeskBoard(
                                             <select
                                                 class="tc-select"
                                                 aria-label="Move ticket status"
+                                                prop:value={
+                                                    let st = t.status.clone();
+                                                    move || {
+                                                        let _ = reset_nonce.get();
+                                                        st.clone()
+                                                    }
+                                                }
                                                 disabled=move || busy.get()
                                                 on:change=move |ev| {
                                                     let next = event_target_value(&ev);
@@ -86,8 +93,11 @@ pub fn HelpdeskBoard(
                                                         move |res| {
                                                             set_alive(busy, false);
                                                             match res {
-                                                                Ok(_) => { on_moved.run(()); }
-                                                                Err(e) => { fb.fail(e.user_message()); }
+                                                                Ok(detail) => { on_moved.run(detail); }
+                                                                Err(e) => {
+                                                                    reset_nonce.try_update(|n| *n = n.wrapping_add(1));
+                                                                    fb.fail(e.user_message());
+                                                                }
                                                             }
                                                         },
                                                     );
@@ -116,13 +126,21 @@ pub fn TicketDeepExtras(
     ticket_id: Uuid,
     detail: Signal<Option<TicketDetail>>,
     on_updated: Callback<TicketDetail>,
-    on_insert_text: Callback<String>,
+    on_replaced: Callback<TicketDetail>,
+    on_insert_text: Callback<(String, bool)>,
 ) -> impl IntoView {
     let ctx = expect_context::<AppContext>();
     let fb = Feedback::new();
     let busy = RwSignal::new(0_u32);
     let nonce = RwSignal::new(0_u64);
+    let live_nonce = RwSignal::new(0_u64);
     let guard = RequestGuard::new();
+    let live_guard = RequestGuard::new();
+    let pending_checks = RwSignal::new(Vec::<Uuid>::new());
+    let alive = RwSignal::new(true);
+    on_cleanup(move || {
+        let _ = alive.try_set(false);
+    });
 
     let checklist = RwSignal::new(Vec::<ChecklistItem>::new());
     let templates = RwSignal::new(Vec::<ChecklistTemplate>::new());
@@ -140,18 +158,26 @@ pub fn TicketDeepExtras(
     let split_subject = RwSignal::new(String::new());
     let delegate_user_id = RwSignal::new(String::new());
     let watcher_user_id = RwSignal::new(String::new());
-    let bundle_status = RwSignal::new("resolved".to_string());
+    let bundle_status = RwSignal::new("closed".to_string());
     let call_summary = RwSignal::new(String::new());
-    let call_dir = RwSignal::new("inbound".to_string());
+    let call_dir = RwSignal::new("in".to_string());
 
+    // Mark ticket read once when opened.
+    Effect::new(move |_| {
+        spawn_api(
+            ctx,
+            move |c| async move { c.mark_ticket_read(ticket_id).await },
+            |_| {},
+        );
+    });
+
+    // Full load (checklist, templates, links, presence, events, suggestions) on mount & mutations.
     Effect::new(move |_| {
         nonce.get();
         let token = guard.bump();
         spawn_api(
             ctx,
             move |c| async move {
-                let _ = c.mark_ticket_read(ticket_id).await;
-                let _ = c.set_ticket_presence(ticket_id, "viewing").await;
                 let cl = c.list_ticket_checklist(ticket_id).await.unwrap_or_default();
                 let tpls = c.list_checklist_templates().await.unwrap_or_default();
                 let lnk = c.list_ticket_links(ticket_id).await.ok();
@@ -189,20 +215,40 @@ pub fn TicketDeepExtras(
         );
     });
 
+    // Lightweight live refresh (presence & events only; does not mark unseen messages read).
+    Effect::new(move |_| {
+        live_nonce.get();
+        let token = live_guard.bump();
+        spawn_api(
+            ctx,
+            move |c| async move {
+                let _ = c.set_ticket_presence(ticket_id, "viewing").await;
+                let prs = c.get_ticket_presence(ticket_id).await.unwrap_or_default();
+                let evs = c.list_ticket_events(ticket_id).await.unwrap_or_default();
+                Ok::<_, tradocraft_api_client::ApiError>((prs, evs))
+            },
+            move |res| {
+                if !live_guard.is_current(token) {
+                    return;
+                }
+                if let Ok((prs, evs)) = res {
+                    set_alive(presence, prs);
+                    set_alive(events, evs);
+                }
+            },
+        );
+    });
+
     // Polling live presence & events every 15s while mounted.
     #[cfg(target_arch = "wasm32")]
     {
-        let alive = RwSignal::new(true);
-        on_cleanup(move || {
-            let _ = alive.try_set(false);
-        });
         leptos::task::spawn_local(async move {
             loop {
                 gloo_timers_sleep_ms(15_000).await;
                 if alive.try_get_untracked() != Some(true) {
                     break;
                 }
-                nonce.try_update(|n| *n = n.wrapping_add(1));
+                live_nonce.try_update(|n| *n = n.wrapping_add(1));
             }
         });
     }
@@ -244,7 +290,7 @@ pub fn TicketDeepExtras(
                         {move || format!("Viewing: {}", presence.get().into_iter().map(|p| p.user_name).collect::<Vec<_>>().join(", "))}
                     </span>
                     <button type="button" class="tc-btn tc-btn-sm" data-target="ticket-refresh-live"
-                        on:click=move |_| { nonce.try_update(|n| *n = n.wrapping_add(1)); }>"Refresh live"</button>
+                        on:click=move |_| { live_nonce.try_update(|n| *n = n.wrapping_add(1)); }>"Refresh live"</button>
                 </div>
             </div>
             <FeedbackView fb prefix="ticket-extras" />
@@ -259,19 +305,53 @@ pub fn TicketDeepExtras(
                         <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 2px 0;">
                             <label style="display: flex; gap: 6px; align-items: center;">
                                 <input type="checkbox" prop:checked=done
+                                    disabled=move || pending_checks.with(|p| p.contains(&iid))
                                     on:change=move |_| {
+                                        pending_checks.update(|p| {
+                                            if !p.contains(&iid) { p.push(iid); }
+                                        });
                                         spawn_api(ctx, move |c| async move {
                                             c.update_ticket_checklist_item(ticket_id, iid, &UpdateChecklistItemInput {
                                                 done: Some(!done), description: None, position: None
                                             }).await
-                                        }, move |_| { nonce.try_update(|n| *n = n.wrapping_add(1)); });
+                                        }, move |res| {
+                                            pending_checks.try_update(|p| p.retain(|x| *x != iid));
+                                            match res {
+                                                Ok(updated) => {
+                                                    checklist.try_update(|list| {
+                                                        if let Some(row) = list.iter_mut().find(|r| r.id == iid) {
+                                                            *row = updated;
+                                                        }
+                                                    });
+                                                }
+                                                Err(e) => {
+                                                    fb.fail(e.user_message());
+                                                    nonce.try_update(|n| *n = n.wrapping_add(1));
+                                                }
+                                            }
+                                        });
                                     } />
                                 <span>{it.description}</span>
                             </label>
                             <button type="button" class="tc-btn tc-btn-sm tc-btn-danger"
+                                disabled=move || pending_checks.with(|p| p.contains(&iid))
                                 on:click=move |_| {
+                                    pending_checks.update(|p| {
+                                        if !p.contains(&iid) { p.push(iid); }
+                                    });
                                     spawn_api(ctx, move |c| async move { c.delete_ticket_checklist_item(ticket_id, iid).await },
-                                        move |_| { nonce.try_update(|n| *n = n.wrapping_add(1)); });
+                                        move |res| {
+                                            pending_checks.try_update(|p| p.retain(|x| *x != iid));
+                                            match res {
+                                                Ok(()) => {
+                                                    checklist.try_update(|list| list.retain(|r| r.id != iid));
+                                                }
+                                                Err(e) => {
+                                                    fb.fail(e.user_message());
+                                                    nonce.try_update(|n| *n = n.wrapping_add(1));
+                                                }
+                                            }
+                                        });
                                 }>"×"</button>
                         </div>
                     }
@@ -313,12 +393,14 @@ pub fn TicketDeepExtras(
                                     on:click=move |_| {
                                         spawn_api(ctx, move |c| async move { c.render_ticket_kb_entry(ticket_id, eid).await }, move |res| match res {
                                             Ok(r) => {
-                                                let txt = match r.link {
-                                                    Some(l) => format!("{}\n\n{}\n{}", r.title, r.text, l),
-                                                    None => format!("{}\n\n{}", r.title, r.text),
-                                                };
-                                                on_insert_text.run(txt);
-                                                fb.ok("Rendered KB entry into reply.");
+                                                if alive.try_get_untracked() == Some(true) {
+                                                    let txt = match r.link {
+                                                        Some(l) => format!("{}\n\n{}\n{}", r.title, r.text, l),
+                                                        None => format!("{}\n\n{}", r.title, r.text),
+                                                    };
+                                                    on_insert_text.run((txt, false));
+                                                    fb.ok("Rendered KB entry into reply.");
+                                                }
                                             }
                                             Err(err) => { fb.fail(err.user_message()); }
                                         });
@@ -336,9 +418,10 @@ pub fn TicketDeepExtras(
                         {answer_suggestions.get().into_iter().map(|a| {
                             let body = a.body.clone();
                             let name = a.name.clone();
+                            let is_internal = a.kind == "internal_note";
                             view! {
                                 <button type="button" class="tc-btn tc-btn-sm"
-                                    on:click=move |_| { on_insert_text.run(body.clone()); }>
+                                    on:click=move |_| { on_insert_text.run((body.clone(), is_internal)); }>
                                     {format!("Insert: {name}")}
                                 </button>
                             }
@@ -368,7 +451,7 @@ pub fn TicketDeepExtras(
                         spawn_api(ctx, move |c| async move {
                             c.convert_ticket_to_lead(ticket_id, &LeadInput { title: None, notes: None }).await
                         }, move |res| match res {
-                            Ok(d) => { fb.ok("Converted to lead."); on_updated.run(d); }
+                            Ok(d) => { if alive.try_get_untracked() == Some(true) { fb.ok("Converted to lead."); on_updated.run(d); } }
                             Err(e) => { fb.fail(e.user_message()); }
                         });
                     }>"Convert to Lead"</button>
@@ -382,7 +465,7 @@ pub fn TicketDeepExtras(
                         spawn_api(ctx, move |c| async move {
                             c.split_ticket(ticket_id, &SplitInput { article_ids: vec![aid], subject: subj }).await
                         }, move |res| match res {
-                            Ok(d) => { fb.ok("Split ticket."); on_updated.run(d); }
+                            Ok(d) => { if alive.try_get_untracked() == Some(true) { fb.ok("Split ticket."); on_replaced.run(d); } }
                             Err(e) => { fb.fail(e.user_message()); }
                         });
                     }>"Split last message"</button>
@@ -421,7 +504,7 @@ pub fn TicketDeepExtras(
                         };
                         spawn_api(ctx, move |c| async move { c.merge_ticket(ticket_id, target_id).await },
                             move |res| match res {
-                                Ok(d) => { fb.ok("Tickets merged."); on_updated.run(d); }
+                                Ok(d) => { if alive.try_get_untracked() == Some(true) { fb.ok("Tickets merged."); on_replaced.run(d); } }
                                 Err(e) => { fb.fail(e.user_message()); }
                             });
                     }>"Merge into target"</button>
@@ -443,7 +526,7 @@ pub fn TicketDeepExtras(
                         spawn_api(ctx, move |c| async move {
                             c.delegate_ticket(ticket_id, &DelegateInput { to_user_id, comment: None }).await
                         }, move |res| match res {
-                            Ok(d) => { fb.ok("Delegated."); on_updated.run(d); }
+                            Ok(d) => { if alive.try_get_untracked() == Some(true) { fb.ok("Delegated."); on_updated.run(d); } }
                             Err(e) => { fb.fail(e.user_message()); }
                         });
                     }>"Delegate"</button>
@@ -459,7 +542,6 @@ pub fn TicketDeepExtras(
                             });
                     }>"Add watcher"</button>
                 <select class="tc-select" on:change=move |ev| bundle_status.set(event_target_value(&ev))>
-                    <option value="resolved">"resolved"</option>
                     <option value="closed">"closed"</option>
                     <option value="open">"open"</option>
                 </select>
@@ -480,8 +562,8 @@ pub fn TicketDeepExtras(
             // Log call
             <div class="tc-form-row">
                 <select class="tc-select" on:change=move |ev| call_dir.set(event_target_value(&ev))>
-                    <option value="inbound">"Inbound call"</option>
-                    <option value="outbound">"Outbound call"</option>
+                    <option value="in">"Inbound call"</option>
+                    <option value="out">"Outbound call"</option>
                 </select>
                 <input class="tc-input" placeholder="Call summary…" prop:value=move || call_summary.get()
                     on:input=move |ev| call_summary.set(event_target_value(&ev)) />
@@ -489,13 +571,23 @@ pub fn TicketDeepExtras(
                     on:click=move |_| {
                         let summary = call_summary.get_untracked().trim().to_string();
                         if summary.is_empty() { return; }
+                        let Some(category) = detail.with_untracked(|d| d.as_ref().map(|t| t.ticket.category.clone())) else {
+                            fb.fail("Ticket detail is not loaded yet.");
+                            return;
+                        };
                         let dir = call_dir.get_untracked();
                         spawn_api(ctx, move |c| async move {
                             c.log_helpdesk_call(&CallInput {
-                                direction: dir, summary, ticket_id: Some(ticket_id), ..CallInput::default()
+                                direction: dir, category, summary, ticket_id: Some(ticket_id), ..CallInput::default()
                             }).await
                         }, move |res| match res {
-                            Ok(d) => { set_alive(call_summary, String::new()); fb.ok("Call logged."); on_updated.run(d); }
+                            Ok(d) => {
+                                set_alive(call_summary, String::new());
+                                if alive.try_get_untracked() == Some(true) {
+                                    fb.ok("Call logged.");
+                                    on_updated.run(d);
+                                }
+                            }
                             Err(e) => { fb.fail(e.user_message()); }
                         });
                     }>"Log call"</button>
@@ -505,7 +597,7 @@ pub fn TicketDeepExtras(
                 <div style="font-size: 12px;" data-target="ticket-links-list">
                     <div class="tc-label">"Linked tickets"</div>
                     <div>
-                        {l.related.into_iter().chain(l.children).chain(l.duplicates).map(|x| view! {
+                        {l.parent.into_iter().chain(l.duplicate_of).chain(l.related).chain(l.children).chain(l.duplicates).map(|x| view! {
                             <span class="tc-badge" style="margin-right: 4px;">{format!("{} ({})", x.number, x.status)}</span>
                         }).collect_view()}
                     </div>
@@ -516,7 +608,9 @@ pub fn TicketDeepExtras(
                 <div style="font-size: 12px;" data-target="ticket-events-timeline">
                     <div class="tc-label">"Events"</div>
                     <ul style="margin: 0; padding-left: 16px;">
-                        {events.get().into_iter().take(10).map(|ev| view! {
+                        {let evs = events.get();
+                         let skip = evs.len().saturating_sub(10);
+                         evs.into_iter().skip(skip).map(|ev| view! {
                             <li>{format!("{} · {} {}", format_timestamp(ev.at), ev.kind, ev.comment)}</li>
                         }).collect_view()}
                     </ul>

@@ -174,6 +174,12 @@ pub fn FavoritesPage() -> impl IntoView {
                         set_alive(new_name, String::new());
                         set_alive(new_prod_rem, String::new());
                         set_alive(new_cust_rem, String::new());
+                        let first_item = f
+                            .items
+                            .first()
+                            .map(|i| i.id.to_string())
+                            .unwrap_or_default();
+                        set_alive(remark_item_id, first_item);
                         set_alive(selected, Some(f));
                         nonce.try_update(|n| *n = n.wrapping_add(1));
                     }

@@ -175,6 +175,7 @@ pub fn CustomerSubPanels(customer: Customer) -> impl IntoView {
                         label: &'static str,
                         target: &'static str,
                         n: Signal<Option<i64>>| {
+        let _ = bump_counts; // kept for clarity; panels bump counts_nonce directly
         view! {
             <button
                 type="button"
@@ -232,16 +233,16 @@ pub fn CustomerSubPanels(customer: Customer) -> impl IntoView {
             </nav>
 
             {move || match panel.get() {
-                Panel::Contacts => view! { <ContactsPanel customer_id=cid on_change=Callback::new(move |_| bump_counts()) /> }.into_any(),
-                Panel::Closures => view! { <ClosuresPanel customer_id=cid on_change=Callback::new(move |_| bump_counts()) /> }.into_any(),
-                Panel::Rebates => view! { <RebatesPanel customer_id=cid on_change=Callback::new(move |_| bump_counts()) /> }.into_any(),
+                Panel::Contacts => view! { <ContactsPanel customer_id=cid counts_nonce=counts_nonce /> }.into_any(),
+                Panel::Closures => view! { <ClosuresPanel customer_id=cid counts_nonce=counts_nonce /> }.into_any(),
+                Panel::Rebates => view! { <RebatesPanel customer_id=cid counts_nonce=counts_nonce /> }.into_any(),
             }}
         </div>
     }
 }
 
 #[component]
-fn ContactsPanel(customer_id: Uuid, on_change: Callback<()>) -> impl IntoView {
+fn ContactsPanel(customer_id: Uuid, counts_nonce: RwSignal<u64>) -> impl IntoView {
     let ctx = expect_context::<AppContext>();
     let items = RwSignal::new(Vec::<Contact>::new());
     let load_err = RwSignal::new(Option::<String>::None);
@@ -311,6 +312,13 @@ fn ContactsPanel(customer_id: Uuid, on_change: Callback<()>) -> impl IntoView {
                 return;
             }
         };
+        let snap = [
+            (first, first.get_untracked()),
+            (last, last.get_untracked()),
+            (job, job.get_untracked()),
+            (emails, emails.get_untracked()),
+            (phones, phones.get_untracked()),
+        ];
         busy.set(true);
         spawn_api(
             ctx,
@@ -320,11 +328,13 @@ fn ContactsPanel(customer_id: Uuid, on_change: Callback<()>) -> impl IntoView {
                 match res {
                     Ok(c) => {
                         fb.ok(format!("Added contact {}.", c.full_name));
-                        for s in [first, last, job, emails, phones] {
-                            set_alive(s, String::new());
+                        for (s, submitted) in &snap {
+                            if s.try_get_untracked().as_deref() == Some(submitted.as_str()) {
+                                set_alive(*s, String::new());
+                            }
                         }
                         nonce.try_update(|n| *n = n.wrapping_add(1));
-                        on_change.run(());
+                        counts_nonce.try_update(|n| *n = n.wrapping_add(1));
                     }
                     Err(e) => {
                         fb.fail(e.user_message());
@@ -393,7 +403,7 @@ fn ContactsPanel(customer_id: Uuid, on_change: Callback<()>) -> impl IntoView {
 }
 
 #[component]
-fn ClosuresPanel(customer_id: Uuid, on_change: Callback<()>) -> impl IntoView {
+fn ClosuresPanel(customer_id: Uuid, counts_nonce: RwSignal<u64>) -> impl IntoView {
     let ctx = expect_context::<AppContext>();
     let items = RwSignal::new(Vec::<Closure>::new());
     let load_err = RwSignal::new(Option::<String>::None);
@@ -440,7 +450,7 @@ fn ClosuresPanel(customer_id: Uuid, on_change: Callback<()>) -> impl IntoView {
     });
     let refresh = move || {
         nonce.try_update(|n| *n = n.wrapping_add(1));
-        on_change.run(());
+        counts_nonce.try_update(|n| *n = n.wrapping_add(1));
     };
 
     let on_submit = move |ev: SubmitEvent| {
@@ -469,6 +479,11 @@ fn ClosuresPanel(customer_id: Uuid, on_change: Callback<()>) -> impl IntoView {
             kind: opt_trimmed(&kind.get_untracked()),
             notes: opt_trimmed(&notes.get_untracked()),
         };
+        let snap = [
+            (from, from.get_untracked()),
+            (to, to.get_untracked()),
+            (notes, notes.get_untracked()),
+        ];
         busy.update(|b| *b += 1);
         spawn_api(
             ctx,
@@ -478,8 +493,10 @@ fn ClosuresPanel(customer_id: Uuid, on_change: Callback<()>) -> impl IntoView {
                 match res {
                     Ok(_) => {
                         fb.ok("Closure added.");
-                        for s in [from, to, notes] {
-                            set_alive(s, String::new());
+                        for (s, submitted) in &snap {
+                            if s.try_get_untracked().as_deref() == Some(submitted.as_str()) {
+                                set_alive(*s, String::new());
+                            }
                         }
                         refresh();
                     }
@@ -491,33 +508,40 @@ fn ClosuresPanel(customer_id: Uuid, on_change: Callback<()>) -> impl IntoView {
         );
     };
 
+    let check_guard = RequestGuard::new();
     let on_check = move |_| {
         check_msg.set(None);
         let Ok(Some(date)) = parse_opt_date(&check_date.get_untracked()) else {
             fb.fail("Enter a valid date (YYYY-MM-DD) to check.");
             return;
         };
+        let token = check_guard.bump();
         spawn_api(
             ctx,
             move |c| async move { c.check_customer_closure(customer_id, date).await },
-            move |res| match res {
-                Ok(d) if d.closed => {
-                    set_alive(
-                        check_msg,
-                        Some(format!(
-                            "{} falls in a closure; next open day {}.",
-                            d.date, d.next_open_day
-                        )),
-                    );
+            move |res| {
+                if !check_guard.is_current(token) {
+                    return;
                 }
-                Ok(d) => {
-                    set_alive(
-                        check_msg,
-                        Some(format!("{} is an open delivery day.", d.date)),
-                    );
-                }
-                Err(e) => {
-                    fb.fail(e.user_message());
+                match res {
+                    Ok(d) if d.closed => {
+                        set_alive(
+                            check_msg,
+                            Some(format!(
+                                "{} falls in a closure; next open day {}.",
+                                d.date, d.next_open_day
+                            )),
+                        );
+                    }
+                    Ok(d) => {
+                        set_alive(
+                            check_msg,
+                            Some(format!("{} is an open delivery day.", d.date)),
+                        );
+                    }
+                    Err(e) => {
+                        fb.fail(e.user_message());
+                    }
                 }
             },
         );
@@ -598,7 +622,7 @@ fn ClosuresPanel(customer_id: Uuid, on_change: Callback<()>) -> impl IntoView {
 }
 
 #[component]
-fn RebatesPanel(customer_id: Uuid, on_change: Callback<()>) -> impl IntoView {
+fn RebatesPanel(customer_id: Uuid, counts_nonce: RwSignal<u64>) -> impl IntoView {
     let ctx = expect_context::<AppContext>();
     let items = RwSignal::new(Vec::<CustomerRebate>::new());
     let load_err = RwSignal::new(Option::<String>::None);
@@ -642,7 +666,7 @@ fn RebatesPanel(customer_id: Uuid, on_change: Callback<()>) -> impl IntoView {
     });
     let refresh = move || {
         nonce.try_update(|n| *n = n.wrapping_add(1));
-        on_change.run(());
+        counts_nonce.try_update(|n| *n = n.wrapping_add(1));
     };
 
     let on_submit = move |ev: SubmitEvent| {
@@ -661,6 +685,13 @@ fn RebatesPanel(customer_id: Uuid, on_change: Callback<()>) -> impl IntoView {
                 return;
             }
         };
+        let snap = [
+            (target, target.get_untracked()),
+            (pct, pct.get_untracked()),
+            (from, from.get_untracked()),
+            (to, to.get_untracked()),
+            (notes, notes.get_untracked()),
+        ];
         busy.update(|b| *b += 1);
         spawn_api(
             ctx,
@@ -670,8 +701,10 @@ fn RebatesPanel(customer_id: Uuid, on_change: Callback<()>) -> impl IntoView {
                 match res {
                     Ok(_) => {
                         fb.ok("Rebate added.");
-                        for s in [target, pct, from, to, notes] {
-                            set_alive(s, String::new());
+                        for (s, submitted) in &snap {
+                            if s.try_get_untracked().as_deref() == Some(submitted.as_str()) {
+                                set_alive(*s, String::new());
+                            }
                         }
                         refresh();
                     }
@@ -790,40 +823,59 @@ fn AnnualRebatePanel(customer_id: Uuid) -> impl IntoView {
     let rate_sales = RwSignal::new(String::new());
     let rate_proposed = RwSignal::new(String::new());
 
+    let loaded = RwSignal::new(false);
+    let review_guard = RequestGuard::new();
+
     Effect::new(move |_| {
         nonce.get();
+        loaded.set(false);
         let token = guard.bump();
-        let yr = rate_year
-            .get_untracked()
-            .trim()
-            .parse::<i32>()
-            .unwrap_or(2026);
         spawn_api(
             ctx,
             move |c| async move {
                 let s = c.list_rebate_schedules().await?;
                 let a = c.get_customer_rebate_assignment(customer_id).await?;
                 let h = c.list_customer_rebate_history(customer_id).await?;
-                let r = c.get_customer_rebate_rates(customer_id, yr).await.ok();
-                Ok::<_, tradocraft_api_client::ApiError>((s, a, h, r))
+                Ok::<_, tradocraft_api_client::ApiError>((s, a, h))
             },
             move |res| {
                 if !guard.is_current(token) {
                     return;
                 }
                 match res {
-                    Ok((s, a, h, r)) => {
+                    Ok((s, a, h)) => {
                         set_alive(schedules, s);
                         set_alive(sched_in, a.schedule_name.clone().unwrap_or_default());
                         set_alive(assignment, a.schedule_name);
                         set_alive(history, h);
-                        set_alive(review, r);
                         set_alive(load_err, None);
+                        set_alive(loaded, true);
                     }
                     Err(e) => {
                         set_alive(load_err, Some(e.user_message()));
+                        set_alive(loaded, false);
                     }
                 }
+            },
+        );
+    });
+
+    Effect::new(move |_| {
+        nonce.get();
+        let yr_raw = rate_year.get();
+        review.set(None);
+        let token = review_guard.bump();
+        let Ok(yr) = yr_raw.trim().parse::<i32>() else {
+            return;
+        };
+        spawn_api(
+            ctx,
+            move |c| async move { c.get_customer_rebate_rates(customer_id, yr).await },
+            move |res| {
+                if !review_guard.is_current(token) {
+                    return;
+                }
+                set_alive(review, res.ok());
             },
         );
     });
@@ -845,7 +897,7 @@ fn AnnualRebatePanel(customer_id: Uuid) -> impl IntoView {
                     </select></label>
                 <div class="tc-form-actions" style="align-self: flex-end;">
                     <button type="button" class="tc-btn tc-btn-sm" data-target="annual-rebate-save-assignment"
-                        disabled=move || busy.get() > 0
+                        disabled=move || { !loaded.get() || busy.get() > 0 }
                         on:click=move |_| {
                             let req = tradocraft_api_client::RebateAssignmentInput {
                                 schedule_name: opt_trimmed(&sched_in.get_untracked()),
@@ -858,6 +910,7 @@ fn AnnualRebatePanel(customer_id: Uuid) -> impl IntoView {
                                     busy.try_update(|b| *b = b.saturating_sub(1));
                                     match res {
                                         Ok(a) => {
+                                            guard.bump();
                                             set_alive(assignment, a.schedule_name);
                                             fb.ok("Schedule assignment updated.");
                                         }
@@ -953,32 +1006,52 @@ fn AnnualRebatePanel(customer_id: Uuid) -> impl IntoView {
                         on:input=move |ev| rate_proposed.set(event_target_value(&ev)) /></label>
                 <div class="tc-form-actions" style="align-self: flex-end;">
                     <button type="button" class="tc-btn tc-btn-sm tc-btn-primary" data-target="annual-rate-approve"
-                        disabled=move || busy.get() > 0
+                        disabled=move || { busy.get() > 0 }
                         on:click=move |_| {
-                            if let Ok(yr) = rate_year.get_untracked().trim().parse::<i32>() {
-                                let req = tradocraft_api_client::RebateRateApprovalInput {
-                                    rate_year: yr,
-                                    eligible_sales: parse_decimal_input(&rate_sales.get_untracked()),
-                                    proposed_rate: parse_decimal_input(&rate_proposed.get_untracked()),
-                                };
-                                busy.update(|b| *b += 1);
-                                spawn_api(
-                                    ctx,
-                                    move |c| async move { c.approve_customer_rebate_rate(customer_id, &req).await },
-                                    move |res| {
-                                        busy.try_update(|b| *b = b.saturating_sub(1));
-                                        match res {
-                                            Ok(r) => {
-                                                set_alive(review, Some(r));
-                                                fb.ok("Rate approved.");
-                                            }
-                                            Err(e) => { fb.fail(e.user_message()); }
-                                        }
-                                    },
-                                );
-                            } else {
+                            let Ok(yr) = rate_year.get_untracked().trim().parse::<i32>() else {
                                 fb.fail("Invalid rate year.");
-                            }
+                                return;
+                            };
+                            let sales_raw = rate_sales.get_untracked();
+                            let eligible_sales = if sales_raw.trim().is_empty() {
+                                None
+                            } else if let Some(v) = parse_decimal_input(&sales_raw) {
+                                Some(v)
+                            } else {
+                                fb.fail("Invalid eligible sales amount.");
+                                return;
+                            };
+                            let prop_raw = rate_proposed.get_untracked();
+                            let proposed_rate = if prop_raw.trim().is_empty() {
+                                None
+                            } else if let Some(v) = parse_decimal_input(&prop_raw) {
+                                Some(v)
+                            } else {
+                                fb.fail("Invalid proposed rate %.");
+                                return;
+                            };
+                            let req = tradocraft_api_client::RebateRateApprovalInput {
+                                rate_year: yr,
+                                eligible_sales,
+                                proposed_rate,
+                            };
+                            busy.update(|b| *b += 1);
+                            spawn_api(
+                                ctx,
+                                move |c| async move { c.approve_customer_rebate_rate(customer_id, &req).await },
+                                move |res| {
+                                    busy.try_update(|b| *b = b.saturating_sub(1));
+                                    match res {
+                                        Ok(r) => {
+                                            if rate_year.try_get_untracked().and_then(|s| s.trim().parse::<i32>().ok()) == Some(yr) {
+                                                set_alive(review, Some(r));
+                                            }
+                                            fb.ok("Rate approved.");
+                                        }
+                                        Err(e) => { fb.fail(e.user_message()); }
+                                    }
+                                },
+                            );
                         }>"Approve rate"</button>
                 </div>
             </div>

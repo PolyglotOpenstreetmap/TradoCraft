@@ -60,16 +60,23 @@ pub fn KbDocumentsPage() -> impl IntoView {
         );
     });
 
+    let doc_guard = RequestGuard::new();
     let open_doc = move |id: Uuid| {
+        let token = doc_guard.bump();
         spawn_api(
             ctx,
             move |c| async move { c.get_kb_document(id).await },
-            move |res| match res {
-                Ok(d) => {
-                    set_alive(selected, Some(d));
+            move |res| {
+                if !doc_guard.is_current(token) {
+                    return;
                 }
-                Err(e) => {
-                    fb.fail(e.user_message());
+                match res {
+                    Ok(d) => {
+                        set_alive(selected, Some(d));
+                    }
+                    Err(e) => {
+                        fb.fail(e.user_message());
+                    }
                 }
             },
         );
@@ -173,7 +180,12 @@ pub fn KbDocumentsPage() -> impl IntoView {
                                                     spawn_api(ctx, move |c| async move { c.upload_kb_document_draft(doc_id, &lang, &name, bytes).await }, move |r| {
                                                         busy.try_update(|b| *b = b.saturating_sub(1));
                                                         match r {
-                                                            Ok(()) => { fb.ok("Draft PDF uploaded."); open_doc(doc_id); }
+                                                            Ok(()) => {
+                                                                fb.ok("Draft PDF uploaded.");
+                                                                if selected.try_get_untracked().flatten().map(|d| d.document.id) == Some(doc_id) {
+                                                                    open_doc(doc_id);
+                                                                }
+                                                            }
                                                             Err(e) => { fb.fail(e.user_message()); }
                                                         }
                                                     });
@@ -190,7 +202,12 @@ pub fn KbDocumentsPage() -> impl IntoView {
                                         spawn_api(ctx, move |c| async move { c.publish_kb_document(doc_id).await }, move |res| {
                                             busy.try_update(|b| *b = b.saturating_sub(1));
                                             match res {
-                                                Ok(()) => { fb.ok("Document published."); open_doc(doc_id); }
+                                                Ok(()) => {
+                                                    fb.ok("Document published.");
+                                                    if selected.try_get_untracked().flatten().map(|d| d.document.id) == Some(doc_id) {
+                                                        open_doc(doc_id);
+                                                    }
+                                                }
                                                 Err(e) => { fb.fail(e.user_message()); }
                                             }
                                         });
@@ -448,6 +465,9 @@ pub fn KbEntryExtras(active: RwSignal<Option<KbEntry>>, reload: RwSignal<u64>) -
                     accept="image/*"
                     data-target="kb-entry-image-upload"
                     on:change=move |ev| {
+                        let Some(eid) = active.get_untracked().map(|e| e.id) else {
+                            return;
+                        };
                         begin_file_read(
                             ev,
                             5 * 1024 * 1024,
@@ -463,9 +483,6 @@ pub fn KbEntryExtras(active: RwSignal<Option<KbEntry>>, reload: RwSignal<u64>) -
                                         "image/jpeg"
                                     };
                                     let bytes = picked.bytes;
-                                    let Some(eid) = active.get_untracked().map(|e| e.id) else {
-                                        return;
-                                    };
                                     busy.update(|b| *b += 1);
                                     spawn_api(
                                         ctx,
@@ -475,6 +492,11 @@ pub fn KbEntryExtras(active: RwSignal<Option<KbEntry>>, reload: RwSignal<u64>) -
                                             match r {
                                                 Ok(info) => {
                                                     fb.ok(format!("Uploaded image '{}' (id {}).", info.filename, info.id));
+                                                    active.try_update(|cur| {
+                                                        if let Some(entry) = cur.as_mut().filter(|e| e.id == eid) {
+                                                            entry.images.push(info);
+                                                        }
+                                                    });
                                                 }
                                                 Err(e) => { fb.fail(e.user_message()); }
                                             }
@@ -487,6 +509,50 @@ pub fn KbEntryExtras(active: RwSignal<Option<KbEntry>>, reload: RwSignal<u64>) -
                     }
                 />
             </label>
+
+            {move || active.get().filter(|e| !e.images.is_empty()).map(|entry| {
+                let eid = entry.id;
+                view! {
+                    <div data-target="kb-entry-images">
+                        <div class="tc-label">"Images"</div>
+                        <div style="display: flex; flex-wrap: wrap; gap: 6px;">
+                            {entry.images.into_iter().map(|img| {
+                                let fid = img.id;
+                                let fname = img.filename.clone();
+                                view! {
+                                    <span class="tc-badge" style="display: inline-flex; align-items: center; gap: 4px;">
+                                        <span>{format!("{fname} (image:{fid})")}</span>
+                                        <button type="button" class="tc-btn tc-btn-sm tc-btn-danger"
+                                            data-target=format!("kb-delete-image-{fid}")
+                                            disabled=move || { busy.try_get().unwrap_or(0) > 0 }
+                                            on:click=move |_| {
+                                                busy.update(|b| *b += 1);
+                                                spawn_api(
+                                                    ctx,
+                                                    move |c| async move { c.delete_kb_entry_image(eid, fid).await },
+                                                    move |res| {
+                                                        busy.try_update(|b| *b = b.saturating_sub(1));
+                                                        match res {
+                                                            Ok(()) => {
+                                                                fb.ok("Image removed.");
+                                                                active.try_update(|cur| {
+                                                                    if let Some(e) = cur.as_mut().filter(|e| e.id == eid) {
+                                                                        e.images.retain(|i| i.id != fid);
+                                                                    }
+                                                                });
+                                                            }
+                                                            Err(e) => { fb.fail(e.user_message()); }
+                                                        }
+                                                    },
+                                                );
+                                            }>"×"</button>
+                                    </span>
+                                }
+                            }).collect_view()}
+                        </div>
+                    </div>
+                }
+            })}
 
             <div>
                 <div class="tc-label">"Version history"</div>
@@ -516,7 +582,9 @@ pub fn KbEntryExtras(active: RwSignal<Option<KbEntry>>, reload: RwSignal<u64>) -
                                                                 Ok(e) => {
                                                                     fb.ok(format!("Restored version v{ver}."));
                                                                     nonce.try_update(|n| *n = n.wrapping_add(1));
-                                                                    set_alive(active, Some(e));
+                                                                    if active.try_get_untracked().flatten().map(|cur| cur.id) == Some(eid) {
+                                                                        set_alive(active, Some(e));
+                                                                    }
                                                                     reload.try_update(|n| *n = n.wrapping_add(1));
                                                                 }
                                                                 Err(e) => { fb.fail(e.user_message()); }

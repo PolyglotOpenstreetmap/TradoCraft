@@ -31,10 +31,13 @@ pub fn MailMergePage() -> impl IntoView {
     let ctx = expect_context::<AppContext>();
     let preview = RwSignal::new(Option::<MailMergePreview>::None);
     let preview_err = RwSignal::new(Option::<String>::None);
+    let preview_fresh = RwSignal::new(false);
     let history = RwSignal::new(Vec::<MailingDelivery>::new());
     let history_err = RwSignal::new(Option::<String>::None);
+    let history_loaded = RwSignal::new(false);
     let opt_outs = RwSignal::new(Vec::<MailingOptOut>::new());
     let opt_err = RwSignal::new(Option::<String>::None);
+    let opt_loaded = RwSignal::new(false);
     let nonce = RwSignal::new(0_u64);
     let (pg, hg, og) = (
         RequestGuard::new(),
@@ -48,6 +51,7 @@ pub fn MailMergePage() -> impl IntoView {
     // Three independent loads, each with its own error + retry.
     Effect::new(move |_| {
         nonce.get();
+        preview_fresh.set(false);
         let t = pg.bump();
         spawn_api(
             ctx,
@@ -60,9 +64,11 @@ pub fn MailMergePage() -> impl IntoView {
                     Ok(v) => {
                         set_alive(preview, Some(v));
                         set_alive(preview_err, None);
+                        set_alive(preview_fresh, true);
                     }
                     Err(e) => {
                         set_alive(preview_err, Some(e.user_message()));
+                        set_alive(preview_fresh, false);
                     }
                 }
             },
@@ -79,6 +85,7 @@ pub fn MailMergePage() -> impl IntoView {
                     Ok(v) => {
                         set_alive(history, v);
                         set_alive(history_err, None);
+                        set_alive(history_loaded, true);
                     }
                     Err(e) => {
                         set_alive(history_err, Some(e.user_message()));
@@ -98,6 +105,7 @@ pub fn MailMergePage() -> impl IntoView {
                     Ok(v) => {
                         set_alive(opt_outs, v);
                         set_alive(opt_err, None);
+                        set_alive(opt_loaded, true);
                     }
                     Err(e) => {
                         set_alive(opt_err, Some(e.user_message()));
@@ -122,6 +130,12 @@ pub fn MailMergePage() -> impl IntoView {
                 busy.try_update(|b| *b = b.saturating_sub(1));
                 match res {
                     Ok(()) => {
+                        set_alive(preview_fresh, false);
+                        preview.try_update(|p| {
+                            if let Some(p) = p.as_mut() {
+                                p.approval_id = None;
+                            }
+                        });
                         fb.ok("Mailing confirmed and queued for delivery.");
                         reload();
                     }
@@ -207,7 +221,7 @@ pub fn MailMergePage() -> impl IntoView {
                         </table>
                         <div class="tc-form-actions">
                             <button type="button" class="tc-btn tc-btn-primary" data-target="mail-merge-confirm"
-                                disabled=move || !pending || (busy.get() > 0)
+                                disabled=move || !pending || !preview_fresh.get() || (busy.get() > 0)
                                 on:click=on_confirm>
                                 "Confirm and send"
                             </button>
@@ -262,7 +276,7 @@ pub fn MailMergePage() -> impl IntoView {
                         }).collect_view()}
                     </tbody>
                 </table>
-                <Show when=move || opt_err.get().is_none() && opt_outs.with(|o| o.is_empty())>
+                <Show when=move || opt_loaded.get() && opt_err.get().is_none() && opt_outs.with(|o| o.is_empty())>
                     <p class="tc-muted" data-target="mail-merge-optouts-empty">"No opt-outs recorded."</p>
                 </Show>
                 <form class="tc-form" data-target="mail-merge-optout-form" on:submit=on_add>
@@ -298,7 +312,7 @@ pub fn MailMergePage() -> impl IntoView {
                         }).collect_view()}
                     </tbody>
                 </table>
-                <Show when=move || history_err.get().is_none() && history.with(|h| h.is_empty())>
+                <Show when=move || history_loaded.get() && history_err.get().is_none() && history.with(|h| h.is_empty())>
                     <p class="tc-muted" data-target="mail-merge-history-empty">"No mailings delivered yet."</p>
                 </Show>
             </section>

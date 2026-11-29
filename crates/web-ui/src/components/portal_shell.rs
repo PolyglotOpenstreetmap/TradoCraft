@@ -10,6 +10,26 @@ use crate::api::resolve_base_url;
 use crate::components::shell::app_href;
 use crate::state::AppContext;
 
+/// Reads a key from `window.location.hash` (`#token=...&rating=...`).
+pub(crate) fn fragment_param(name: &str) -> Option<String> {
+    #[cfg(target_arch = "wasm32")]
+    {
+        if let Some(hash) = web_sys::window().and_then(|w| w.location().hash().ok()) {
+            let trimmed = hash.trim_start_matches('#');
+            for part in trimmed.split('&') {
+                if let Some((k, v)) = part.split_once('=') {
+                    if k == name && !v.trim().is_empty() {
+                        return Some(v.trim().to_string());
+                    }
+                }
+            }
+        }
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = name;
+    None
+}
+
 /// Builds a portal [`Client`] using the given base URL and optional portal bearer token.
 pub fn portal_api_client(base_url: &str, token: Option<&str>) -> Client {
     let resolved = resolve_base_url(base_url);

@@ -1522,24 +1522,47 @@ pub fn QuotationsPage() -> impl IntoView {
                                     })}
 
                                     {move || {
-                                        let qid = tab_id_sv.with_value(|tid| read_quotation_tab(&open_tabs, tid, |t| t.quotation_id)).flatten();
-                                        let cust_sig = Signal::derive(move || {
-                                            tab_id_sv.with_value(|tid| read_quotation_tab(&open_tabs, tid, |t| t.customer_id.clone())).unwrap_or_default()
-                                        });
-                                        let lines_sig = Signal::derive(move || {
+                                        let build_req = Signal::derive(move || {
                                             tab_id_sv.with_value(|tid| {
                                                 read_quotation_tab(&open_tabs, tid, |t| {
-                                                    t.line_drafts.iter().enumerate().map(|(i, l)| l.to_input(i)).collect::<Result<Vec<_>, _>>()
+                                                    let cid = Uuid::parse_str(t.customer_id.trim())
+                                                        .map_err(|_| "Select a valid customer first.".to_string())?;
+                                                    let parsed_lines = t
+                                                        .line_drafts
+                                                        .iter()
+                                                        .enumerate()
+                                                        .map(|(i, l)| l.to_input(i))
+                                                        .collect::<Result<Vec<_>, _>>()?;
+                                                    let quote_date = (!t.quote_date.trim().is_empty())
+                                                        .then(|| {
+                                                            chrono::NaiveDate::parse_from_str(t.quote_date.trim(), "%Y-%m-%d")
+                                                                .map_err(|_| "Quote date must be YYYY-MM-DD.".to_string())
+                                                        })
+                                                        .transpose()?;
+                                                    Ok(tradocraft_api_client::PricingPreviewInput {
+                                                        customer_id: cid,
+                                                        lines: parsed_lines,
+                                                        quotation_id: t.quotation_id,
+                                                        delivery_country_code: (!t.delivery_country_code.trim().is_empty())
+                                                            .then(|| t.delivery_country_code.trim().to_string()),
+                                                        purpose: (!t.purpose.trim().is_empty())
+                                                            .then(|| t.purpose.trim().to_string()),
+                                                        quote_date,
+                                                        opportunity_id: t.detail.as_ref().and_then(|d| d.opportunity_id),
+                                                        vat_regime_override: t.detail.as_ref().and_then(|d| d.vat_regime_override.clone()),
+                                                        building_construction_year: t.detail.as_ref().and_then(|d| d.building_construction_year),
+                                                        power_grid_id: t.detail.as_ref().and_then(|d| d.power_grid_id),
+                                                        price_date: t.detail.as_ref().map(|d| d.price_date),
+                                                        ..Default::default()
+                                                    })
                                                 })
-                                                .unwrap_or_else(|| Ok(Vec::new()))
+                                                .unwrap_or_else(|| Err("Quotation tab not found.".to_string()))
                                             })
                                         });
                                         let editable = tab_id_sv.with_value(|tid| read_quotation_tab(&open_tabs, tid, QuotationTab::is_editable)).unwrap_or(false);
                                         editable.then(|| view! {
                                             <crate::pages::quotation_extras::QuotationPricingPreview
-                                                customer_id=cust_sig
-                                                lines=lines_sig
-                                                quotation_id=qid
+                                                build_request=build_req
                                             />
                                         })
                                     }}
@@ -1552,9 +1575,16 @@ pub fn QuotationsPage() -> impl IntoView {
                                                 number=d.number.clone()
                                                 status=d.status
                                                 on_updated=Callback::new(move |updated: Quotation| {
+                                                    let mut next_tid = None;
                                                     update_quotation_tab(&open_tabs, &tid_up, |tab| {
                                                         tab.apply_quotation(&updated, None);
+                                                        if tab.tab_id != tid_up {
+                                                            next_tid = Some(tab.tab_id.clone());
+                                                        }
                                                     });
+                                                    if let Some(nt) = next_tid {
+                                                        active_tab_id.set(Some(nt));
+                                                    }
                                                     reload_nonce.update(|n| *n += 1);
                                                 })
                                             />

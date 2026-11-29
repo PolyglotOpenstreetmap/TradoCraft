@@ -296,7 +296,7 @@ pub struct CustomerExportParams {
 }
 
 /// Percent-encodes a single URL path segment.
-fn encode_segment(raw: &str) -> String {
+pub(crate) fn encode_segment(raw: &str) -> String {
     let mut out = String::with_capacity(raw.len());
     for b in raw.bytes() {
         if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_' | b'~') {
@@ -537,7 +537,7 @@ mod tests {
         })
         .unwrap();
         assert_eq!(v["starts_on"], "2026-08-01");
-        assert!(v["ends_on"].is_null());
+        assert_eq!(v.get("ends_on"), Some(&serde_json::Value::Null));
     }
 
     #[test]
