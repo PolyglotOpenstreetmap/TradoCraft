@@ -165,7 +165,13 @@ pub fn PortalRepairsPage() -> impl IntoView {
                                                         let r = client.upload_portal_repair_photo(rid, &picked.name, &cap, ctype, picked.bytes).await;
                                                         busy.try_update(|b| *b = b.saturating_sub(1));
                                                         match r {
-                                                            Ok(updated) => { set_alive(selected, Some(updated)); set_alive(caption, String::new()); fb.ok("Photo uploaded."); }
+                                                            Ok(updated) => {
+                                                                if selected.try_get_untracked().flatten().map(|r| r.repair.id) == Some(rid) {
+                                                                    set_alive(selected, Some(updated));
+                                                                    set_alive(caption, String::new());
+                                                                }
+                                                                fb.ok("Photo uploaded.");
+                                                            }
                                                             Err(e) => { fb.fail(e.user_message()); }
                                                         }
                                                     });
@@ -315,8 +321,34 @@ pub fn PortalHelpPage() -> impl IntoView {
                             {render_kb_body(&ent.body, &ent.images)}
                             {(!ent.images.is_empty()).then(|| view! {
                                 <div class="tc-chip-row" style="margin-top: var(--space-xs);">
-                                    {ent.images.iter().map(|img| view! {
-                                        <span class="tc-badge tc-mono">{img.filename.clone()}</span>
+                                    {ent.images.iter().map(|img| {
+                                        let fid = img.id;
+                                        let fname = img.filename.clone();
+                                        view! {
+                                            <button type="button" class="tc-btn tc-btn-sm tc-mono"
+                                                data-target=format!("portal-kb-img-{fid}")
+                                                on:click=move |_| {
+                                                    let client = portal.client();
+                                                    let name = fname.clone();
+                                                    spawn_local(async move {
+                                                        match client.download_portal_kb_image(eid, fid).await {
+                                                            Ok(bytes) => {
+                                                                let ctype = if name.ends_with(".png") {
+                                                                    "image/png"
+                                                                } else if name.ends_with(".webp") {
+                                                                    "image/webp"
+                                                                } else {
+                                                                    "image/jpeg"
+                                                                };
+                                                                if let Err(e) = save_file(&name, ctype, &bytes) {
+                                                                    fb.fail(e);
+                                                                }
+                                                            }
+                                                            Err(e) => { fb.fail(e.user_message()); }
+                                                        }
+                                                    });
+                                                }>{format!("Open image: {}", img.filename)}</button>
+                                        }
                                     }).collect_view()}
                                 </div>
                             })}
@@ -637,7 +669,9 @@ pub fn PublicCsatPage() -> impl IntoView {
             set_alive(busy, false);
             match res {
                 Ok(i) => {
-                    set_alive(info, Some(i));
+                    if token.try_get_untracked().as_deref() == Some(tok.as_str()) {
+                        set_alive(info, Some(i));
+                    }
                     fb.ok("Thank you for rating our support!");
                 }
                 Err(e) => {

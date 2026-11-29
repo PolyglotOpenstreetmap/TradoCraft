@@ -510,12 +510,12 @@ fn ClosuresPanel(customer_id: Uuid, counts_nonce: RwSignal<u64>) -> impl IntoVie
 
     let check_guard = RequestGuard::new();
     let on_check = move |_| {
+        let token = check_guard.bump();
         check_msg.set(None);
         let Ok(Some(date)) = parse_opt_date(&check_date.get_untracked()) else {
             fb.fail("Enter a valid date (YYYY-MM-DD) to check.");
             return;
         };
-        let token = check_guard.bump();
         spawn_api(
             ctx,
             move |c| async move { c.check_customer_closure(customer_id, date).await },
@@ -1044,6 +1044,7 @@ fn AnnualRebatePanel(customer_id: Uuid) -> impl IntoView {
                                     match res {
                                         Ok(r) => {
                                             if rate_year.try_get_untracked().and_then(|s| s.trim().parse::<i32>().ok()) == Some(yr) {
+                                                review_guard.bump();
                                                 set_alive(review, Some(r));
                                             }
                                             fb.ok("Rate approved.");

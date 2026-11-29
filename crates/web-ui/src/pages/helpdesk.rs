@@ -70,6 +70,7 @@ struct TicketTab {
     time_entries: Option<TicketTimeEntries>,
     loading_detail: bool,
     busy: bool,
+    reply_busy: bool,
     error: Option<String>,
     notice: Option<String>,
     // New ticket fields
@@ -134,6 +135,7 @@ impl TicketTab {
             time_entries: None,
             loading_detail: false,
             busy: false,
+            reply_busy: false,
             error: None,
             notice: None,
             new_subject: String::new(),
@@ -184,25 +186,79 @@ impl TicketTab {
         tab.title = format!("{} · {}", summary.number, summary.subject);
         tab.summary = Some(summary.clone());
         tab.loading_detail = loading_detail;
-        tab.sync_properties_from_summary(summary);
+        tab.sync_properties_from_summary(summary, None);
         tab
     }
 
-    fn sync_properties_from_summary(&mut self, t: &TicketSummary) {
-        self.quick_status = t.status.clone();
-        self.assign_team = t.team_id.map(|id| id.to_string()).unwrap_or_default();
-        self.assign_owner = t.owner_user_id.map(|id| id.to_string()).unwrap_or_default();
-        self.prop_subject = t.subject.clone();
-        self.prop_status = t.status.clone();
-        self.prop_priority = t.priority.clone();
-        self.prop_category = t.category.clone();
-        self.prop_language = t.language.clone();
-        self.prop_customer_id = t.customer_id.map(|id| id.to_string()).unwrap_or_default();
-        self.prop_contact_name = t.contact_name.clone();
-        self.prop_contact_email = t.contact_email.clone();
+    fn sync_properties_from_summary(&mut self, t: &TicketSummary, prev: Option<&TicketSummary>) {
+        let sync_str = |field: &mut String, next: String, old: Option<String>| {
+            if old.as_ref().is_none_or(|o| field == o) {
+                *field = next;
+            }
+        };
+        let prev_team = prev.map(|p| p.team_id.map(|id| id.to_string()).unwrap_or_default());
+        let prev_owner = prev.map(|p| p.owner_user_id.map(|id| id.to_string()).unwrap_or_default());
+        let prev_cust = prev.map(|p| p.customer_id.map(|id| id.to_string()).unwrap_or_default());
+
+        sync_str(
+            &mut self.quick_status,
+            t.status.clone(),
+            prev.map(|p| p.status.clone()),
+        );
+        sync_str(
+            &mut self.assign_team,
+            t.team_id.map(|id| id.to_string()).unwrap_or_default(),
+            prev_team,
+        );
+        sync_str(
+            &mut self.assign_owner,
+            t.owner_user_id.map(|id| id.to_string()).unwrap_or_default(),
+            prev_owner,
+        );
+        sync_str(
+            &mut self.prop_subject,
+            t.subject.clone(),
+            prev.map(|p| p.subject.clone()),
+        );
+        sync_str(
+            &mut self.prop_status,
+            t.status.clone(),
+            prev.map(|p| p.status.clone()),
+        );
+        sync_str(
+            &mut self.prop_priority,
+            t.priority.clone(),
+            prev.map(|p| p.priority.clone()),
+        );
+        sync_str(
+            &mut self.prop_category,
+            t.category.clone(),
+            prev.map(|p| p.category.clone()),
+        );
+        sync_str(
+            &mut self.prop_language,
+            t.language.clone(),
+            prev.map(|p| p.language.clone()),
+        );
+        sync_str(
+            &mut self.prop_customer_id,
+            t.customer_id.map(|id| id.to_string()).unwrap_or_default(),
+            prev_cust,
+        );
+        sync_str(
+            &mut self.prop_contact_name,
+            t.contact_name.clone(),
+            prev.map(|p| p.contact_name.clone()),
+        );
+        sync_str(
+            &mut self.prop_contact_email,
+            t.contact_email.clone(),
+            prev.map(|p| p.contact_email.clone()),
+        );
     }
 
     fn apply_detail(&mut self, detail: &TicketDetail, notice: Option<String>) {
+        let prev = self.summary.clone();
         self.tab_id = format!("ticket:{}", detail.ticket.id);
         self.ticket_id = Some(detail.ticket.id);
         self.title = format!("{} · {}", detail.ticket.number, detail.ticket.subject);
@@ -212,7 +268,7 @@ impl TicketTab {
         self.busy = false;
         self.error = None;
         self.notice = notice;
-        self.sync_properties_from_summary(&detail.ticket);
+        self.sync_properties_from_summary(&detail.ticket, prev.as_ref());
     }
 
     fn current_ticket(&self) -> Option<&TicketSummary> {
@@ -920,7 +976,7 @@ pub fn HelpdeskPage() -> impl IntoView {
                                     return;
                                 };
                                 // Not while an answer is being rendered into the draft, or while sending.
-                                if snapshot.busy || snapshot.answer_busy {
+                                if snapshot.busy || snapshot.reply_busy || snapshot.answer_busy {
                                     return;
                                 }
                                 let body = snapshot.reply_body.trim().to_string();
@@ -947,6 +1003,7 @@ pub fn HelpdeskPage() -> impl IntoView {
                                 };
                                 update_ticket_tab(&open_tabs, &tid, |tab| {
                                     tab.busy = true;
+                                    tab.reply_busy = true;
                                     tab.error = None;
                                     tab.notice = None;
                                 });
@@ -959,17 +1016,19 @@ pub fn HelpdeskPage() -> impl IntoView {
                                     match res {
                                         Ok(updated) => {
                                             update_ticket_tab(&open_tabs, &tid, |tab| {
+                                                tab.reply_busy = false;
                                                 tab.reply_body.clear();
                                                 tab.reply_subject.clear();
                                                 tab.reply_attachments.clear();
                                                 tab.answer_notice = None;
-    tab.apply_detail(&updated, Some("Reply sent.".to_string()));
+                                                tab.apply_detail(&updated, Some("Reply sent.".to_string()));
                                             });
                                             reload_nonce.update(|n| *n += 1);
                                         }
                                         Err(err) => {
                                             update_ticket_tab(&open_tabs, &tid, |tab| {
                                                 tab.busy = false;
+                                                tab.reply_busy = false;
                                                 tab.error = Some(err.user_message());
                                             });
                                         }
@@ -2139,7 +2198,7 @@ pub fn HelpdeskPage() -> impl IntoView {
                                                                                     type="submit"
                                                                                     data-target="ticket-send"
                                                                                     class="tc-btn tc-btn-primary"
-                                                                                    disabled=move || tab_id_sv.with_value(|tid| read_ticket_tab(&open_tabs, tid, |t| t.busy || t.answer_busy).unwrap_or(false))
+                                                                                    disabled=move || tab_id_sv.with_value(|tid| read_ticket_tab(&open_tabs, tid, |t| t.busy || t.reply_busy || t.answer_busy).unwrap_or(false))
                                                                                 >
                                                                                     "Send Reply"
                                                                                 </button>
@@ -2631,6 +2690,7 @@ pub fn HelpdeskPage() -> impl IntoView {
                                                                     <crate::pages::helpdesk_extras::TicketDeepExtras
                                                                         ticket_id=tk_id
                                                                         detail=detail_sig
+                                                                        reload_nonce=reload_nonce
                                                                         on_updated=Callback::new(move |fresh: TicketDetail| {
                                                                             update_ticket_tab(&open_tabs, &tid_u, |tab| {
                                                                                 tab.apply_detail(&fresh, None);

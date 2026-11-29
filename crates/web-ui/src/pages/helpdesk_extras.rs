@@ -125,6 +125,7 @@ pub fn HelpdeskBoard(
 pub fn TicketDeepExtras(
     ticket_id: Uuid,
     detail: Signal<Option<TicketDetail>>,
+    reload_nonce: RwSignal<u64>,
     on_updated: Callback<TicketDetail>,
     on_replaced: Callback<TicketDetail>,
     on_insert_text: Callback<(String, bool)>,
@@ -318,6 +319,7 @@ pub fn TicketDeepExtras(
                                             pending_checks.try_update(|p| p.retain(|x| *x != iid));
                                             match res {
                                                 Ok(updated) => {
+                                                    guard.bump();
                                                     checklist.try_update(|list| {
                                                         if let Some(row) = list.iter_mut().find(|r| r.id == iid) {
                                                             *row = updated;
@@ -344,6 +346,7 @@ pub fn TicketDeepExtras(
                                             pending_checks.try_update(|p| p.retain(|x| *x != iid));
                                             match res {
                                                 Ok(()) => {
+                                                    guard.bump();
                                                     checklist.try_update(|list| list.retain(|r| r.id != iid));
                                                 }
                                                 Err(e) => {
@@ -372,7 +375,11 @@ pub fn TicketDeepExtras(
                             if let Ok(tid) = Uuid::parse_str(selected_template.get_untracked().trim()) {
                                 spawn_api(ctx, move |c| async move { c.apply_ticket_checklist_template(ticket_id, tid).await },
                                     move |res| match res {
-                                        Ok(items) => { set_alive(checklist, items); fb.ok("Template applied."); }
+                                        Ok(items) => {
+                                            guard.bump();
+                                            set_alive(checklist, items);
+                                            fb.ok("Template applied.");
+                                        }
                                         Err(e) => { fb.fail(e.user_message()); }
                                     });
                             }
@@ -504,7 +511,13 @@ pub fn TicketDeepExtras(
                         };
                         spawn_api(ctx, move |c| async move { c.merge_ticket(ticket_id, target_id).await },
                             move |res| match res {
-                                Ok(d) => { if alive.try_get_untracked() == Some(true) { fb.ok("Tickets merged."); on_replaced.run(d); } }
+                                Ok(d) => {
+                                    reload_nonce.try_update(|n| *n += 1);
+                                    if alive.try_get_untracked() == Some(true) {
+                                        fb.ok("Tickets merged.");
+                                        on_replaced.run(d);
+                                    }
+                                }
                                 Err(e) => { fb.fail(e.user_message()); }
                             });
                     }>"Merge into target"</button>

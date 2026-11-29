@@ -1549,9 +1549,12 @@ pub fn QuotationsPage() -> impl IntoView {
                                                             .then(|| t.purpose.trim().to_string()),
                                                         quote_date,
                                                         opportunity_id: t.detail.as_ref().and_then(|d| d.opportunity_id),
-                                                        vat_regime_override: t.detail.as_ref().and_then(|d| d.vat_regime_override.clone()),
+                                                        vat_regime_override: t.detail.as_ref().filter(|d| d.customer_id == cid).and_then(|d| d.vat_regime_override.clone()),
                                                         building_construction_year: t.detail.as_ref().and_then(|d| d.building_construction_year),
-                                                        power_grid_id: t.detail.as_ref().and_then(|d| d.power_grid_id),
+                                                        power_grid_id: t.detail.as_ref().filter(|d| {
+                                                            t.delivery_country_code.trim()
+                                                                == d.delivery_country_code.as_deref().unwrap_or("")
+                                                        }).and_then(|d| d.power_grid_id),
                                                         price_date: t.detail.as_ref().map(|d| d.price_date),
                                                         ..Default::default()
                                                     })

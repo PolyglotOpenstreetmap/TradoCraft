@@ -121,6 +121,12 @@ pub fn PortalPage() -> impl IntoView {
             reply_body.set(String::new());
             staged_attachments.set(Vec::new());
             confirm_note.set(String::new());
+            creating_ticket.set(false);
+            sending_reply.set(false);
+            confirming_order.set(false);
+            loading_data.set(false);
+            loading_ticket.set(false);
+            loading_order.set(false);
             portal_error.set(None);
             portal_notice.set(None);
         }
@@ -361,6 +367,7 @@ pub fn PortalPage() -> impl IntoView {
         portal_error.set(None);
         portal_notice.set(None);
         spawn_local(async move {
+            let sent_ids = attachment_ids.clone();
             let req = MessageInput {
                 body,
                 attachment_ids,
@@ -377,7 +384,8 @@ pub fn PortalPage() -> impl IntoView {
                     if ticket_gen.try_get_untracked() == Some(req_ticket_gen) {
                         ticket_gen.update(|g| *g = g.wrapping_add(1));
                         reply_body.set(String::new());
-                        staged_attachments.set(Vec::new());
+                        staged_attachments
+                            .update(|list| list.retain(|(id, _)| !sent_ids.contains(id)));
                         last_ticket_id.set(Some(detail.ticket.id));
                         selected_ticket.set(Some(detail));
                     }

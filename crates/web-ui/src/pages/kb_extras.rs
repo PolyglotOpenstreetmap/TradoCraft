@@ -61,7 +61,9 @@ pub fn KbDocumentsPage() -> impl IntoView {
     });
 
     let doc_guard = RequestGuard::new();
+    let requested_doc_id = RwSignal::new(Option::<Uuid>::None);
     let open_doc = move |id: Uuid| {
+        requested_doc_id.set(Some(id));
         let token = doc_guard.bump();
         spawn_api(
             ctx,
@@ -182,7 +184,7 @@ pub fn KbDocumentsPage() -> impl IntoView {
                                                         match r {
                                                             Ok(()) => {
                                                                 fb.ok("Draft PDF uploaded.");
-                                                                if selected.try_get_untracked().flatten().map(|d| d.document.id) == Some(doc_id) {
+                                                                if requested_doc_id.try_get_untracked().flatten() == Some(doc_id) {
                                                                     open_doc(doc_id);
                                                                 }
                                                             }
@@ -204,7 +206,7 @@ pub fn KbDocumentsPage() -> impl IntoView {
                                             match res {
                                                 Ok(()) => {
                                                     fb.ok("Document published.");
-                                                    if selected.try_get_untracked().flatten().map(|d| d.document.id) == Some(doc_id) {
+                                                    if requested_doc_id.try_get_untracked().flatten() == Some(doc_id) {
                                                         open_doc(doc_id);
                                                     }
                                                 }

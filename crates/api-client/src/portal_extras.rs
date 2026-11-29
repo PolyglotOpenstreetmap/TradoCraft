@@ -235,6 +235,17 @@ impl Client {
         .await
     }
 
+    pub async fn download_portal_kb_image(
+        &self,
+        entry_id: Uuid,
+        file_id: Uuid,
+    ) -> Result<Vec<u8>, ApiError> {
+        self.get_bytes(&format!(
+            "/api/v1/portal/kb/entries/{entry_id}/images/{file_id}"
+        ))
+        .await
+    }
+
     pub async fn suggest_portal_kb(
         &self,
         q: &str,
