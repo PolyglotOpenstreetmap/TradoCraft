@@ -6,7 +6,7 @@
 
 use axum::extract::FromRequestParts;
 use axum::http::request::Parts;
-use rand::RngCore;
+use rand::Rng;
 use sha2::{Digest, Sha256};
 use tradocraft_core::{AppError, AppState};
 use tradocraft_helpdesk::portal::Viewer;
