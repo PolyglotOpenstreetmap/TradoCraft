@@ -6,6 +6,14 @@ manifest. Leptos uploads selected CSVs. Flutter reads them through its native
 file picker on desktop and uploads the bytes. Both use the existing import
 file endpoint. File IDs are resolved against the authenticated company.
 
+## Edit Dart source in Leptos
+
+Open **Administration → Scripts → Dart editor**. Paste source or
+open a local `.dart` file, then use **Save browser draft** to keep a draft
+for this backend, company and user in the current browser. Use **Download
+.dart** to export the edited source for review and server installation.
+Installed scripts use their own manifests and executables.
+
 ## Install a script
 
 Set `TRADOCRAFT_SCRIPT_DIR` to a server directory writable only by deployment
