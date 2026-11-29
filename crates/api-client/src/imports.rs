@@ -110,6 +110,22 @@ pub struct ImportPreview {
     pub rows: Vec<Vec<String>>,
 }
 
+/// One distinct value or value-label pair in an uploaded import file.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct ColumnValue {
+    pub value: String,
+    pub label: Option<String>,
+    pub rows: usize,
+}
+
+/// Distinct values or value-label pairs in first appearance order.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct ColumnValues {
+    pub values: Vec<ColumnValue>,
+    /// The file contains more entries than the API can return in one response.
+    pub truncated: bool,
+}
+
 /// One problem of an import (OpenAPI schema `StoredError`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StoredError {
@@ -287,6 +303,13 @@ pub struct CreateJob {
     /// `external_id` needs the field `external_id` in `columns`.
     #[serde(default, skip_serializing_if = "MatchOn::is_key")]
     pub match_on: MatchOn,
+    /// Skip Zone prices rows whose product code cannot be matched.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub skip_unmatched_products: bool,
+}
+
+fn is_false(value: &bool) -> bool {
+    !value
 }
 
 /// Query parameters of `GET /api/v1/imports/jobs`.
@@ -309,6 +332,16 @@ struct FilenameQuery<'a> {
 struct SheetQuery<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     sheet: Option<&'a str>,
+}
+
+#[derive(Debug, Serialize)]
+struct ColumnValuesQuery<'a> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    sheet: Option<&'a str>,
+    column: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    label: Option<&'a str>,
+    group_by_label: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -347,6 +380,29 @@ impl Client {
         self.get_json(
             &format!("/api/v1/imports/files/{id}/preview"),
             &SheetQuery { sheet },
+        )
+        .await
+    }
+
+    /// Distinct entries from an entire uploaded file or sheet.
+    ///
+    /// When `group_by_label` is true, provide a label column to retain every distinct pairing.
+    pub async fn import_file_column_values(
+        &self,
+        id: Uuid,
+        sheet: Option<&str>,
+        column: &str,
+        label: Option<&str>,
+        group_by_label: bool,
+    ) -> Result<ColumnValues, ApiError> {
+        self.get_json(
+            &format!("/api/v1/imports/files/{id}/values"),
+            &ColumnValuesQuery {
+                sheet,
+                column,
+                label,
+                group_by_label,
+            },
         )
         .await
     }
@@ -432,10 +488,20 @@ mod tests {
             filters: Vec::new(),
             on_duplicate: OnDuplicate::Error,
             match_on: MatchOn::Key,
+            skip_unmatched_products: false,
         };
         assert_eq!(
             serde_json::to_string(&job).unwrap(),
             r#"{"file_id":"00000000-0000-0000-0000-000000000000","entity":"customers","dry_run":true}"#
+        );
+        let skip_unmatched = CreateJob {
+            entity: "zone_prices".into(),
+            skip_unmatched_products: true,
+            ..job.clone()
+        };
+        assert_eq!(
+            serde_json::to_value(&skip_unmatched).unwrap()["skip_unmatched_products"],
+            true
         );
         let filtered = CreateJob {
             filters: vec![RowFilter {

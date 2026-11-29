@@ -184,7 +184,7 @@ impl Importable for ZonePrices {
         let (product, zone, date) = key_parts(key).unwrap_or_default();
         let product_id = context.products.get(&product).copied();
         if product_id.is_none() {
-            cells.error(Some("product_code"), format!("unknown product {product:?}"));
+            cells.unmatched_product("product_code", &product);
         }
         let zone_id = context.zones.get(&zone).copied();
         if zone_id.is_none() {

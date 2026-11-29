@@ -7,26 +7,41 @@ use tradocraft_api_client::imports::{
 use uuid::Uuid;
 
 use super::{begin_file_read, save_file, spawn_api, Feedback, FeedbackView};
+use crate::components::async_ops::{bump, is_current};
 use crate::pages::set_alive;
 use crate::state::AppContext;
 
 #[component]
-pub(super) fn ImportScripts() -> impl IntoView {
+pub(super) fn ImportScripts(history: ReadSignal<bool>) -> impl IntoView {
     let ctx = expect_context::<AppContext>();
     let scripts = RwSignal::new(Vec::<ImportScript>::new());
     let fb = Feedback::new();
-    spawn_api(
-        ctx,
-        |client| async move { client.list_import_scripts().await },
-        move |result| match result {
-            Ok(value) => {
-                set_alive(scripts, value);
-            }
-            Err(error) => {
-                fb.fail(error.user_message());
-            }
-        },
-    );
+    let generation = StoredValue::new(0);
+    let visible = Memo::new(move |_| !history.get());
+    Effect::new(move |_| {
+        if !visible.get() {
+            return;
+        }
+        let request = bump(generation);
+        fb.clear();
+        spawn_api(
+            ctx,
+            |client| async move { client.list_import_scripts().await },
+            move |result| {
+                if !is_current(generation, request) {
+                    return;
+                }
+                match result {
+                    Ok(value) => {
+                        set_alive(scripts, value);
+                    }
+                    Err(error) => {
+                        fb.fail(error.user_message());
+                    }
+                }
+            },
+        );
+    });
     view! {
         <FeedbackView fb prefix="import-scripts" />
         <For each=move || scripts.get() key=|script| script.id.clone()

@@ -8,9 +8,9 @@ use std::time::Duration;
 use leptos::ev::SubmitEvent;
 use leptos::prelude::*;
 use tradocraft_api_client::imports::{
-    ColumnPair, CreateJob, FilterOp, ImportColumn, ImportDescription, ImportFile, ImportJob,
-    ImportMapping, ImportPreview, ListImportJobsParams, MappingInput, MatchOn, OnDuplicate,
-    RowFilter,
+    ColumnKind, ColumnPair, CreateJob, FilterOp, ImportColumn, ImportDescription, ImportFile,
+    ImportJob, ImportMapping, ImportPreview, ListImportJobsParams, MappingInput, MatchOn,
+    OnDuplicate, RowFilter,
 };
 use uuid::Uuid;
 
@@ -75,12 +75,28 @@ pub(crate) fn family_field(column: &ImportColumn, header: &str) -> Option<String
     (code.len() == 2 && code.chars().all(|c| c.is_ascii_lowercase())).then_some(h)
 }
 
+/// Offers the translation field of the language named at the end of a file column, even
+/// when the source uses another prefix (e.g. `product_name_fr` can map to `name_fr`).
+fn family_option(column: &ImportColumn, header: &str, languages: &[String]) -> Option<String> {
+    let exact = family_field(column, header);
+    if exact.is_some() || !column.per_language {
+        return exact;
+    }
+    let header = normalize_name(header);
+    let (_, code) = header.rsplit_once('_')?;
+    languages
+        .iter()
+        .any(|language| language == code)
+        .then(|| format!("{}_{code}", column.name))
+}
+
 /// Whether `field` is a field of the entity: a column name or a member of a family.
 fn is_field(entity: &ImportDescription, field: &str) -> bool {
-    entity
-        .columns
-        .iter()
-        .any(|c| c.name == field || family_field(c, field).is_some())
+    (entity.external_refs && EXTERNAL_REF_FIELDS.contains(&field))
+        || entity
+            .columns
+            .iter()
+            .any(|c| c.name == field || family_field(c, field).is_some())
 }
 
 /// File columns paired with the field of the same name; a repeated header name is paired once.
@@ -158,8 +174,7 @@ pub(crate) fn propose_mapping(
 }
 
 /// The fixed values of a saved mapping (pairs without a file column) whose fields the entity still
-/// has. This screen keeps them as they are: they are shown, sent with a run and saved again, but
-/// not edited here.
+/// has. They can be used as-is or adjusted before running or saving the mapping.
 pub(crate) fn fixed_from_mapping(entity: &ImportDescription, m: &ImportMapping) -> Vec<ColumnPair> {
     m.columns
         .iter()
@@ -168,9 +183,7 @@ pub(crate) fn fixed_from_mapping(entity: &ImportDescription, m: &ImportMapping) 
         .collect()
 }
 
-/// The rules for rows of a saved mapping (ADR 0102, 0103): its conditions, its duplicate rule and
-/// how it matches rows. This screen does not edit them; it keeps those of the mapping in use,
-/// sends them with a run and counts them in the run signature.
+/// The row filters, duplicate policy and match mode sent with a run and used in its signature.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct RowRules {
     pub filters: Vec<RowFilter>,
@@ -180,6 +193,7 @@ pub(crate) struct RowRules {
 
 /// The reserved field of the id a record had in another system (ADR 0103).
 const EXTERNAL_ID_FIELD: &str = "external_id";
+const EXTERNAL_REF_FIELDS: [&str; 2] = [EXTERNAL_ID_FIELD, "external_source"];
 
 /// The rules of a saved mapping for a file with `header`: a condition on a column the file does
 /// not have is left out (the server would refuse it).
@@ -216,28 +230,33 @@ pub(crate) fn rules_to_send(
     }
 }
 
+const FILTER_OPERATIONS: [(FilterOp, &str, &str); 4] = [
+    (FilterOp::Equals, "equals", "is"),
+    (FilterOp::NotEquals, "not_equals", "is not"),
+    (FilterOp::Empty, "empty", "is empty"),
+    (FilterOp::NotEmpty, "not_empty", "is not empty"),
+];
+
+fn filter_text(filter: &RowFilter) -> String {
+    let op = FILTER_OPERATIONS
+        .iter()
+        .find(|(op, _, _)| *op == filter.op)
+        .map_or("", |(_, _, label)| label);
+    match &filter.value {
+        Some(value) if filter_takes_value(filter.op) => format!("{} {op} {value}", filter.column),
+        _ => format!("{} {op}", filter.column),
+    }
+}
+
+fn filter_takes_value(op: FilterOp) -> bool {
+    matches!(op, FilterOp::Equals | FilterOp::NotEquals)
+}
+
 /// The rules for rows that are not the defaults, as a person reads them; None when all are.
 pub(crate) fn rules_text(rules: &RowRules) -> Option<String> {
     let mut parts = Vec::new();
     if !rules.filters.is_empty() {
-        let conditions: Vec<String> = rules
-            .filters
-            .iter()
-            .map(|f| {
-                let op = match f.op {
-                    FilterOp::Equals => "is",
-                    FilterOp::NotEquals => "is not",
-                    FilterOp::Empty => "is empty",
-                    FilterOp::NotEmpty => "is not empty",
-                };
-                match &f.value {
-                    Some(v) if matches!(f.op, FilterOp::Equals | FilterOp::NotEquals) => {
-                        format!("{} {op} {v}", f.column)
-                    }
-                    _ => format!("{} {op}", f.column),
-                }
-            })
-            .collect();
+        let conditions: Vec<String> = rules.filters.iter().map(filter_text).collect();
         parts.push(format!(
             "rows are skipped where {}",
             conditions.join(" or ")
@@ -251,7 +270,7 @@ pub(crate) fn rules_text(rules: &RowRules) -> Option<String> {
     if rules.match_on == MatchOn::ExternalId {
         parts.push("rows are matched on their external id".into());
     }
-    (!parts.is_empty()).then(|| format!("From the saved mapping: {}.", parts.join("; ")))
+    (!parts.is_empty()).then(|| format!("Row rules: {}.", parts.join("; ")))
 }
 
 /// What is wrong with, or missing from, a mapping.
@@ -354,6 +373,7 @@ pub(crate) fn run_signature(
     sheet: Option<&str>,
     columns: Option<&[ColumnPair]>,
     rules: &RowRules,
+    skip_unmatched_products: bool,
 ) -> String {
     let cols = columns.map(|c| {
         c.iter()
@@ -372,7 +392,8 @@ pub(crate) fn run_signature(
         cols,
         filters,
         rules.on_duplicate,
-        rules.match_on
+        rules.match_on,
+        skip_unmatched_products
     ])
     .to_string()
 }
@@ -486,6 +507,7 @@ struct Wizard {
     uploading: RwSignal<bool>,
     upload_error: RwSignal<Option<String>>,
     entities: RwSignal<Option<Result<Vec<ImportDescription>, String>>>,
+    languages: RwSignal<Vec<String>>,
     entity: RwSignal<Option<ImportDescription>>,
     sheet: RwSignal<Option<String>>,
     preview: RwSignal<Option<ImportPreview>>,
@@ -494,10 +516,12 @@ struct Wizard {
     saved: RwSignal<Vec<ImportMapping>>,
     saved_error: RwSignal<Option<String>>,
     fields: RwSignal<Vec<Option<String>>>,
-    /// Fixed values taken from a saved mapping (read-only here).
+    /// Fields supplied with a fixed value instead of a file column.
     fixed: RwSignal<Vec<ColumnPair>>,
-    /// The rules for rows taken from a saved mapping (read-only here).
     rules: RwSignal<RowRules>,
+    skip_unmatched_products: RwSignal<bool>,
+    filters_edited: StoredValue<bool>,
+    duplicates_edited: StoredValue<bool>,
     proposed_from: RwSignal<Option<String>>,
     proposed_fields: StoredValue<Option<Vec<Option<String>>>>,
     dry: RwSignal<RunState>,
@@ -523,6 +547,7 @@ impl Wizard {
             uploading: RwSignal::new(false),
             upload_error: RwSignal::new(None),
             entities: RwSignal::new(None),
+            languages: RwSignal::new(Vec::new()),
             entity: RwSignal::new(None),
             sheet: RwSignal::new(None),
             preview: RwSignal::new(None),
@@ -533,6 +558,9 @@ impl Wizard {
             fields: RwSignal::new(Vec::new()),
             fixed: RwSignal::new(Vec::new()),
             rules: RwSignal::new(RowRules::default()),
+            skip_unmatched_products: RwSignal::new(false),
+            filters_edited: StoredValue::new(false),
+            duplicates_edited: StoredValue::new(false),
             proposed_from: RwSignal::new(None),
             proposed_fields: StoredValue::new(None),
             dry: RwSignal::new(RunState::default()),
@@ -640,6 +668,7 @@ impl Wizard {
             self.sheet.get().as_deref(),
             cols.as_deref(),
             &self.sent_rules(),
+            self.skip_unmatched_products.get(),
         ))
     }
 
@@ -687,6 +716,9 @@ impl Wizard {
         self.fields.set(Vec::new());
         self.fixed.set(Vec::new());
         self.rules.set(RowRules::default());
+        self.skip_unmatched_products.set(false);
+        self.filters_edited.set_value(false);
+        self.duplicates_edited.set_value(false);
         self.proposed_from.set(None);
         self.dry.set(RunState::default());
         self.apply.set(RunState::default());
@@ -757,7 +789,7 @@ impl Wizard {
         );
     }
 
-    /// The person changed the columns since the last proposal.
+    /// The person changed the columns or their fixed values since the last proposal.
     fn edited(self) -> bool {
         let f = self.fields.get_untracked();
         if f.is_empty() {
@@ -784,6 +816,8 @@ impl Wizard {
         self.fields.set(fields);
         self.fixed.set(fixed);
         self.rules.set(rules);
+        self.filters_edited.set_value(false);
+        self.duplicates_edited.set_value(false);
         self.proposed_from.set(from);
     }
 
@@ -811,6 +845,9 @@ impl Wizard {
         self.fields.set(Vec::new());
         self.fixed.set(Vec::new());
         self.rules.set(RowRules::default());
+        self.skip_unmatched_products.set(false);
+        self.filters_edited.set_value(false);
+        self.duplicates_edited.set_value(false);
         self.proposed_from.set(None);
         self.dry.set(RunState::default());
         self.apply.set(RunState::default());
@@ -875,6 +912,8 @@ impl Wizard {
         self.fields.set(fields_from_mapping(&p.columns, &e, m));
         self.fixed.set(fixed_from_mapping(&e, m));
         self.rules.set(rules_from_mapping(m, &p.columns));
+        self.filters_edited.set_value(false);
+        self.duplicates_edited.set_value(false);
         self.proposed_from.set(Some(m.name.clone()));
     }
 
@@ -887,7 +926,43 @@ impl Wizard {
         self.proposed_from.set(None);
     }
 
-    /// Saves the current pairs under `name` (an existing mapping with that name is replaced).
+    fn set_fixed(self, field: &str, value: Option<&str>) {
+        self.fixed.update(|fixed| {
+            let index = fixed.iter().position(|p| p.field == field);
+            let pair = value.map(|value| ColumnPair {
+                column: None,
+                value: Some(value.into()),
+                field: field.into(),
+            });
+            match (index, pair) {
+                (Some(index), Some(pair)) => fixed[index] = pair,
+                (None, Some(pair)) => fixed.push(pair),
+                (Some(index), None) => {
+                    fixed.remove(index);
+                }
+                (None, None) => {}
+            }
+        });
+        // A late saved-mapping response must not replace a value entered for this file.
+        self.proposed_fields.set_value(None);
+        self.proposed_from.set(None);
+    }
+
+    fn edit_filters(self, edit: impl FnOnce(&mut Vec<RowFilter>)) {
+        self.rules.update(|rules| edit(&mut rules.filters));
+        self.filters_edited.set_value(true);
+        self.proposed_from.set(None);
+        self.proposed_fields.set_value(None);
+    }
+
+    fn set_duplicate_rule(self, rule: OnDuplicate) {
+        self.rules.update(|rules| rules.on_duplicate = rule);
+        self.duplicates_edited.set_value(true);
+        self.proposed_from.set(None);
+        self.proposed_fields.set_value(None);
+    }
+
+    /// Saves the current pairs and edited rules under `name`.
     fn save_mapping(self, name: String) {
         let Some(entity) = self
             .entity
@@ -904,14 +979,18 @@ impl Wizard {
                 .chain(self.fixed.get_untracked())
                 .collect::<Vec<_>>()
         });
+        let rules = self.sent_rules();
+        let is_new = !self
+            .saved
+            .with_untracked(|saved| saved.iter().any(|mapping| mapping.name == name));
         let body = MappingInput {
             entity,
             name: name.clone(),
             columns,
-            // This screen does not edit them: the server keeps what the mapping has.
-            filters: None,
-            on_duplicate: None,
-            match_on: None,
+            filters: (is_new || self.filters_edited.get_value()).then_some(rules.filters),
+            on_duplicate: (is_new || self.duplicates_edited.get_value())
+                .then_some(rules.on_duplicate),
+            match_on: is_new.then_some(rules.match_on),
         };
         spawn_api(
             self.ctx,
@@ -976,6 +1055,7 @@ impl Wizard {
             filters: rules.filters,
             on_duplicate: rules.on_duplicate,
             match_on: rules.match_on,
+            skip_unmatched_products: self.skip_unmatched_products.get_untracked(),
         };
         let gen = self.restart(dry);
         self.slot(dry).set(RunState {
@@ -1171,6 +1251,9 @@ fn JobOutcome(
         view! {
             <div data-target=format!("{prefix}-errors")>
                 <p role="alert" style="font-weight: 600;">{problems_text(total)}</p>
+                {(job.skipped > 0).then(|| view! {
+                    <p>"Skipped rows: " <span data-target=format!("{prefix}-count-skipped")>{job.skipped}</span></p>
+                })}
                 <ul style="max-height: 280px; overflow: auto; margin: 0; padding-left: var(--space-lg);">
                     {job.errors.iter().take(100).map(|e| {
                         let place = match &e.column {
@@ -1208,13 +1291,14 @@ fn JobOutcome(
                 "updated",
             ),
             ("Unchanged", job.unchanged, "unchanged"),
+            ("Skipped", job.skipped, "skipped"),
         ];
         view! {
             <p data-target=format!("{prefix}-done")>
                 {if planned { "No problems found. Nothing has been imported yet." } else { "Import complete" }}
             </p>
             <dl class="tc-form-grid" style="max-width: 360px; margin: 0;">
-                {rows.into_iter().map(|(label, n, key)| view! {
+                {rows.into_iter().filter(|(_, n, key)| *key != "skipped" || *n > 0).map(|(label, n, key)| view! {
                     <dt>{label}</dt>
                     <dd style="margin: 0; font-weight: 600; text-align: right;" data-target=format!("{prefix}-count-{key}")>{n}</dd>
                 }).collect_view()}
@@ -1390,12 +1474,308 @@ fn WhatStep(w: Wizard) -> impl IntoView {
 }
 
 #[component]
+fn FixedValues(w: Wizard, entity: ImportDescription) -> impl IntoView {
+    let mut columns = entity
+        .columns
+        .into_iter()
+        .filter(|column| !column.per_language)
+        .collect::<Vec<_>>();
+    if entity.external_refs {
+        for field in EXTERNAL_REF_FIELDS {
+            if !columns.iter().any(|column| column.name == field) {
+                columns.push(ImportColumn {
+                    name: field.into(),
+                    kind: ColumnKind::Text,
+                    required: false,
+                    per_language: false,
+                });
+            }
+        }
+    }
+    let fields = StoredValue::new(columns.clone());
+    let field = RwSignal::new(String::new());
+    let input = NodeRef::<leptos::html::Input>::new();
+    let is_date = move || {
+        field.with(|name| {
+            fields.with_value(|options| {
+                options
+                    .iter()
+                    .any(|c| &c.name == name && c.kind == ColumnKind::Date)
+            })
+        })
+    };
+    let on_submit = move |event: SubmitEvent| {
+        event.prevent_default();
+        let Some(input) = input.get_untracked() else {
+            return;
+        };
+        let value = input.value();
+        let value = value.trim();
+        let name = field.get_untracked();
+        if !name.is_empty() && !value.is_empty() {
+            w.set_fixed(&name, Some(value));
+            field.set(String::new());
+        }
+    };
+
+    view! {
+        <section aria-labelledby="admin-import-fixed-title" data-target="admin-import-fixed">
+            <h3 id="admin-import-fixed-title">"Fixed values"</h3>
+            <p class="tc-label">"Use a single value for every row when the field has no file column."</p>
+            <ul>
+                {move || w.fixed.get().into_iter().map(|pair| {
+                    let field = pair.field;
+                    let label = format!("{field} = {}", pair.value.unwrap_or_default());
+                    view! {
+                        <li>
+                            {label} " "
+                            <button type="button" class="tc-btn tc-btn-sm"
+                                aria-label=format!("Remove fixed value for {field}")
+                                on:click=move |_| w.set_fixed(&field, None)>
+                                "Remove"
+                            </button>
+                        </li>
+                    }
+                }).collect_view()}
+            </ul>
+            <form class="tc-toolbar" on:submit=on_submit>
+                <label class="tc-field">
+                    <span class="tc-label">"Field"</span>
+                    <select class="tc-select" data-target="admin-import-fixed-field" required
+                        prop:value=move || field.get()
+                        on:change=move |event| field.set(event_target_value(&event))>
+                        <option value="">"Choose a field"</option>
+                        {columns.into_iter().map(|column| {
+                            let name = column.name;
+                            let value = name.clone();
+                            view! { <option value=value>{name}</option> }
+                        }).collect_view()}
+                    </select>
+                </label>
+                <label class="tc-field">
+                    <span class="tc-label">"Value"</span>
+                    <input class="tc-input" data-target="admin-import-fixed-value" required
+                        node_ref=input
+                        type=move || if is_date() { "date" } else { "text" }
+                        min=move || is_date().then_some("0001-01-01")
+                        max=move || is_date().then_some("9999-12-31")
+                        disabled=move || field.with(String::is_empty)
+                        prop:value=move || field.with(|name| {
+                            w.fixed.with(|pairs| {
+                                pairs.iter().find(|p| &p.field == name).and_then(|p| p.value.clone()).unwrap_or_default()
+                            })
+                        })
+                    />
+                </label>
+                <button type="submit" class="tc-btn" data-target="admin-import-fixed-set"
+                    disabled=move || field.with(String::is_empty)>
+                    "Set fixed value"
+                </button>
+            </form>
+        </section>
+    }
+}
+
+#[component]
+fn RowRulesEditor(w: Wizard, headers: Vec<String>) -> impl IntoView {
+    let column = RwSignal::new(String::new());
+    let operation = RwSignal::new(FilterOp::Equals);
+    let value = RwSignal::new(String::new());
+    let suggestions = RwSignal::new(Vec::<String>::new());
+    let generation = StoredValue::new(0);
+    let takes_value = move || filter_takes_value(operation.get());
+    Effect::new(move |_| {
+        let request = bump(generation);
+        suggestions.set(Vec::new());
+        let chosen = column.get();
+        if chosen.is_empty() || !takes_value() {
+            return;
+        }
+        let Some(file_id) = w.file.with(|f| f.as_ref().map(|f| f.id)) else {
+            return;
+        };
+        let sheet = w.sheet.get();
+        spawn_api(
+            w.ctx,
+            move |client| async move {
+                client
+                    .import_file_column_values(file_id, sheet.as_deref(), &chosen, None, false)
+                    .await
+            },
+            move |result| {
+                if let Ok(values) = result {
+                    if is_current(generation, request) {
+                        set_alive(
+                            suggestions,
+                            values.values.into_iter().map(|v| v.value).collect(),
+                        );
+                    }
+                }
+            },
+        );
+    });
+
+    let add_filter = move |event: SubmitEvent| {
+        event.prevent_default();
+        let column = column.get_untracked();
+        let op = operation.get_untracked();
+        let supplied = value.get_untracked();
+        let comparison = filter_takes_value(op).then(|| supplied.trim().to_string());
+        if column.is_empty() || comparison.as_deref() == Some("") {
+            return;
+        }
+        w.edit_filters(|filters| {
+            filters.push(RowFilter {
+                column,
+                op,
+                value: comparison,
+            })
+        });
+        value.set(String::new());
+    };
+
+    view! {
+        <section aria-labelledby="admin-import-filters-title" data-target="admin-import-filters">
+            <h3 id="admin-import-filters-title">"Skip rows"</h3>
+            <p class="tc-label">"Rows matching any condition are skipped during check and import."</p>
+            <ul>
+                {move || w.rules.with(|rules| rules.filters.iter().enumerate().map(|(index, filter)| {
+                    view! {
+                        <li>
+                            {filter_text(filter)} " "
+                            <button type="button" class="tc-btn tc-btn-sm"
+                                data-target=format!("admin-import-filter-remove-{index}")
+                                aria-label=format!("Remove condition for {}", filter.column)
+                                on:click=move |_| w.edit_filters(|filters| { filters.remove(index); })>
+                                "Remove"
+                            </button>
+                        </li>
+                    }
+                }).collect_view())}
+            </ul>
+            <form class="tc-toolbar" on:submit=add_filter>
+                <label class="tc-field">
+                    <span class="tc-label">"File column"</span>
+                    <select class="tc-select" data-target="admin-import-filter-column" required
+                        prop:value=move || column.get()
+                        on:change=move |event| {
+                            column.set(event_target_value(&event));
+                            value.set(String::new());
+                        }>
+                        <option value="">"Choose a column"</option>
+                        {headers.into_iter().map(|header| {
+                            let value = header.clone();
+                            view! { <option value=value>{header}</option> }
+                        }).collect_view()}
+                    </select>
+                </label>
+                <label class="tc-field">
+                    <span class="tc-label">"Condition"</span>
+                    <select class="tc-select" data-target="admin-import-filter-operation"
+                        on:change=move |event| {
+                            let selected = event_target_value(&event);
+                            if let Some((op, _, _)) =
+                                FILTER_OPERATIONS.iter().find(|(_, key, _)| *key == selected)
+                            {
+                                if !filter_takes_value(*op) {
+                                    value.set(String::new());
+                                }
+                                operation.set(*op);
+                            }
+                        }>
+                        {FILTER_OPERATIONS.into_iter().map(|(_, key, label)| view! {
+                            <option value=key>{label}</option>
+                        }).collect_view()}
+                    </select>
+                </label>
+                <Show when=takes_value>
+                    <label class="tc-field">
+                        <span class="tc-label">"Value"</span>
+                        <input class="tc-input" data-target="admin-import-filter-value" required
+                            list="admin-import-filter-values" prop:value=move || value.get()
+                            on:input=move |event| value.set(event_target_value(&event)) />
+                    </label>
+                    <datalist id="admin-import-filter-values">
+                        {move || suggestions.get().into_iter().map(|value| view! {
+                            <option value=value></option>
+                        }).collect_view()}
+                    </datalist>
+                </Show>
+                <button type="submit" class="tc-btn" data-target="admin-import-add-filter">
+                    "Add condition"
+                </button>
+            </form>
+        </section>
+        <label class="tc-field">
+            <span class="tc-label">"Duplicate keys"</span>
+            <select class="tc-select" data-target="admin-import-on-duplicate"
+                prop:value=move || w.rules.with(|rules| match rules.on_duplicate {
+                    OnDuplicate::Error => "error",
+                    OnDuplicate::First => "first",
+                    OnDuplicate::Last => "last",
+                })
+                on:change=move |event| {
+                    let rule = match event_target_value(&event).as_str() {
+                        "first" => OnDuplicate::First,
+                        "last" => OnDuplicate::Last,
+                        _ => OnDuplicate::Error,
+                    };
+                    w.set_duplicate_rule(rule);
+                }>
+                <option value="error">"Report an error"</option>
+                <option value="first">"Keep the first row"</option>
+                <option value="last">"Keep the last row"</option>
+            </select>
+        </label>
+    }
+}
+
+#[component]
 fn MappingStep(w: Wizard) -> impl IntoView {
     let show_saved = RwSignal::new(false);
     let naming = RwSignal::new(Option::<String>::None);
     let overwrite = RwSignal::new(Option::<String>::None);
     let confirm_delete = RwSignal::new(Option::<Uuid>::None);
     let check = Memo::new(move |_| w.check());
+    let fixed_date = Signal::derive(move || {
+        w.fixed.with(|pairs| {
+            pairs
+                .iter()
+                .find(|pair| pair.field == "valid_from")
+                .and_then(|pair| pair.value.clone())
+        })
+    });
+    let price_books = Memo::new(move |_| {
+        if !w
+            .entity
+            .with(|entity| entity.as_ref().is_some_and(|e| e.key == "zone_prices"))
+        {
+            return None;
+        }
+        let preview = w.preview.get()?;
+        let name_column = preview
+            .columns
+            .iter()
+            .find(|column| column.trim().eq_ignore_ascii_case("pricebook_name"))?
+            .clone();
+        let fixed_zone = w.fixed.with(|pairs| {
+            pairs
+                .iter()
+                .find(|pair| pair.field == "zone")
+                .and_then(|pair| pair.value.clone())
+        });
+        let zone_column = w.fields.with(|fields| {
+            fields
+                .iter()
+                .position(|field| field.as_deref() == Some("zone"))
+                .and_then(|index| preview.columns.get(index).cloned())
+        });
+        if fixed_zone.is_some() == zone_column.is_some() {
+            return None;
+        }
+        let file_id = w.file.with(|file| file.as_ref().map(|file| file.id))?;
+        Some((file_id, w.sheet.get(), name_column, zone_column, fixed_zone))
+    });
 
     let on_name = move |ev: SubmitEvent| {
         ev.prevent_default();
@@ -1521,6 +1901,7 @@ fn MappingStep(w: Wizard) -> impl IntoView {
             {move || {
                 let Some(entity) = w.entity.get() else { return view! { <span></span> }.into_any() };
                 let Some(preview) = w.preview.get() else { return view! { <span></span> }.into_any() };
+                let languages = w.languages.get();
                 preview.columns.iter().enumerate().map(|(i, col)| {
                     let sample = preview
                         .rows
@@ -1537,12 +1918,13 @@ fn MappingStep(w: Wizard) -> impl IntoView {
                             if !c.per_language {
                                 return Some(c.clone());
                             }
-                            family_field(c, col).map(|name| ImportColumn {
+                            family_option(c, col, &languages).map(|name| ImportColumn {
                                 name,
                                 ..c.clone()
                             })
                         })
                         .collect();
+                    let offered: Vec<String> = options.iter().map(|c| c.name.clone()).collect();
                     let key_column = entity.key_column.clone();
                     let dup = move || {
                         let f = w.fields.with(|f| f.get(i).cloned().flatten());
@@ -1582,6 +1964,13 @@ fn MappingStep(w: Wizard) -> impl IntoView {
                                             </option>
                                         }
                                     }).collect_view()}
+                                    {move || {
+                                        let chosen = w.fields.with(|fields| fields.get(i).cloned().flatten());
+                                        chosen.filter(|name| !offered.contains(name)).map(|name| {
+                                            let value = name.clone();
+                                            view! { <option value=value selected=true>{name}</option> }
+                                        })
+                                    }}
                                 </select>
                                 {move || dup().map(|f| view! {
                                     <span class="tc-label" style="color: var(--error);">{format!("The field {f} is chosen for more than one column.")}</span>
@@ -1593,30 +1982,27 @@ fn MappingStep(w: Wizard) -> impl IntoView {
             }}
         </div>
         <p class="tc-label">"* Required for new records"</p>
+        {move || w.entity.get().map(|entity| view! { <FixedValues w entity /> })}
+        {move || w.preview.get().map(|preview| {
+            let headers = preview.columns;
+            view! { <RowRulesEditor w headers /> }
+        })}
+        {move || price_books.get().map(|(file_id, sheet, name_column, zone_column, fixed_zone)| {
+            view! {
+                <super::import_price_books::ImportPriceBooks file_id sheet name_column zone_column fixed_zone fixed_date />
+            }
+        })}
         <div role="status" aria-live="polite" data-target="admin-import-mapping-notes">
             {move || check.get().map(|c| {
                 let keys = c.missing_keys.join(", ");
-                let fixed = w.fixed.get();
                 view! {
                     {(!c.missing_keys.is_empty()).then(|| view! {
                         <p style="color: var(--error);" data-target="admin-import-key-missing">
-                            {format!("Choose a file column for the key field(s) {keys}: rows are matched on them.")}
+                            {format!("Choose a file column or fixed value for the key field(s) {keys}: rows are matched on them.")}
                         </p>
                     })}
                     {rules_text(&w.rules.get()).map(|text| view! {
                         <p data-target="admin-import-rules">{text}</p>
-                    })}
-                    {(!fixed.is_empty()).then(|| view! {
-                        <p data-target="admin-import-fixed">
-                            {format!(
-                                "Fixed values from the saved mapping: {}",
-                                fixed
-                                    .iter()
-                                    .map(|p| format!("{} = {}", p.field, p.value.clone().unwrap_or_default()))
-                                    .collect::<Vec<_>>()
-                                    .join(", ")
-                            )}
-                        </p>
                     })}
                     {c.duplicates.iter().map(|f| view! {
                         <p style="color: var(--error);">{format!("The field {f} is chosen for more than one column.")}</p>
@@ -1643,6 +2029,17 @@ fn CheckStep(w: Wizard) -> impl IntoView {
     };
     view! {
         <p>"Large files run in the background. You can leave this page: the job appears in the history."</p>
+        <Show when=move || w.entity.with(|entity| entity.as_ref().is_some_and(|e| e.key == "zone_prices"))>
+            <p>
+                <label>
+                    <input type="checkbox" data-target="admin-import-skip-unmatched-products"
+                        prop:checked=move || w.skip_unmatched_products.get()
+                        disabled=busy
+                        on:change=move |event| w.skip_unmatched_products.set(event_target_checked(&event)) />
+                    " Skip rows with unmatched product codes"
+                </label>
+            </p>
+        </Show>
         <div class="tc-toolbar">
             <button type="button" class="tc-btn tc-btn-primary" data-target="admin-import-run-check"
                 disabled=move || busy() || !w.mapping_ok()
@@ -1658,7 +2055,7 @@ fn CheckStep(w: Wizard) -> impl IntoView {
         })}
         <Show when=move || w.check_outdated()>
             <p role="status" style="color: var(--warning, var(--error));" data-target="admin-import-outdated">
-                "The file, entity, sheet or columns changed after this check. Run the check again."
+                "The import settings changed after this check. Run the check again."
             </p>
         </Show>
         {move || w.dry.with(|r| r.job.clone()).map(|job| view! {
@@ -2071,6 +2468,21 @@ pub fn ImportsSection() -> impl IntoView {
     provide_context(fb);
     let w = Wizard::new(ctx, fb);
     w.load_entities();
+    spawn_api(
+        ctx,
+        |client| async move { client.list_languages().await },
+        move |result| {
+            if let Ok(languages) = result {
+                set_alive(
+                    w.languages,
+                    languages
+                        .into_iter()
+                        .map(|language| language.code)
+                        .collect(),
+                );
+            }
+        },
+    );
     let history = RwSignal::new(false);
 
     let file_done = Signal::derive(move || w.file.with(Option::is_some));
@@ -2108,7 +2520,7 @@ pub fn ImportsSection() -> impl IntoView {
             </div>
             <FeedbackView fb prefix="admin-import" />
             <div style:display=move || if history.get() { "none" } else { "block" }>
-                <super::import_scripts::ImportScripts />
+                <super::import_scripts::ImportScripts history=history.read_only() />
             </div>
             <Show when=move || history.get()>
                 <JobHistory />
@@ -2248,31 +2660,44 @@ mod tests {
     fn signature_changes_with_every_setting() {
         let id = Uuid::nil();
         let none = RowRules::default();
-        let a = run_signature(id, "customers", None, None, &none);
-        assert_ne!(a, run_signature(id, "products", None, None, &none));
+        let a = run_signature(id, "customers", None, None, &none, false);
+        assert_ne!(a, run_signature(id, "products", None, None, &none, false));
         assert_ne!(
             a,
-            run_signature(id, "customers", Some("Sheet1"), None, &none)
+            run_signature(id, "customers", Some("Sheet1"), None, &none, false)
         );
         let pairs = [ColumnPair::column("A", "code")];
-        assert_ne!(a, run_signature(id, "customers", None, Some(&pairs), &none));
-        assert_eq!(a, run_signature(id, "customers", None, None, &none));
+        assert_ne!(
+            a,
+            run_signature(id, "customers", None, Some(&pairs), &none, false)
+        );
+        assert_eq!(a, run_signature(id, "customers", None, None, &none, false));
+        assert_ne!(
+            run_signature(id, "zone_prices", None, None, &none, false),
+            run_signature(id, "zone_prices", None, None, &none, true)
+        );
         // So do the rules for rows: a check for other ones does not allow the import.
         let filtered = RowRules {
             filters: vec![filter("city", FilterOp::Equals, Some("Gent"))],
             ..RowRules::default()
         };
-        assert_ne!(a, run_signature(id, "customers", None, None, &filtered));
+        assert_ne!(
+            a,
+            run_signature(id, "customers", None, None, &filtered, false)
+        );
         let last = RowRules {
             on_duplicate: OnDuplicate::Last,
             ..RowRules::default()
         };
-        assert_ne!(a, run_signature(id, "customers", None, None, &last));
+        assert_ne!(a, run_signature(id, "customers", None, None, &last, false));
         let external = RowRules {
             match_on: MatchOn::ExternalId,
             ..RowRules::default()
         };
-        assert_ne!(a, run_signature(id, "customers", None, None, &external));
+        assert_ne!(
+            a,
+            run_signature(id, "customers", None, None, &external, false)
+        );
     }
 
     fn filter(column: &str, op: FilterOp, value: Option<&str>) -> RowFilter {
@@ -2327,7 +2752,7 @@ mod tests {
             })
             .as_deref(),
             Some(
-                "From the saved mapping: rows are skipped where City is Gent or name is empty; \
+                "Row rules: rows are skipped where City is Gent or name is empty; \
                  of rows with the same key the first is used; rows are matched on their external id."
             )
         );
@@ -2389,6 +2814,17 @@ mod tests {
         assert_eq!(family_field(&family, " Name_FR "), Some("name_fr".into()));
         assert_eq!(family_field(&family, "name"), None);
         assert_eq!(family_field(&family, "name_fra"), None);
+        let languages = vec!["en".into(), "fr".into(), "nl".into()];
+        assert_eq!(
+            family_option(&family, " Product_name_EN ", &languages),
+            Some("name_en".into())
+        );
+        assert_eq!(
+            family_option(&family, "title_pricelist_nl", &languages),
+            Some("name_nl".into())
+        );
+        assert_eq!(family_option(&family, "description_xx", &languages), None);
+        assert_eq!(family_option(&family, "description", &languages), None);
         let header = [
             "code".to_string(),
             "name_it".to_string(),
@@ -2434,8 +2870,8 @@ mod tests {
         let id = Uuid::nil();
         let none = RowRules::default();
         assert_ne!(
-            run_signature(id, "customers", None, Some(&sent), &none),
-            run_signature(id, "customers", None, Some(&sent[..1]), &none)
+            run_signature(id, "customers", None, Some(&sent), &none, false),
+            run_signature(id, "customers", None, Some(&sent[..1]), &none, false)
         );
         // A fixed key counts as mapped; a field with both a column and a value is doubled.
         let c = check_mapping(&[some("name")], &[value("C1", "code")], &e);

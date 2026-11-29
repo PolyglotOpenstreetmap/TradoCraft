@@ -138,6 +138,7 @@ struct JobToRun {
     on_duplicate: OnDuplicate,
     #[sqlx(try_from = "String")]
     match_on: MatchOn,
+    skip_unmatched_products: bool,
 }
 
 /// Why a job could not be carried out: the text stored as its `message`.
@@ -167,7 +168,7 @@ impl From<sqlx::Error> for Failure {
 
 struct Finished {
     total_rows: usize,
-    /// Rows left out by the conditions of the job or by its duplicate rule.
+    /// Rows left out by conditions, the duplicate rule, or the unmatched-product rule.
     skipped: usize,
     report: ImportReport,
 }
@@ -190,7 +191,7 @@ pub async fn run_job(
 ) -> AppResult<()> {
     let job: JobToRun = sqlx::query_as(
         "SELECT entity, file_id, sheet, columns, dry_run, requested_by, filters, on_duplicate,
-                match_on
+                match_on, skip_unmatched_products
          FROM core.import_jobs
          WHERE id = $1 AND company_id = $2 AND status = 'running' AND claim_token = $3",
     )
@@ -319,14 +320,16 @@ async fn execute(
         .import_job(job_id)
         .claim(claim)
         .match_on(job.match_on)
+        .skip_unmatched_products(job.skip_unmatched_products)
         .progress(&sink);
     let result = entity.run(pool, user, &table, &options).await;
     // Nothing may write the row after the outcome has been written.
     writer.stop().await;
+    let report = result?;
     Ok(Finished {
-        total_rows,
-        skipped,
-        report: result?,
+        total_rows: total_rows - report.skipped,
+        skipped: skipped + report.skipped,
+        report,
     })
 }
 

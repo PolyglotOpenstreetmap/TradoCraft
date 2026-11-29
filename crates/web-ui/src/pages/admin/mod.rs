@@ -6,6 +6,7 @@ pub mod audit;
 pub mod company;
 mod dart_editor;
 pub mod identity;
+mod import_price_books;
 mod import_scripts;
 pub mod imports;
 pub mod languages;
@@ -235,7 +236,7 @@ pub fn AdminPage() -> impl IntoView {
                                 view! {
                                     <A
                                         href=crate::components::shell::app_href(&format!("/admin/{}", s.key()))
-                                        attr:class=move || if active() { "tc-inline-tab-btn tc-inline-tab-active" } else { "tc-inline-tab-btn" }
+                                        attr:class=move || if active() { "tc-inline-tab tc-inline-tab-active" } else { "tc-inline-tab" }
                                         attr:aria-current=move || active().then_some("page")
                                         attr:data-target=format!("admin-section-{}", s.key())
                                     >
