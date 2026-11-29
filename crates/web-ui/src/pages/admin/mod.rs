@@ -278,7 +278,8 @@ mod tests {
                 AdminSection::Users,
                 AdminSection::Modules,
                 AdminSection::Company,
-                AdminSection::Vat
+                AdminSection::Vat,
+                AdminSection::Scripts,
             ]
         );
         assert_eq!(
