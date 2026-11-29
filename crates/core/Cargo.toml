@@ -9,7 +9,7 @@ publish.workspace = true
 [dependencies]
 anyhow.workspace = true
 axum.workspace = true
-base64 = "0.22"
+base64 = "0.23"
 calamine.workspace = true
 quick-xml.workspace = true
 png = { version = "0.18", default-features = false }
