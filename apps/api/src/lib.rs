@@ -103,9 +103,38 @@ fn api() -> (Router<AppState>, OpenApiDoc) {
         .merge(tradocraft_chatter::router())
         .merge(tradocraft_imports::router())
         .merge(tradocraft_portal::router());
-    OpenApiRouter::with_openapi(ApiDoc::openapi())
+    let (router, mut doc) = OpenApiRouter::with_openapi(ApiDoc::openapi())
         .nest("/api/v1", v1)
-        .split_for_parts()
+        .split_for_parts();
+    // OpenAPI 3.1 requires response descriptions. Utoipa 6 omits empty strings.
+    for path in doc.paths.paths.values_mut() {
+        let operations = [
+            &mut path.get,
+            &mut path.put,
+            &mut path.post,
+            &mut path.delete,
+            &mut path.options,
+            &mut path.head,
+            &mut path.patch,
+            &mut path.trace,
+        ];
+        for operation in operations.into_iter().filter_map(Option::as_mut) {
+            for (status, response) in &mut operation.responses.responses {
+                let utoipa::openapi::RefOr::T(response) = response else {
+                    continue;
+                };
+                if response.description.is_empty() {
+                    response.description = status
+                        .parse::<axum::http::StatusCode>()
+                        .ok()
+                        .and_then(|code| code.canonical_reason())
+                        .unwrap_or("Response")
+                        .into();
+                }
+            }
+        }
+    }
+    (router, doc)
 }
 
 pub fn openapi() -> OpenApiDoc {
