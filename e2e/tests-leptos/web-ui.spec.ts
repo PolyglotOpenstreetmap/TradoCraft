@@ -154,6 +154,7 @@ test.describe('Leptos Web UI (/app)', () => {
     });
 
     await test.step('Tutorial Overlay: toggle, advance step, and open chapter map', async () => {
+      await page.goto('/app/home');
       await page.locator('[data-target="tutorial-toggle"]').click();
       const narrator = page.locator('[data-target="tutorial-narrator"]');
       await expect(narrator).toBeVisible();

@@ -11,6 +11,7 @@ use leptos_router::path;
 
 use crate::components::banners::{setup_worker_probe, spawn_environment_probe};
 use crate::components::chatter::setup_inbox_probe;
+use crate::components::portal_shell::{PortalShell, PublicShell};
 use crate::components::shell::AppShell;
 use crate::components::todo_widgets::setup_todo_counts_probe;
 use crate::pages::admin::AdminPage;
@@ -60,6 +61,13 @@ use crate::state::{apply_theme_to_dom, AppContext};
 pub fn App() -> impl IntoView {
     let ctx = AppContext::new();
     provide_context(ctx);
+    let initial_portal_base = ctx.draft_connection.with_untracked(|c| match c {
+        crate::api::ConnectionMode::Live(s) => s.base_url.clone(),
+        crate::api::ConnectionMode::MockDemo => String::new(),
+    });
+    provide_context(crate::components::portal_shell::PortalContext::new(
+        initial_portal_base,
+    ));
     // Interface texts at runtime (ADR 0101): load the chosen language's catalogue once signed in.
     let i18n = crate::i18n::I18n::new();
     provide_context(i18n);
@@ -121,6 +129,14 @@ pub fn App() -> impl IntoView {
                     }
                 />
                 <Route
+                    path=path!("/customers/mail-merge")
+                    view=|| view! {
+                        <AppShell>
+                            <crate::pages::mail_merge::MailMergePage />
+                        </AppShell>
+                    }
+                />
+                <Route
                     path=path!("/customers/:id")
                     view=|| view! {
                         <AppShell>
@@ -163,6 +179,14 @@ pub fn App() -> impl IntoView {
                     view=|| view! {
                         <AppShell>
                             <QuotationsPage />
+                        </AppShell>
+                    }
+                />
+                <Route
+                    path=path!("/favorites")
+                    view=|| view! {
+                        <AppShell>
+                            <crate::pages::favorites::FavoritesPage />
                         </AppShell>
                     }
                 />
@@ -251,6 +275,22 @@ pub fn App() -> impl IntoView {
                     }
                 />
                 <Route
+                    path=path!("/kb/documents")
+                    view=|| view! {
+                        <AppShell>
+                            <crate::pages::kb_extras::KbDocumentsPage />
+                        </AppShell>
+                    }
+                />
+                <Route
+                    path=path!("/kb/categories")
+                    view=|| view! {
+                        <AppShell>
+                            <crate::pages::kb_extras::KbCategoriesPage />
+                        </AppShell>
+                    }
+                />
+                <Route
                     path=path!("/kb/:id")
                     view=|| view! {
                         <AppShell>
@@ -261,9 +301,57 @@ pub fn App() -> impl IntoView {
                 <Route
                     path=path!("/portal")
                     view=|| view! {
-                        <AppShell>
+                        <PortalShell>
                             <PortalPage />
-                        </AppShell>
+                        </PortalShell>
+                    }
+                />
+                <Route
+                    path=path!("/portal/repairs")
+                    view=|| view! {
+                        <PortalShell>
+                            <crate::pages::portal_extras::PortalRepairsPage />
+                        </PortalShell>
+                    }
+                />
+                <Route
+                    path=path!("/portal/help")
+                    view=|| view! {
+                        <PortalShell>
+                            <crate::pages::portal_extras::PortalHelpPage />
+                        </PortalShell>
+                    }
+                />
+                <Route
+                    path=path!("/portal/profile")
+                    view=|| view! {
+                        <PortalShell>
+                            <crate::pages::portal_extras::PortalProfilePage />
+                        </PortalShell>
+                    }
+                />
+                <Route
+                    path=path!("/csat")
+                    view=|| view! {
+                        <PublicShell>
+                            <crate::pages::portal_extras::PublicCsatPage />
+                        </PublicShell>
+                    }
+                />
+                <Route
+                    path=path!("/csat/:token")
+                    view=|| view! {
+                        <PublicShell>
+                            <crate::pages::portal_extras::PublicCsatPage />
+                        </PublicShell>
+                    }
+                />
+                <Route
+                    path=path!("/unsubscribe")
+                    view=|| view! {
+                        <PublicShell>
+                            <crate::pages::portal_extras::PublicUnsubscribePage />
+                        </PublicShell>
                     }
                 />
                 <Route
@@ -279,6 +367,38 @@ pub fn App() -> impl IntoView {
                     view=|| view! {
                         <AppShell>
                             <AnswersPage />
+                        </AppShell>
+                    }
+                />
+                <Route
+                    path=path!("/helpdesk/settings")
+                    view=|| view! {
+                        <AppShell>
+                            <crate::pages::helpdesk_admin::HelpdeskSettingsPage />
+                        </AppShell>
+                    }
+                />
+                <Route
+                    path=path!("/helpdesk/calendar")
+                    view=|| view! {
+                        <AppShell>
+                            <crate::pages::helpdesk_admin::HelpdeskCalendarPage />
+                        </AppShell>
+                    }
+                />
+                <Route
+                    path=path!("/helpdesk/automation")
+                    view=|| view! {
+                        <AppShell>
+                            <crate::pages::helpdesk_admin::HelpdeskAutomationPage />
+                        </AppShell>
+                    }
+                />
+                <Route
+                    path=path!("/helpdesk/reports")
+                    view=|| view! {
+                        <AppShell>
+                            <crate::pages::helpdesk_admin::HelpdeskReportsPage />
                         </AppShell>
                     }
                 />

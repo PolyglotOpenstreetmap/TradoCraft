@@ -29,6 +29,9 @@ struct QuotationLineDraft {
     unit_price: String,
     vat_rate: String,
     customer_remark: String,
+    production_remark: String,
+    favorite_item_id: Option<Uuid>,
+    add_options: bool,
 }
 
 impl QuotationLineDraft {
@@ -42,6 +45,9 @@ impl QuotationLineDraft {
             unit_price: String::new(),
             vat_rate: String::new(),
             customer_remark: String::new(),
+            production_remark: String::new(),
+            favorite_item_id: None,
+            add_options: false,
         }
     }
 
@@ -59,6 +65,9 @@ impl QuotationLineDraft {
             },
             vat_rate: line.vat_rate.to_string(),
             customer_remark: line.customer_remark.clone(),
+            production_remark: line.production_remark.clone(),
+            favorite_item_id: line.favorite_item_id,
+            add_options: false,
         }
     }
 
@@ -88,6 +97,9 @@ impl QuotationLineDraft {
             unit_price,
             vat_rate,
             customer_remark: self.customer_remark.trim().to_string(),
+            production_remark: self.production_remark.trim().to_string(),
+            favorite_item_id: self.favorite_item_id,
+            add_options: self.add_options,
             ..QuotationLineInput::default()
         })
     }
@@ -529,6 +541,9 @@ pub fn QuotationsPage() -> impl IntoView {
                     </p>
                 </div>
                 <div class="tc-header-actions">
+                    <A href=crate::components::shell::app_href("/favorites") attr:class="tc-btn" attr:data-target="quotations-favorites-link">
+                        "Favorites"
+                    </A>
                     <button
                         type="button"
                         data-target="quotations-create"
@@ -1367,6 +1382,68 @@ pub fn QuotationsPage() -> impl IntoView {
                                                                                 }
                                                                             />
                                                                         </div>
+                                                                        <div class="tc-field tc-form-span-2">
+                                                                            <label class="tc-label">"Customer remark"</label>
+                                                                            <input
+                                                                                class="tc-input"
+                                                                                type="text"
+                                                                                placeholder="Customer-facing remark"
+                                                                                disabled={
+                                                                                    let tid_d = tid.clone();
+                                                                                    move || !read_quotation_tab(&open_tabs, &tid_d, QuotationTab::can_edit).unwrap_or(false)
+                                                                                }
+                                                                                prop:value={
+                                                                                    let tid_r = tid.clone();
+                                                                                    move || read_quotation_tab(&open_tabs, &tid_r, |t| {
+                                                                                        t.line_drafts.iter().find(|l| l.key == line_key).map(|l| l.customer_remark.clone()).unwrap_or_default()
+                                                                                    }).unwrap_or_default()
+                                                                                }
+                                                                                on:input={
+                                                                                    let tid_w = tid.clone();
+                                                                                    move |ev| {
+                                                                                        let v = event_target_value(&ev);
+                                                                                        update_quotation_tab(&open_tabs, &tid_w, |t| {
+                                                                                            if !t.can_edit() { return; }
+                                                                                            if let Some(l) = t.line_drafts.iter_mut().find(|l| l.key == line_key) {
+                                                                                                l.customer_remark = v;
+                                                                                            }
+                                                                                            t.dirty = true;
+                                                                                        });
+                                                                                    }
+                                                                                }
+                                                                            />
+                                                                        </div>
+                                                                        <div class="tc-field tc-form-span-2">
+                                                                            <label class="tc-label">"Production remark"</label>
+                                                                            <input
+                                                                                class="tc-input"
+                                                                                type="text"
+                                                                                placeholder="Internal production remark"
+                                                                                disabled={
+                                                                                    let tid_d = tid.clone();
+                                                                                    move || !read_quotation_tab(&open_tabs, &tid_d, QuotationTab::can_edit).unwrap_or(false)
+                                                                                }
+                                                                                prop:value={
+                                                                                    let tid_r = tid.clone();
+                                                                                    move || read_quotation_tab(&open_tabs, &tid_r, |t| {
+                                                                                        t.line_drafts.iter().find(|l| l.key == line_key).map(|l| l.production_remark.clone()).unwrap_or_default()
+                                                                                    }).unwrap_or_default()
+                                                                                }
+                                                                                on:input={
+                                                                                    let tid_w = tid.clone();
+                                                                                    move |ev| {
+                                                                                        let v = event_target_value(&ev);
+                                                                                        update_quotation_tab(&open_tabs, &tid_w, |t| {
+                                                                                            if !t.can_edit() { return; }
+                                                                                            if let Some(l) = t.line_drafts.iter_mut().find(|l| l.key == line_key) {
+                                                                                                l.production_remark = v;
+                                                                                            }
+                                                                                            t.dirty = true;
+                                                                                        });
+                                                                                    }
+                                                                                }
+                                                                            />
+                                                                        </div>
                                                                     </div>
 
                                                                     <div style="display: flex; justify-content: flex-end;">
@@ -1443,6 +1520,79 @@ pub fn QuotationsPage() -> impl IntoView {
                                             <strong>{format!("Total: {} {}", d.total, d.currency)}</strong>
                                         </div>
                                     })}
+
+                                    {move || {
+                                        let build_req = Signal::derive(move || {
+                                            tab_id_sv.with_value(|tid| {
+                                                read_quotation_tab(&open_tabs, tid, |t| {
+                                                    let cid = Uuid::parse_str(t.customer_id.trim())
+                                                        .map_err(|_| "Select a valid customer first.".to_string())?;
+                                                    let parsed_lines = t
+                                                        .line_drafts
+                                                        .iter()
+                                                        .enumerate()
+                                                        .map(|(i, l)| l.to_input(i))
+                                                        .collect::<Result<Vec<_>, _>>()?;
+                                                    let quote_date = (!t.quote_date.trim().is_empty())
+                                                        .then(|| {
+                                                            chrono::NaiveDate::parse_from_str(t.quote_date.trim(), "%Y-%m-%d")
+                                                                .map_err(|_| "Quote date must be YYYY-MM-DD.".to_string())
+                                                        })
+                                                        .transpose()?;
+                                                    Ok(tradocraft_api_client::PricingPreviewInput {
+                                                        customer_id: cid,
+                                                        lines: parsed_lines,
+                                                        quotation_id: t.quotation_id,
+                                                        delivery_country_code: (!t.delivery_country_code.trim().is_empty())
+                                                            .then(|| t.delivery_country_code.trim().to_string()),
+                                                        purpose: (!t.purpose.trim().is_empty())
+                                                            .then(|| t.purpose.trim().to_string()),
+                                                        quote_date,
+                                                        opportunity_id: t.detail.as_ref().and_then(|d| d.opportunity_id),
+                                                        vat_regime_override: t.detail.as_ref().filter(|d| d.customer_id == cid).and_then(|d| d.vat_regime_override.clone()),
+                                                        building_construction_year: t.detail.as_ref().and_then(|d| d.building_construction_year),
+                                                        power_grid_id: t.detail.as_ref().filter(|d| {
+                                                            t.delivery_country_code.trim()
+                                                                == d.delivery_country_code.as_deref().unwrap_or("")
+                                                        }).and_then(|d| d.power_grid_id),
+                                                        price_date: t.detail.as_ref().map(|d| d.price_date),
+                                                        ..Default::default()
+                                                    })
+                                                })
+                                                .unwrap_or_else(|| Err("Quotation tab not found.".to_string()))
+                                            })
+                                        });
+                                        let editable = tab_id_sv.with_value(|tid| read_quotation_tab(&open_tabs, tid, QuotationTab::is_editable)).unwrap_or(false);
+                                        editable.then(|| view! {
+                                            <crate::pages::quotation_extras::QuotationPricingPreview
+                                                build_request=build_req
+                                            />
+                                        })
+                                    }}
+
+                                    {move || {
+                                        let tid_up = tab_id_sv.get_value();
+                                        read_quotation_tab(&open_tabs, &tab_id_sv.get_value(), |t| t.detail.clone()).flatten().map(|d| view! {
+                                            <crate::pages::quotation_extras::QuotationDetailExtras
+                                                quotation_id=d.id
+                                                number=d.number.clone()
+                                                status=d.status
+                                                on_updated=Callback::new(move |updated: Quotation| {
+                                                    let mut next_tid = None;
+                                                    update_quotation_tab(&open_tabs, &tid_up, |tab| {
+                                                        tab.apply_quotation(&updated, None);
+                                                        if tab.tab_id != tid_up {
+                                                            next_tid = Some(tab.tab_id.clone());
+                                                        }
+                                                    });
+                                                    if let Some(nt) = next_tid {
+                                                        active_tab_id.set(Some(nt));
+                                                    }
+                                                    reload_nonce.update(|n| *n += 1);
+                                                })
+                                            />
+                                        })
+                                    }}
 
                                     <Show when=move || {
                                         read_quotation_tab(&open_tabs, &tab_id_ship_override, |t| {

@@ -3,7 +3,7 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 use tradocraft_api_client::portal::{
     ConfirmPortalOrder, LoginLinkInput, MessageInput, NewTicket, PortalOrder, PortalOrderDetail,
-    PortalProfile, PortalTicket, PortalTicketDetail, SessionInput,
+    PortalTicket, PortalTicketDetail, SessionInput,
 };
 use tradocraft_api_client::{Client, Session};
 use uuid::Uuid;
@@ -59,9 +59,13 @@ fn token_from_url_hash() -> Option<String> {
 #[component]
 pub fn PortalPage() -> impl IntoView {
     let ctx = expect_context::<AppContext>();
+    let portal = expect_context::<crate::components::portal_shell::PortalContext>();
     let (init_base, init_company) = default_portal_connection(&ctx);
 
-    let base_url = RwSignal::new(init_base);
+    let base_url = portal.base_url;
+    if base_url.get_untracked().is_empty() && !init_base.is_empty() {
+        base_url.set(init_base);
+    }
     let company_id_input = RwSignal::new(init_company);
 
     // Passwordless login-link + session exchange state
@@ -72,10 +76,10 @@ pub fn PortalPage() -> impl IntoView {
     let session_token_input = RwSignal::new(token_from_url_hash().unwrap_or_default());
     let session_busy = RwSignal::new(false);
 
-    let portal_token = RwSignal::new(Option::<String>::None);
-    let portal_profile = RwSignal::new(Option::<PortalProfile>::None);
+    let portal_token = portal.token;
+    let portal_profile = portal.profile;
     let auth_error = RwSignal::new(Option::<String>::None);
-    let session_gen = RwSignal::new(0_u64);
+    let session_gen = portal.session_gen;
 
     // Workspace data state
     let loading_data = RwSignal::new(false);
@@ -93,6 +97,7 @@ pub fn PortalPage() -> impl IntoView {
     let new_ticket_body = RwSignal::new(String::new());
     let creating_ticket = RwSignal::new(false);
     let reply_body = RwSignal::new(String::new());
+    let staged_attachments = RwSignal::new(Vec::<(Uuid, String)>::new());
     let sending_reply = RwSignal::new(false);
 
     let orders = RwSignal::new(Vec::<PortalOrder>::new());
@@ -101,6 +106,31 @@ pub fn PortalPage() -> impl IntoView {
     let order_gen = RwSignal::new(0_u64);
     let confirm_note = RwSignal::new(String::new());
     let confirming_order = RwSignal::new(false);
+
+    // Clear page-owned customer data whenever the portal session signs out.
+    Effect::new(move |_| {
+        let _ = session_gen.get();
+        if portal_token.get().is_none() {
+            orders.set(Vec::new());
+            selected_order.set(None);
+            tickets.set(Vec::new());
+            selected_ticket.set(None);
+            last_ticket_id.set(None);
+            new_ticket_subject.set(String::new());
+            new_ticket_body.set(String::new());
+            reply_body.set(String::new());
+            staged_attachments.set(Vec::new());
+            confirm_note.set(String::new());
+            creating_ticket.set(false);
+            sending_reply.set(false);
+            confirming_order.set(false);
+            loading_data.set(false);
+            loading_ticket.set(false);
+            loading_order.set(false);
+            portal_error.set(None);
+            portal_notice.set(None);
+        }
+    });
 
     let refresh_portal_data = move || {
         let Some(tok) = portal_token.get_untracked() else {
@@ -233,6 +263,7 @@ pub fn PortalPage() -> impl IntoView {
                 Ok(detail) => {
                     if last_ticket_id.get_untracked() != Some(detail.ticket.id) {
                         reply_body.set(String::new());
+                        staged_attachments.set(Vec::new());
                     }
                     last_ticket_id.set(Some(detail.ticket.id));
                     selected_ticket.set(Some(detail));
@@ -292,6 +323,7 @@ pub fn PortalPage() -> impl IntoView {
                     loading_ticket.set(false);
                     if last_ticket_id.get_untracked() != Some(detail.ticket.id) {
                         reply_body.set(String::new());
+                        staged_attachments.set(Vec::new());
                     }
                     last_ticket_id.set(Some(detail.ticket.id));
                     selected_ticket.set(Some(detail));
@@ -324,15 +356,21 @@ pub fn PortalPage() -> impl IntoView {
             return;
         };
 
+        let attachment_ids: Vec<Uuid> = staged_attachments
+            .get_untracked()
+            .into_iter()
+            .map(|(id, _)| id)
+            .collect();
         let base = base_url.get_untracked();
         let client = portal_client(&base, Some(&tok));
         sending_reply.set(true);
         portal_error.set(None);
         portal_notice.set(None);
         spawn_local(async move {
+            let sent_ids = attachment_ids.clone();
             let req = MessageInput {
                 body,
-                attachment_ids: Vec::new(),
+                attachment_ids,
             };
             let res = client.add_portal_ticket_message(ticket_id, &req).await;
             let session_active = session_gen.try_get_untracked() == Some(req_session)
@@ -346,6 +384,8 @@ pub fn PortalPage() -> impl IntoView {
                     if ticket_gen.try_get_untracked() == Some(req_ticket_gen) {
                         ticket_gen.update(|g| *g = g.wrapping_add(1));
                         reply_body.set(String::new());
+                        staged_attachments
+                            .update(|list| list.retain(|(id, _)| !sent_ids.contains(id)));
                         last_ticket_id.set(Some(detail.ticket.id));
                         selected_ticket.set(Some(detail));
                     }
@@ -735,6 +775,7 @@ pub fn PortalPage() -> impl IntoView {
 
                             {move || selected_order.get().map(|detail| {
                                 let ord = detail.order;
+                                let ord_id = ord.id;
                                 let lines = detail.lines;
                                 view! {
                                     <aside class="tc-card tc-detail-drawer" data-target="portal-order-detail">
@@ -822,6 +863,9 @@ pub fn PortalPage() -> impl IntoView {
                                                     </button>
                                                 </div>
                                             </div>
+                                        })}
+                                        {(!matches!(ord.status.as_str(), "cancelled" | "completed" | "closed")).then(|| view! {
+                                            <crate::pages::portal_extras::PortalOrderPriorityPanel order_id=ord_id />
                                         })}
                                     </aside>
                                 }
@@ -990,6 +1034,7 @@ pub fn PortalPage() -> impl IntoView {
                                 >
                                     {move || selected_ticket.get().map(|detail| {
                                         let ticket = detail.ticket;
+                                let tk_id = ticket.id;
                                         let messages = detail.messages;
                                         view! {
                                             <div class="tc-page-header" style="margin-bottom: 0;">
@@ -1065,6 +1110,24 @@ pub fn PortalPage() -> impl IntoView {
                                                     </button>
                                                 </div>
                                             </form>
+                                            <crate::pages::portal_extras::PortalTicketAttachmentsPanel
+                                                ticket_id=tk_id
+                                                on_uploaded=Callback::new(move |info: tradocraft_api_client::FileInfo| {
+                                                    staged_attachments.update(|list| list.push((info.id, info.filename)));
+                                                    refresh_gen.update(|g| *g = g.wrapping_add(1));
+                                                })
+                                            />
+                                            {move || (!staged_attachments.with(Vec::is_empty)).then(|| view! {
+                                                <div class="tc-chip-row" data-target="portal-staged-attachments">
+                                                    {staged_attachments.get().into_iter().map(|(fid, fname)| view! {
+                                                        <span class="tc-badge">
+                                                            {format!("Attached to next reply: {fname}")}
+                                                            <button type="button" class="tc-btn tc-btn-sm"
+                                                                on:click=move |_| staged_attachments.update(|l| l.retain(|(id, _)| *id != fid))>"×"</button>
+                                                        </span>
+                                                    }).collect_view()}
+                                                </div>
+                                            })}
                                         }
                                     })}
                                 </Show>

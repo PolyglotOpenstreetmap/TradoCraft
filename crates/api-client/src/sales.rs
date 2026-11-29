@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::client::Client;
+use crate::customer_details::GroupPage;
 use crate::error::ApiError;
 
 /// Lifecycle status of a quotation (`draft`, `sent`, `accepted`, `rejected`, `superseded`).
@@ -707,6 +708,59 @@ impl Client {
             .await
     }
 
+    /// Marks a sent quotation as rejected (`POST /api/v1/quotations/{id}/reject`).
+    pub async fn reject_quotation(&self, id: Uuid) -> Result<Quotation, ApiError> {
+        self.post_json(&format!("/api/v1/quotations/{id}/reject"), &())
+            .await
+    }
+
+    /// Creates a new quotation revision (`POST /api/v1/quotations/{id}/revise`).
+    pub async fn revise_quotation(
+        &self,
+        id: Uuid,
+        req: &ReviseInput,
+    ) -> Result<Quotation, ApiError> {
+        self.post_json(&format!("/api/v1/quotations/{id}/revise"), req)
+            .await
+    }
+
+    /// Downloads the quotation PDF (`GET /api/v1/quotations/{id}/pdf`).
+    pub async fn download_quotation_pdf(&self, id: Uuid) -> Result<Vec<u8>, ApiError> {
+        self.get_bytes(&format!("/api/v1/quotations/{id}/pdf"))
+            .await
+    }
+
+    /// Compares current quotation prices with live catalog prices
+    /// (`GET /api/v1/quotations/{id}/repricing`).
+    pub async fn get_quotation_repricing(&self, id: Uuid) -> Result<RepricingComparison, ApiError> {
+        self.get_json(&format!("/api/v1/quotations/{id}/repricing"), &())
+            .await
+    }
+
+    /// Groups quotations by a field (`GET /api/v1/quotations/groups`).
+    pub async fn quotation_groups(
+        &self,
+        params: &QuotationGroupsParams,
+    ) -> Result<GroupPage, ApiError> {
+        self.get_json("/api/v1/quotations/groups", params).await
+    }
+
+    /// Imports or updates a configured quotation (`POST /api/v1/quotations/configured`).
+    pub async fn create_configured_quotation(
+        &self,
+        req: &ConfiguredQuotationInput,
+    ) -> Result<ConfiguredImportResult, ApiError> {
+        self.post_json("/api/v1/quotations/configured", req).await
+    }
+
+    /// Previews live pricing, totals, warnings, and suggestions (`POST /api/v1/pricing/preview`).
+    pub async fn preview_pricing(
+        &self,
+        req: &PricingPreviewInput,
+    ) -> Result<PricingPreview, ApiError> {
+        self.post_json("/api/v1/pricing/preview", req).await
+    }
+
     /// Lists orders matching `params` (`GET /api/v1/orders`).
     pub async fn list_orders(&self, params: &ListOrdersParams) -> Result<OrderPage, ApiError> {
         self.get_json("/api/v1/orders", params).await
@@ -715,6 +769,82 @@ impl Client {
     /// Fetches the latest revision of an order by ID (`GET /api/v1/orders/{id}`).
     pub async fn get_order(&self, id: Uuid) -> Result<Order, ApiError> {
         self.get_json(&format!("/api/v1/orders/{id}"), &()).await
+    }
+
+    /// Updates a draft order (`PUT /api/v1/orders/{id}`).
+    pub async fn update_order(&self, id: Uuid, req: &OrderEditInput) -> Result<Order, ApiError> {
+        self.put_json(&format!("/api/v1/orders/{id}"), req).await
+    }
+
+    /// Cancels an order with a reason (`POST /api/v1/orders/{id}/cancel`).
+    pub async fn cancel_order(&self, id: Uuid, req: &CancelOrderInput) -> Result<Order, ApiError> {
+        self.post_json(&format!("/api/v1/orders/{id}/cancel"), req)
+            .await
+    }
+
+    /// Creates a new draft revision of an order (`POST /api/v1/orders/{id}/revisions`).
+    pub async fn create_order_revision(&self, id: Uuid) -> Result<Order, ApiError> {
+        self.post_json(&format!("/api/v1/orders/{id}/revisions"), &())
+            .await
+    }
+
+    /// Fetches a specific revision of an order (`GET /api/v1/orders/{id}/revisions/{revision}`).
+    pub async fn get_order_revision(&self, id: Uuid, revision: i32) -> Result<Order, ApiError> {
+        self.get_json(&format!("/api/v1/orders/{id}/revisions/{revision}"), &())
+            .await
+    }
+
+    /// Downloads the PDF for a specific order revision
+    /// (`GET /api/v1/orders/{id}/revisions/{revision}/pdf`).
+    pub async fn download_order_revision_pdf(
+        &self,
+        id: Uuid,
+        revision: i32,
+    ) -> Result<Vec<u8>, ApiError> {
+        self.get_bytes(&format!("/api/v1/orders/{id}/revisions/{revision}/pdf"))
+            .await
+    }
+
+    /// Updates order priority (`PUT /api/v1/orders/{id}/priority`).
+    pub async fn set_order_priority(
+        &self,
+        id: Uuid,
+        req: &PriorityInput,
+    ) -> Result<Order, ApiError> {
+        self.put_json(&format!("/api/v1/orders/{id}/priority"), req)
+            .await
+    }
+
+    /// Lists priority changes on an order (`GET /api/v1/orders/{id}/priority-history`).
+    pub async fn list_order_priority_history(
+        &self,
+        id: Uuid,
+    ) -> Result<Vec<PriorityChange>, ApiError> {
+        self.get_json(&format!("/api/v1/orders/{id}/priority-history"), &())
+            .await
+    }
+
+    /// Lists portal priority requests on an order (`GET /api/v1/orders/{id}/priority-requests`).
+    pub async fn list_order_priority_requests(
+        &self,
+        id: Uuid,
+    ) -> Result<Vec<PriorityRequest>, ApiError> {
+        self.get_json(&format!("/api/v1/orders/{id}/priority-requests"), &())
+            .await
+    }
+
+    /// Dismisses a priority request (`POST /api/v1/orders/{id}/priority-requests/{request_id}/dismiss`).
+    pub async fn dismiss_order_priority_request(
+        &self,
+        id: Uuid,
+        request_id: Uuid,
+        req: &DismissRequestInput,
+    ) -> Result<PriorityRequest, ApiError> {
+        self.post_json(
+            &format!("/api/v1/orders/{id}/priority-requests/{request_id}/dismiss"),
+            req,
+        )
+        .await
     }
 
     /// Sends the draft revision of an order (`POST /api/v1/orders/{id}/send`).
@@ -762,6 +892,225 @@ impl Client {
         self.post_json(&format!("/api/v1/shipping-requests/{id}/quote"), req)
             .await
     }
+}
+
+/// Pricing mode for quotation revision (`keep` or `current`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RevisionPricing {
+    Keep,
+    Current,
+}
+
+/// Request payload for `POST /api/v1/quotations/{id}/revise` (OpenAPI schema `ReviseInput`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReviseInput {
+    pub pricing: RevisionPricing,
+}
+
+/// Line comparison returned inside [`RepricingComparison`] (OpenAPI schema `RepricingLine`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RepricingLine {
+    pub position: i32,
+    pub product_code: String,
+    pub description: String,
+    pub quantity: Decimal,
+    pub non_discountable: bool,
+    pub price_on_request: bool,
+    pub price_is_indicative: bool,
+    pub old_list_unit_price: Decimal,
+    pub new_list_unit_price: Decimal,
+    pub old_rebate_percent: Decimal,
+    pub new_rebate_percent: Decimal,
+    pub old_line_total: Decimal,
+    pub new_line_total: Decimal,
+    pub difference: Decimal,
+    pub needs_confirmation: bool,
+}
+
+/// Comparison returned by `GET /api/v1/quotations/{id}/repricing`
+/// (OpenAPI schema `RepricingComparison`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RepricingComparison {
+    pub old_price_date: NaiveDate,
+    pub new_price_date: NaiveDate,
+    pub lines: Vec<RepricingLine>,
+    pub old_subtotal: Decimal,
+    pub new_subtotal: Decimal,
+    pub difference: Decimal,
+    #[serde(default)]
+    pub old_shipping_total: Option<Decimal>,
+    #[serde(default)]
+    pub shipping_requote_needed: bool,
+}
+
+/// Query parameters for `GET /api/v1/quotations/groups`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct QuotationGroupsParams {
+    pub group_by: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub q: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub status: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub customer_id: Option<Uuid>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub opportunity_id: Option<Uuid>,
+}
+
+/// Configured quotation line input (OpenAPI schema `ConfiguredLineInput`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ConfiguredLineInput {
+    pub code: String,
+    pub quantity: Decimal,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unit_price: Option<Decimal>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub section: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub comment: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub percent_of_parent: Option<Decimal>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub percent_base: Option<PercentBase>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub children: Vec<ConfiguredLineInput>,
+}
+
+/// Configured quotation import payload (OpenAPI schema `ConfiguredQuotationInput`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ConfiguredQuotationInput {
+    pub source: String,
+    pub external_ref: String,
+    pub customer_id: Uuid,
+    pub lines: Vec<ConfiguredLineInput>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delivery_country_code: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vat_regime_override: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub price_zone_code: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub building_construction_year: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub power_grid_id: Option<Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub purpose: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub valid_days: Option<i64>,
+    #[serde(default)]
+    pub notes: String,
+    #[serde(default)]
+    pub strict: bool,
+    #[serde(default)]
+    pub configuration: serde_json::Value,
+}
+
+/// Response of `POST /api/v1/quotations/configured` (OpenAPI schema `ConfiguredImportResult`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ConfiguredImportResult {
+    pub action: String,
+    pub quotation: Quotation,
+}
+
+/// Request payload for `POST /api/v1/pricing/preview` (OpenAPI schema `PricingPreviewInput`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PricingPreviewInput {
+    pub customer_id: Uuid,
+    pub lines: Vec<QuotationLineInput>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quotation_id: Option<Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub opportunity_id: Option<Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delivery_country_code: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vat_regime_override: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub building_construction_year: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clear_building_construction_year: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub power_grid_id: Option<Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub purpose: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quote_date: Option<NaiveDate>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub price_date: Option<NaiveDate>,
+}
+
+/// Live pricing preview response (OpenAPI schema `PricingPreview`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PricingPreview {
+    pub price_zone_code: String,
+    pub customer_discount_percent: Decimal,
+    #[serde(default)]
+    pub vat_regime: Option<String>,
+    #[serde(default)]
+    pub building_construction_year: Option<i32>,
+    pub quote_date: NaiveDate,
+    pub price_date: NaiveDate,
+    pub unconfirmed_lines: i32,
+    pub lines: Vec<QuotationLine>,
+    pub vat_groups: Vec<VatGroup>,
+    pub subtotal: Decimal,
+    pub vat_total: Decimal,
+    pub total: Decimal,
+    pub warnings: Vec<SalesWarning>,
+    pub suggestions: Vec<SalesSuggestion>,
+}
+
+/// Request payload for `POST /api/v1/orders/{id}/cancel` (OpenAPI schema `CancelOrderInput`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CancelOrderInput {
+    pub reason: String,
+}
+
+/// Request payload for `PUT /api/v1/orders/{id}/priority` (OpenAPI schema `PriorityInput`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PriorityInput {
+    pub priority: String,
+    pub reason: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_id: Option<Uuid>,
+}
+
+/// Priority change log entry (OpenAPI schema `PriorityChange`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PriorityChange {
+    pub id: Uuid,
+    pub old_priority: String,
+    pub new_priority: String,
+    pub reason: String,
+    pub changed_by: Uuid,
+    pub changed_by_name: String,
+    pub changed_at: DateTime<Utc>,
+}
+
+/// Portal priority change request on an order (OpenAPI schema `PriorityRequest`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PriorityRequest {
+    pub id: Uuid,
+    pub order_id: Uuid,
+    pub requested_priority: String,
+    pub message: String,
+    pub requested_by_contact_id: Uuid,
+    pub requested_by_name: String,
+    pub status: String,
+    pub created_at: DateTime<Utc>,
+    #[serde(default)]
+    pub resolved_at: Option<DateTime<Utc>>,
+    pub resolution_note: String,
+}
+
+/// Request payload for dismissing a priority request (OpenAPI schema `DismissRequestInput`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DismissRequestInput {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
 }
 
 /// Shipping quote request attached to a quotation (OpenAPI schema `ShippingRequest`).

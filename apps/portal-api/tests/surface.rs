@@ -509,20 +509,24 @@ async fn request_logs_do_not_record_link_tokens(db: PgPool) {
         .with_span_events(tracing_subscriber::fmt::format::FmtSpan::NEW)
         .with_writer(move || writer.clone())
         .finish();
-    let _guard = tracing::subscriber::set_default(subscriber);
+    use tracing::instrument::WithSubscriber;
 
     let secret = "tcu_secret-in-the-path";
-    let (status, _, _) = Call::new(
-        Method::GET,
-        &format!("/api/v1/mailing-unsubscribe/{secret}?x={secret}"),
-    )
-    .send(&app)
-    .await;
-    assert_eq!(status, StatusCode::NOT_FOUND);
-    let (status, _, _) = Call::new(Method::GET, &format!("/api/v1/no-such-route/{secret}"))
+    async {
+        let (status, _, _) = Call::new(
+            Method::GET,
+            &format!("/api/v1/mailing-unsubscribe/{secret}?x={secret}"),
+        )
         .send(&app)
         .await;
-    assert_eq!(status, StatusCode::NOT_FOUND);
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        let (status, _, _) = Call::new(Method::GET, &format!("/api/v1/no-such-route/{secret}"))
+            .send(&app)
+            .await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+    }
+    .with_subscriber(subscriber)
+    .await;
 
     let text = String::from_utf8(logs.0.lock().unwrap().clone()).unwrap();
     assert!(

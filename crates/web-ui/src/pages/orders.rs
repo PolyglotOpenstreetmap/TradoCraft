@@ -370,7 +370,7 @@ pub fn OrdersPage() -> impl IntoView {
                                     >
                                         <For
                                             each=move || items.get()
-                                            key=|o| (o.id, o.current_revision, o.status.clone(), o.total)
+                                            key=|o| (o.id, o.current_revision, o.status.clone(), o.priority.clone(), o.total)
                                             children=move |summary| {
                                                 let open_summary = summary.clone();
                                                 let row_tab_id = format!("order:{}", summary.id);
@@ -779,6 +779,23 @@ pub fn OrdersPage() -> impl IntoView {
                                         />
                                     </div>
                                 </Show>
+
+                                <crate::pages::order_extras::OrderDetailExtras
+                                    order=Signal::derive(move || {
+                                        tab_id_sv.with_value(|tid| read_order_tab(&open_tabs, tid, |t| t.detail.clone()).flatten())
+                                    })
+                                    on_updated=Callback::new(move |updated: Order| {
+                                        tab_id_sv.with_value(|tid| {
+                                            update_order_tab(&open_tabs, tid, |tab| {
+                                                if !tab.busy {
+                                                    tab.op_gen = tab.op_gen.wrapping_add(1);
+                                                    tab.apply_order(&updated, None);
+                                                }
+                                            });
+                                        });
+                                        reload_nonce.update(|n| *n += 1);
+                                    })
+                                />
 
                                 <crate::pages::inventory::order_stock_panel::OrderStockPanel
                                     order_id=Signal::derive(move || {

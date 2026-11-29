@@ -8,6 +8,7 @@ use std::future::Future;
 use leptos::ev::SubmitEvent;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
+use leptos_router::components::A;
 use tradocraft_api_client::kb::{
     KbCategory, KbEntry, KbEntryInput, KbEntrySummary, KbEntryText, ListKbEntriesParams,
     KB_LANGUAGES, KB_VISIBILITIES,
@@ -575,6 +576,8 @@ pub fn KbStaff() -> impl IntoView {
                         </p>
                     </div>
                     <div class="tc-header-actions">
+                        <A href=crate::components::shell::app_href("/kb/documents") attr:class="tc-btn tc-btn-sm" attr:data-target="kb-documents-link">"Document Library"</A>
+                        <A href=crate::components::shell::app_href("/kb/categories") attr:class="tc-btn tc-btn-sm" attr:data-target="kb-categories-link">"Categories"</A>
                         <Show when=move || can_write.get()>
                             <button
                                 type="button"
@@ -1035,6 +1038,12 @@ fn reader_view(
                     </div>
                 }
             })}
+            <Show when=move || can_write.get() && ui.active.with(Option::is_some)>
+                <crate::pages::kb_extras::KbEntryExtras
+                    active=ui.active
+                    reload=ui.reload
+                />
+            </Show>
         </aside>
     }
 }

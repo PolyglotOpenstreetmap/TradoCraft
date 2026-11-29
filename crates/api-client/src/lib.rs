@@ -11,21 +11,26 @@ pub mod chatter;
 pub mod client;
 pub mod configurator;
 pub mod customer_billing;
+pub mod customer_details;
 pub mod customers;
 pub mod delivery;
 pub mod engineering;
 pub mod error;
+pub mod favorites;
 pub mod field;
 pub mod finance;
 pub mod helpdesk;
+pub mod helpdesk_admin;
 pub mod identity;
 pub mod imports;
 pub mod inventory;
 pub mod kb;
+pub mod kb_admin;
 pub mod mrp;
 pub mod opportunities;
 pub mod planning;
 pub mod portal;
+pub mod portal_extras;
 pub mod price_lists;
 pub mod price_zones;
 pub mod production;
@@ -66,6 +71,13 @@ pub use customer_billing::{
     RebateRateReview, RebateSchedule, RebateScheduleInput, RebateSettings, RebateTier,
     RebateWording,
 };
+pub use customer_details::{
+    ClosureInput, Contact, ContactEmail, ContactInput, ContactPhone, CustomerCounts,
+    CustomerExportParams, CustomerGroupsParams, CustomerRebate, DeliveryCheck, GroupCount,
+    GroupPage, ListClosuresParams, ListContactsParams, MailMergeDraft, MailMergePreview,
+    MailMergeRecipient, MailingDelivery, MailingOptOut, MailingOptOutInput, PhoneInput,
+    RebateInput,
+};
 pub use customers::{
     CreateCustomerRequest, Customer, CustomerInput, CustomerPage, ListCustomersParams,
     UpdateCustomerRequest,
@@ -77,6 +89,10 @@ pub use delivery::{
     SerialUnitParams, ShipDeliveryInput, UpdateDeliveryInput,
 };
 pub use error::{ApiError, ErrorBody};
+pub use favorites::{
+    Favorite, FavoriteInput, FavoriteItem, FavoriteItemInput, FavoriteRemark, FavoriteRemarkInput,
+    FavoriteSummary, ListFavoritesParams,
+};
 pub use field::{
     CompleteInput, ContractDetail, ContractInput, ContractSummary, CustomerEquipment,
     DeclinedInput, DoneInput, EquipmentInput, EquipmentJob, FieldTechnician, Job, JobDetail,
@@ -96,6 +112,18 @@ pub use helpdesk::{
     ListTicketsParams, NoteInput, PreparedAnswer, ReplyInput, TagInput, TargetState, TicketArticle,
     TicketDetail, TicketPage, TicketReader, TicketSla, TicketStatusInput, TicketSummary,
     TicketTimeEntries, TicketTimeEntry, TicketWatcher, TimeEntryInput, UpdateTicketInput,
+};
+pub use helpdesk_admin::{
+    AddChecklistItemInput, ApplyTemplateInput, AutomationDryRun, AutomationRule,
+    AutomationRuleInput, BusinessCalendar, CalendarInput, CallInput, ChecklistItem,
+    ChecklistTemplate, ChecklistTemplateInput, ChecklistTemplateItem, ChecklistTemplateItemInput,
+    CsatStats, DelegateInput, DryRunInput, DurationStats, HelpdeskCountRow, HelpdeskReport,
+    HelpdeskReportParams, HelpdeskSettings, HelpdeskWorkingHours, Holiday, HolidayInput, LeadInput,
+    LinkInput, LinkedTicket, Mailbox, MailboxInput, MassUpdateInput, MassUpdateItem,
+    MassUpdateResult, MergeInput, PresenceEntry, PresenceInput, RenderedKbEntry, RuleAction,
+    RuleConditions, RuleOrder, RuleOutcome, SlaNoticeRule, SlaNoticeSettings, SlaPoliciesInput,
+    SlaPolicy, SlaStats, SplitInput, SuggestedAnswer, TagCount, TeamBreaches, TicketLinks, TimeRow,
+    TimelineItem, UpdateChecklistItemInput, VolumePoint, WatcherInput,
 };
 pub use identity::{
     BindingResult, IdentityProviderInfo, IdentityProviderInput, IdentityProviderTest,
@@ -127,6 +155,10 @@ pub use portal::{
     PortalProfile, PortalSession, PortalTicket, PortalTicketDetail, ReaderCategory, ReaderEntry,
     ReaderImage, ReaderLink, ReaderSummary, SessionInput,
 };
+pub use portal_extras::{
+    AnnounceRepair, CsatInfo, CsatInput, KbVote, NewPriorityRequest, PortalPhoto, PortalRepair,
+    PortalRepairDetail, ProfileInput, UnsubscribeInfo,
+};
 pub use price_lists::{
     ExportPlanEntry, ExportPlanParams, ImportShortPosition, ImportTitleConflict, PerChapterParams,
     PriceList, PriceListExport, PriceListExportInput, PriceListGroup, PriceListGroupInput,
@@ -148,12 +180,16 @@ pub use repairs::{
     SerialUnitRef, WarrantyOverrideInput,
 };
 pub use sales::{
+    CancelOrderInput, ConfiguredImportResult, ConfiguredLineInput, ConfiguredQuotationInput,
     ConfirmOrderInput, ConfirmOrderRequest, ConvertInput, ConvertQuotationRequest,
-    CreateQuotationRequest, ListOrdersParams, ListQuotationsParams, ListShippingRequestsParams,
-    MarkShippingRequestedInput, Order, OrderEditInput, OrderLine, OrderLineEdit, OrderPage,
-    OrderRevisionInfo, OrderSummary, PercentBase, Quotation, QuotationInput, QuotationLine,
-    QuotationLineInput, QuotationPage, QuotationStatus, QuotationSummary, SalesSuggestion,
-    SalesWarning, ShippingQuoteInput, ShippingRequest, UpdateQuotationRequest, VatGroup,
+    CreateQuotationRequest, DismissRequestInput, ListOrdersParams, ListQuotationsParams,
+    ListShippingRequestsParams, MarkShippingRequestedInput, Order, OrderEditInput, OrderLine,
+    OrderLineEdit, OrderPage, OrderRevisionInfo, OrderSummary, PercentBase, PricingPreview,
+    PricingPreviewInput, PriorityChange, PriorityInput, PriorityRequest, Quotation,
+    QuotationGroupsParams, QuotationInput, QuotationLine, QuotationLineInput, QuotationPage,
+    QuotationStatus, QuotationSummary, RepricingComparison, RepricingLine, ReviseInput,
+    RevisionPricing, SalesSuggestion, SalesWarning, ShippingQuoteInput, ShippingRequest,
+    UpdateQuotationRequest, VatGroup,
 };
 pub use setup::{AdminSummary, BootstrapRequest, BootstrapResult, ProvisionSpec, SetupStatus};
 pub use suppliers::{
