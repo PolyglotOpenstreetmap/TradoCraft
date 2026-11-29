@@ -8,7 +8,7 @@ import 'column_value.dart';
 
 part 'column_values.g.dart';
 
-/// The distinct non-empty values of a file column, in order of first appearance.
+/// Distinct values or value-label pairs, in order of first appearance.
 @JsonSerializable()
 class ColumnValues {
   const ColumnValues({
@@ -18,7 +18,7 @@ class ColumnValues {
   
   factory ColumnValues.fromJson(Map<String, Object?> json) => _$ColumnValuesFromJson(json);
   
-  /// More than 500 distinct values: only the first 500 are listed.
+  /// More than 500 distinct entries: only the first 500 are listed.
   final bool truncated;
   final List<ColumnValue> values;
 

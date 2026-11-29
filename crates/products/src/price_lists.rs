@@ -943,6 +943,30 @@ async fn replace_zones(
     Path(id): Path<Uuid>,
     Json(input): Json<Vec<PriceListZoneInput>>,
 ) -> AppResult<Json<PriceList>> {
+    write_zones(state, user, id, input, false).await
+}
+
+/// Assigns zones to a price list that still has none.
+#[utoipa::path(post, path = "/price-lists/{id}/zones", tag = "products", params(("id" = Uuid, Path)),
+    request_body = Vec<PriceListZoneInput>,
+    responses((status = 200, body = PriceList), (status = 404, body = ErrorBody),
+        (status = 409, body = ErrorBody), (status = 422, body = ErrorBody)))]
+async fn initialize_zones(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path(id): Path<Uuid>,
+    Json(input): Json<Vec<PriceListZoneInput>>,
+) -> AppResult<Json<PriceList>> {
+    write_zones(state, user, id, input, true).await
+}
+
+async fn write_zones(
+    state: AppState,
+    user: CurrentUser,
+    id: Uuid,
+    input: Vec<PriceListZoneInput>,
+    require_empty: bool,
+) -> AppResult<Json<PriceList>> {
     user.require(Permission::PriceListsWrite)?;
     // The company's languages, plus those the list already publishes in (so a language that was
     // removed from the company does not block saving the zones it is still on).
@@ -970,6 +994,19 @@ async fn replace_zones(
     }
     let mut tx = state.db.begin().await?;
     lock_list(&mut tx, user.company_id, id).await?;
+    if require_empty {
+        let has_zones: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM pricing.price_list_zones WHERE price_list_id = $1)",
+        )
+        .bind(id)
+        .fetch_one(&mut *tx)
+        .await?;
+        if has_zones {
+            return Err(AppError::Conflict(
+                "this price list already has zones".into(),
+            ));
+        }
+    }
     let ids: Vec<Uuid> = zones.iter().map(|(z, _)| *z).collect();
     let known: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM pricing.price_zones WHERE company_id = $1 AND id = ANY($2)",
@@ -2318,7 +2355,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(update_group, delete_group))
         .routes(routes!(list_items, create_item))
         .routes(routes!(update_item, delete_item))
-        .routes(routes!(replace_zones))
+        .routes(routes!(replace_zones, initialize_zones))
         .routes(routes!(list_exports, create_export))
         .routes(routes!(create_per_chapter_exports))
         .routes(routes!(update_export, delete_export))

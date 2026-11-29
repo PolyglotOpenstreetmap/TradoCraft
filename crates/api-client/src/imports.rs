@@ -567,21 +567,21 @@ mod tests {
     }
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Deserialize)]
 pub struct ImportScript {
     pub id: String,
     pub label: String,
     pub inputs: Vec<ImportScriptField>,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Deserialize)]
 pub struct ImportScriptField {
     pub key: String,
     pub label: String,
     pub kind: ImportScriptInputKind,
 }
 
-#[derive(Debug, Clone, Copy, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ImportScriptInputKind {
     File,

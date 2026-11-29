@@ -23,6 +23,7 @@ CreateJob _$CreateJobFromJson(Map<String, dynamic> json) => CreateJob(
       ? null
       : OnDuplicate.fromJson(json['on_duplicate'] as String),
   sheet: json['sheet'] as String?,
+  skipUnmatchedProducts: json['skip_unmatched_products'] as bool?,
 );
 
 Map<String, dynamic> _$CreateJobToJson(CreateJob instance) => <String, dynamic>{
@@ -34,4 +35,5 @@ Map<String, dynamic> _$CreateJobToJson(CreateJob instance) => <String, dynamic>{
   'match_on': ?instance.matchOn,
   'on_duplicate': ?instance.onDuplicate,
   'sheet': ?instance.sheet,
+  'skip_unmatched_products': ?instance.skipUnmatchedProducts,
 };

@@ -236,7 +236,9 @@ async fn create_lists(
             )));
         }
         if list.zones.is_empty() {
-            client.set_price_list_zones(list.id, &zones).await?;
+            client
+                .set_price_list_zones_if_empty(list.id, &zones)
+                .await?;
         }
     }
     lists = client.list_price_lists().await?;

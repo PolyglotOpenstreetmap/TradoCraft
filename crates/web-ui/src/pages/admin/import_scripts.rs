@@ -44,7 +44,7 @@ pub(super) fn ImportScripts(history: ReadSignal<bool>) -> impl IntoView {
     });
     view! {
         <FeedbackView fb prefix="import-scripts" />
-        <For each=move || scripts.get() key=|script| script.id.clone()
+        <For each=move || scripts.get() key=|script| script.clone()
             children=|script| view! { <ScriptForm script /> } />
     }
 }

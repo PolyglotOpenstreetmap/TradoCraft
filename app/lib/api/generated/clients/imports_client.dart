@@ -87,12 +87,15 @@ abstract class ImportsClient {
   ///
   /// [label] - Another file column: each value gets the first non-empty cell of it on a row with that.
   /// value, e.g. a name to propose for a code.
+  ///
+  /// [groupByLabel] - Return one entry per distinct pair, including pairs whose label cell is empty.
   @GET('/api/v1/imports/files/{id}/values')
   Future<ColumnValues> importFileColumnValues({
     @Path('id') required String id,
     @Query('column') required String column,
     @Query('sheet') String? sheet,
     @Query('label') String? label,
+    @Query('group_by_label') bool? groupByLabel,
   });
 
   /// The runs of the company, newest first.

@@ -205,12 +205,14 @@ class _ImportsClient implements ImportsClient {
     required String column,
     String? sheet,
     String? label,
+    bool? groupByLabel,
   }) async {
     final _extra = <String, dynamic>{};
     final queryParameters = <String, dynamic>{
       r'column': column,
       r'sheet': sheet,
       r'label': label,
+      r'group_by_label': groupByLabel,
     };
     queryParameters.removeWhere((k, v) => v == null);
     final _headers = <String, dynamic>{};

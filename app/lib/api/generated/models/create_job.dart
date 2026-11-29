@@ -22,6 +22,7 @@ class CreateJob {
     this.matchOn,
     this.onDuplicate,
     this.sheet,
+    this.skipUnmatchedProducts,
   });
   
   factory CreateJob.fromJson(Map<String, Object?> json) => _$CreateJobFromJson(json);
@@ -54,6 +55,10 @@ class CreateJob {
   /// The sheet of a workbook; the first one when absent.
   @JsonKey(includeIfNull: false)
   final String? sheet;
+
+  /// For Zone prices only, omit rows that refer to a product code that is not in TradoCraft.
+  @JsonKey(includeIfNull: false,name: 'skip_unmatched_products')
+  final bool? skipUnmatchedProducts;
 
   Map<String, Object?> toJson() => _$CreateJobToJson(this);
 }
