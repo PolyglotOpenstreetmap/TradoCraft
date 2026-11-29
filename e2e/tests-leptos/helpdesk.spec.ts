@@ -48,6 +48,16 @@ test('Helpdesk: find, create, assign, note, reply with attachment, close and reo
     await expect(page.locator('[data-target="ticket-owner-badge"]')).toContainText('Admin User');
   });
 
+  await test.step('recover separate reply and note drafts after a reload', async () => {
+    await page.locator('[data-target="ticket-note-body"]').fill(note);
+    await page.locator('[data-target="ticket-reply-body"]').fill(reply);
+    await reloadAndReturn(page, 'nav-helpdesk', /\/app\/helpdesk$/);
+    await search(subject);
+    await row(inbound.ticket_number).click();
+    await expect(page.locator('[data-target="ticket-note-body"]')).toHaveValue(note);
+    await expect(page.locator('[data-target="ticket-reply-body"]')).toHaveValue(reply);
+  });
+
   await test.step('add an internal note', async () => {
     await page.locator('[data-target="ticket-note-body"]').fill(note);
     await page.locator('[data-target="ticket-note-submit"]').click();
@@ -96,6 +106,8 @@ test('Helpdesk: find, create, assign, note, reply with attachment, close and reo
     await reloadAndReturn(page, 'nav-helpdesk', /\/app\/helpdesk$/);
     await search(subject);
     await row(inbound.ticket_number).click();
+    await expect(page.locator('[data-target="ticket-note-body"]')).toHaveValue('');
+    await expect(page.locator('[data-target="ticket-reply-body"]')).toHaveValue('');
     const articles = page.locator('[data-target="ticket-articles"]');
     await expect(articles).toContainText(note);
     await expect(articles).toContainText(reply);

@@ -30,6 +30,11 @@ def schema_ref_name(node):
         inner = schema_ref_name(node["items"])
         if inner:
             return f"[{inner}]"
+    variants = node.get("oneOf", [])
+    if len(variants) == 2 and {"type": "null"} in variants:
+        inner = next(variant for variant in variants if variant != {"type": "null"})
+        if name := schema_ref_name(inner):
+            return f"{name}?"
     return None
 
 def check_path(
@@ -255,6 +260,10 @@ endpoints = [
     ("/api/v1/me", "get", None, None, "Me"),
     ("/api/v1/me/preferences", "get", None, None, "UserPreferences"),
     ("/api/v1/me/preferences", "put", None, "UserPreferences", "UserPreferences"),
+    ("/api/v1/me/editor-drafts/{kind}/{id}", "get", None, None, "EditorDraft?"),
+    ("/api/v1/me/editor-drafts/{kind}/{id}", "put", None, "SaveEditorDraft", ""),
+    ("/api/v1/me/editor-drafts/{kind}/{id}/{revision}", "delete", None, None, ""),
+    ("/api/v1/kb/entries/{id}", "put", ["expected_updated_at"], "EntryInput", "Entry"),
     # Products
     (
         "/api/v1/products",

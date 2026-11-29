@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use leptos::ev::SubmitEvent;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -13,6 +15,7 @@ use uuid::Uuid;
 
 use crate::api::{ApiClient, ConnectionMode, Customer, ListCustomersParams, WebApiClient};
 use crate::components::async_ops::live_client;
+use crate::components::editor_drafts::DraftLocation;
 use crate::components::files::{begin_file_read_validated, format_file_size, save_file};
 use crate::pages::{opt_trimmed, parse_i32, parse_uuid};
 use crate::state::AppContext;
@@ -295,6 +298,97 @@ fn read_ticket_tab<R>(
     tabs.with(|list| list.iter().find(|t| t.tab_id == tab_id).map(f))
 }
 
+type OpenTicketDrafts = HashMap<(u64, &'static str), (serde_json::Value, DraftLocation)>;
+
+fn watch_ticket_drafts(ctx: AppContext, tabs: RwSignal<Vec<TicketTab>>) {
+    Effect::new(move |previous: Option<OpenTicketDrafts>| {
+        let Some(session) = ctx.session.get() else {
+            return HashMap::new();
+        };
+        let mut previous = previous.unwrap_or_default();
+        let mut current = HashMap::new();
+        for tab in tabs.get() {
+            let Some(ticket) = tab.current_ticket() else {
+                continue;
+            };
+            for (kind, content, permission) in [
+                (
+                    "ticket_reply",
+                    serde_json::json!([tab.reply_subject, tab.reply_body]),
+                    "helpdesk.reply",
+                ),
+                (
+                    "ticket_note",
+                    serde_json::json!([tab.note_body]),
+                    "helpdesk.write",
+                ),
+            ] {
+                if !session.me.has_permission(permission) {
+                    continue;
+                }
+                let Some(location) = DraftLocation::new(&session, kind, ticket.id) else {
+                    continue;
+                };
+                let key = (tab.instance_id, kind);
+                if let Some((old, _)) = previous.remove(&key) {
+                    let blank = content.as_array().is_some_and(|values| {
+                        values.iter().all(|value| value.as_str() == Some(""))
+                    });
+                    if old != content && (!blank || location.local_draft().is_some()) {
+                        let version = location.local_draft().map_or_else(
+                            || ticket.version.to_string(),
+                            |draft| draft.record_version,
+                        );
+                        location.edit(version, content.clone());
+                    }
+                } else {
+                    let location = location.clone();
+                    let tab_id = tab.tab_id.clone();
+                    let instance_id = tab.instance_id;
+                    let version = ticket.version.to_string();
+                    spawn_local(async move {
+                        let Some(draft) = location.recover().await else {
+                            return;
+                        };
+                        let Ok(values) = serde_json::from_value::<Vec<String>>(draft.content)
+                        else {
+                            return;
+                        };
+                        if tabs.try_get_untracked().is_none() {
+                            return;
+                        }
+                        update_ticket_tab_instance(&tabs, &tab_id, instance_id, |tab| {
+                            match (kind, values.as_slice()) {
+                                ("ticket_reply", [subject, body])
+                                    if tab.reply_subject.is_empty()
+                                        && tab.reply_body.is_empty() =>
+                                {
+                                    tab.reply_subject.clone_from(subject);
+                                    tab.reply_body.clone_from(body);
+                                }
+                                ("ticket_note", [body]) if tab.note_body.is_empty() => {
+                                    tab.note_body.clone_from(body)
+                                }
+                                _ => return,
+                            }
+                            tab.notice = Some(if draft.record_version == version {
+                                "Recovered unsaved ticket text.".into()
+                            } else {
+                                "Recovered unsaved text from an earlier ticket version. Review it before sending.".into()
+                            });
+                        });
+                    });
+                }
+                current.insert(key, (content, location));
+            }
+        }
+        for (_, location) in previous.into_values() {
+            location.flush();
+        }
+        current
+    });
+}
+
 /// Like [`update_ticket_tab`], but only while the tab is still the one that started the work.
 fn update_ticket_tab_instance(
     tabs: &RwSignal<Vec<TicketTab>>,
@@ -524,6 +618,7 @@ pub fn HelpdeskPage() -> impl IntoView {
     let teams = RwSignal::new(Vec::<Team>::new());
 
     let open_tabs = RwSignal::new(Vec::<TicketTab>::new());
+    watch_ticket_drafts(ctx, open_tabs);
     let active_tab_id = RwSignal::new(Option::<String>::None);
 
     let fetch_tickets = move |connection: ConnectionMode, params: ListTicketsParams| {
@@ -981,14 +1076,14 @@ pub fn HelpdeskPage() -> impl IntoView {
                                 }
                                 let body = snapshot.reply_body.trim().to_string();
                                 if body.is_empty() {
-                                    update_ticket_tab(&open_tabs, &tid, |tab| {
+                                    update_ticket_tab_instance(&open_tabs, &tid, snapshot.instance_id, |tab| {
                                         tab.error = Some("Reply body cannot be empty.".to_string());
                                         tab.notice = None;
                                     });
                                     return;
                                 }
                                 if snapshot.uploading {
-                                    update_ticket_tab(&open_tabs, &tid, |tab| {
+                                    update_ticket_tab_instance(&open_tabs, &tid, snapshot.instance_id, |tab| {
                                         tab.error = Some("Wait for the attachment upload to finish.".to_string());
                                         tab.notice = None;
                                     });
@@ -1001,12 +1096,14 @@ pub fn HelpdeskPage() -> impl IntoView {
                                     attachment_ids: snapshot.reply_attachments.iter().map(|f| f.id).collect(),
                                     ..ReplyInput::default()
                                 };
-                                update_ticket_tab(&open_tabs, &tid, |tab| {
+                                update_ticket_tab_instance(&open_tabs, &tid, snapshot.instance_id, |tab| {
                                     tab.busy = true;
                                     tab.reply_busy = true;
                                     tab.error = None;
                                     tab.notice = None;
                                 });
+                                let draft = DraftLocation::new(&session, "ticket_reply", ticket_id)
+                                    .and_then(|location| location.local_draft().map(|draft| (location, draft)));
                                 let connection = session.connection;
                                 spawn_local(async move {
                                     let res = match live_client(&connection) {
@@ -1015,10 +1112,15 @@ pub fn HelpdeskPage() -> impl IntoView {
                                     };
                                     match res {
                                         Ok(updated) => {
-                                            update_ticket_tab(&open_tabs, &tid, |tab| {
+                                            if let Some((location, draft)) = draft {
+                                                location.submitted(&draft);
+                                            }
+                                            update_ticket_tab_instance(&open_tabs, &tid, snapshot.instance_id, |tab| {
                                                 tab.reply_busy = false;
-                                                tab.reply_body.clear();
-                                                tab.reply_subject.clear();
+                                                if tab.reply_body == snapshot.reply_body && tab.reply_subject == snapshot.reply_subject {
+                                                    tab.reply_body.clear();
+                                                    tab.reply_subject.clear();
+                                                }
                                                 tab.reply_attachments.clear();
                                                 tab.answer_notice = None;
                                                 tab.apply_detail(&updated, Some("Reply sent.".to_string()));
@@ -1026,7 +1128,7 @@ pub fn HelpdeskPage() -> impl IntoView {
                                             reload_nonce.update(|n| *n += 1);
                                         }
                                         Err(err) => {
-                                            update_ticket_tab(&open_tabs, &tid, |tab| {
+                                            update_ticket_tab_instance(&open_tabs, &tid, snapshot.instance_id, |tab| {
                                                 tab.busy = false;
                                                 tab.reply_busy = false;
                                                 tab.error = Some(err.user_message());
@@ -1053,7 +1155,7 @@ pub fn HelpdeskPage() -> impl IntoView {
                                 }
                                 let body = snapshot.note_body.trim().to_string();
                                 if body.is_empty() {
-                                    update_ticket_tab(&open_tabs, &tid, |tab| {
+                                    update_ticket_tab_instance(&open_tabs, &tid, snapshot.instance_id, |tab| {
                                         tab.error = Some("Internal note body cannot be empty.".to_string());
                                         tab.notice = None;
                                     });
@@ -1063,11 +1165,13 @@ pub fn HelpdeskPage() -> impl IntoView {
                                     body,
                                     ..NoteInput::default()
                                 };
-                                update_ticket_tab(&open_tabs, &tid, |tab| {
+                                update_ticket_tab_instance(&open_tabs, &tid, snapshot.instance_id, |tab| {
                                     tab.busy = true;
                                     tab.error = None;
                                     tab.notice = None;
                                 });
+                                let draft = DraftLocation::new(&session, "ticket_note", ticket_id)
+                                    .and_then(|location| location.local_draft().map(|draft| (location, draft)));
                                 let connection = session.connection;
                                 spawn_local(async move {
                                     let res = match live_client(&connection) {
@@ -1076,14 +1180,17 @@ pub fn HelpdeskPage() -> impl IntoView {
                                     };
                                     match res {
                                         Ok(updated) => {
-                                            update_ticket_tab(&open_tabs, &tid, |tab| {
-                                                tab.note_body.clear();
+                                            if let Some((location, draft)) = draft {
+                                                location.submitted(&draft);
+                                            }
+                                            update_ticket_tab_instance(&open_tabs, &tid, snapshot.instance_id, |tab| {
+                                                if tab.note_body == snapshot.note_body { tab.note_body.clear(); }
                                                 tab.apply_detail(&updated, Some("Internal note added.".to_string()));
                                             });
                                             reload_nonce.update(|n| *n += 1);
                                         }
                                         Err(err) => {
-                                            update_ticket_tab(&open_tabs, &tid, |tab| {
+                                            update_ticket_tab_instance(&open_tabs, &tid, snapshot.instance_id, |tab| {
                                                 tab.busy = false;
                                                 tab.error = Some(err.user_message());
                                             });
