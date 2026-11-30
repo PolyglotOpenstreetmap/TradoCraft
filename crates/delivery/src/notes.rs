@@ -929,6 +929,52 @@ struct ShipLine {
     serial_unit_id: Option<Uuid>,
 }
 
+async fn snapshot_shipment_quantity(
+    conn: &mut PgConnection,
+    note_id: Uuid,
+    order_line_id: Uuid,
+    stock_unit: &str,
+    ordered_stock: Decimal,
+) -> AppResult<()> {
+    let (frozen_unit, frozen_quantity, has_prior_shipment): (Option<String>, Option<Decimal>, bool) =
+        sqlx::query_as(
+            "SELECT o.shipped_stock_unit, o.shipped_ordered_stock_quantity,
+                    EXISTS (
+                        SELECT 1 FROM delivery.delivery_note_lines p
+                        JOIN delivery.delivery_notes n ON n.id = p.delivery_note_id
+                        WHERE p.order_line_id = o.id AND n.status = 'shipped' AND n.id <> $2
+                    )
+             FROM sales.order_lines o WHERE o.id = $1",
+        )
+        .bind(order_line_id)
+        .bind(note_id)
+        .fetch_one(&mut *conn)
+        .await?;
+
+    if let Some(frozen_quantity) = frozen_quantity {
+        if frozen_unit.as_deref() != Some(stock_unit) || frozen_quantity != ordered_stock {
+            return Err(AppError::ConflictCode(
+                "shipment_unit_conversion_changed",
+                "the order unit conversion changed after shipment; restore it before shipping more"
+                    .into(),
+            ));
+        }
+    } else if !has_prior_shipment {
+        // A historical shipment without a snapshot may have used a different conversion. Keep its
+        // basis unknown instead of implying today's conversion describes that earlier shipment.
+        sqlx::query(
+            "UPDATE sales.order_lines
+             SET shipped_stock_unit = $2, shipped_ordered_stock_quantity = $3 WHERE id = $1",
+        )
+        .bind(order_line_id)
+        .bind(stock_unit)
+        .bind(ordered_stock)
+        .execute(&mut *conn)
+        .await?;
+    }
+    Ok(())
+}
+
 /// Ships a planned delivery note: the goods leave the stock (consuming the reservations of the
 /// order) and the order becomes `partially_shipped`, or `shipped` once everything is delivered.
 #[utoipa::path(post, path = "/deliveries/{id}/ship", tag = "delivery", params(("id" = Uuid, Path)),
@@ -1066,6 +1112,8 @@ async fn ship_note(
     .execute(&mut *tx)
     .await?;
     // Complete when every stocked line of the order is delivered in full.
+    let closing_lines: std::collections::HashSet<_> =
+        lines.iter().map(|line| line.order_line_id).collect();
     let mut complete = true;
     for ol in
         tradocraft_sales::orders::delivery_lines(&mut tx, note.order_id, head.revision).await?
@@ -1079,6 +1127,14 @@ async fn ship_note(
         }
         let lr = line_reservation(&mut tx, user.company_id, ol.id, false).await?;
         let (shipped, _) = booked(&mut tx, user.company_id, ol.id, None).await?;
+        if closing_lines.contains(&ol.id) {
+            snapshot_shipment_quantity(&mut tx, id, ol.id, &product.unit, lr.ordered).await?;
+            if shipped > lr.ordered {
+                return Err(AppError::Conflict(
+                    "shipped quantity exceeds the current order unit conversion".into(),
+                ));
+            }
+        }
         if shipped < lr.ordered {
             complete = false;
         }

@@ -137,6 +137,44 @@ Future<void> _pump(WidgetTester tester, FakeHttp http, Widget child) async {
 }
 
 void main() {
+  testWidgets('writes explicit null when resetting turnover classification', (
+    tester,
+  ) async {
+    final product = _productJson()..['included_in_turnover'] = true;
+    final http = FakeHttp({
+      'GET /api/v1/me': (_) => meJson(['products.read', 'products.write']),
+      'GET /api/v1/product-families': (_) => <Object?>[],
+      'GET /api/v1/packaging-categories': (_) => <Object?>[],
+      'GET /api/v1/vat-rates': (_) => <Object?>[],
+      'PUT /api/v1/products/p1': (_) => _productJson(),
+    });
+    await _pump(
+      tester,
+      http,
+      Builder(
+        builder: (context) => FilledButton(
+          onPressed: () =>
+              showProductForm(context, product: Product.fromJson(product)),
+          child: const Text('Edit'),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Edit'));
+    await tester.pumpAndSettle();
+
+    final eligibility = find.byKey(const ValueKey('included-in-turnover-'));
+    await tester.ensureVisible(eligibility);
+    await tester.tap(eligibility);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Unclassified').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
+
+    final body = http.bodies['PUT /api/v1/products/p1'] as Map;
+    expect(body, containsPair('included_in_turnover', null));
+  });
+
   testWidgets(
     'creating a product can attach pictures and videos and choose the default',
     (tester) async {
@@ -383,7 +421,8 @@ void main() {
   });
 
   test('isSvgBytes detects SVG after a long leading XML comment', () {
-    final longComment = '<!-- ${'a' * 1024} -->\n<svg xmlns="http://www.w3.org/2000/svg"/>';
+    final longComment =
+        '<!-- ${'a' * 1024} -->\n<svg xmlns="http://www.w3.org/2000/svg"/>';
     expect(isSvgBytes(Uint8List.fromList(utf8.encode(longComment))), isTrue);
     expect(isSvgBytes(_png), isFalse);
   });
