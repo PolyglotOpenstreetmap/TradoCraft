@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::client::Client;
+use crate::customer_details::encode_segment;
 use crate::error::ApiError;
 use crate::portal::{
     FileInfo, KbLanguageParams, ListPublicKbEntriesParams, PortalProfile, ReaderCategory,
@@ -260,23 +261,41 @@ impl Client {
     }
 
     pub async fn get_csat(&self, token: &str) -> Result<CsatInfo, ApiError> {
-        self.get_json_unauthenticated(&format!("/api/v1/csat/{token}"), &())
-            .await
+        self.get_json_unauthenticated(
+            &format!("/api/v1/csat/{token}", token = encode_segment(token)),
+            &(),
+        )
+        .await
     }
 
     pub async fn submit_csat(&self, token: &str, req: &CsatInput) -> Result<CsatInfo, ApiError> {
-        self.post_json_unauthenticated(&format!("/api/v1/csat/{token}"), req)
-            .await
+        self.post_json_unauthenticated(
+            &format!("/api/v1/csat/{token}", token = encode_segment(token)),
+            req,
+        )
+        .await
     }
 
     pub async fn get_mailing_unsubscribe(&self, token: &str) -> Result<UnsubscribeInfo, ApiError> {
-        self.get_json_unauthenticated(&format!("/api/v1/mailing-unsubscribe/{token}"), &())
-            .await
+        self.get_json_unauthenticated(
+            &format!(
+                "/api/v1/mailing-unsubscribe/{token}",
+                token = encode_segment(token)
+            ),
+            &(),
+        )
+        .await
     }
 
     pub async fn confirm_mailing_unsubscribe(&self, token: &str) -> Result<(), ApiError> {
-        self.post_json_unauthenticated_empty(&format!("/api/v1/mailing-unsubscribe/{token}"), &())
-            .await
+        self.post_json_unauthenticated_empty(
+            &format!(
+                "/api/v1/mailing-unsubscribe/{token}",
+                token = encode_segment(token)
+            ),
+            &(),
+        )
+        .await
     }
 }
 

@@ -20,13 +20,22 @@ pub const DEV_USER_HEADER: &str = "X-Dev-User";
 pub const COMPANY_HEADER: &str = "X-Company-Id";
 
 /// Authentication credentials sent on API requests.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", content = "value", rename_all = "snake_case")]
 pub enum Auth {
     /// Development-mode identity passed via `X-Dev-User`.
     DevUser(String),
     /// OpenID Connect token passed via `Authorization: Bearer <token>`.
     BearerToken(String),
+}
+
+impl std::fmt::Debug for Auth {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::DevUser(_) => "DevUser([redacted])",
+            Self::BearerToken(_) => "BearerToken([redacted])",
+        })
+    }
 }
 
 impl Auth {
@@ -431,6 +440,15 @@ mod tests {
         assert!(dev.is_signed_in());
         assert_eq!(dev.auth, Some(Auth::DevUser("admin@example.com".into())));
         assert!(!dev.signed_out().is_signed_in());
+    }
+
+    #[test]
+    fn client_debug_redacts_credentials() {
+        let session = Session::bearer("https://example.test", "tok_secret_123");
+        let client = Client::from_session(session);
+        let debug = format!("{client:?}");
+        assert!(debug.contains("BearerToken([redacted])"));
+        assert!(!debug.contains("tok_secret_123"));
     }
 
     #[test]

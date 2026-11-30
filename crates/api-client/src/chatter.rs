@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::client::Client;
+use crate::customer_details::encode_segment;
 use crate::error::ApiError;
 use crate::portal::FileInfo;
 
@@ -266,8 +267,14 @@ impl Client {
         id: Uuid,
         params: &ListThreadParams,
     ) -> Result<ThreadPage, ApiError> {
-        self.get_json(&format!("/api/v1/chatter/{kind}/{id}/thread"), params)
-            .await
+        self.get_json(
+            &format!(
+                "/api/v1/chatter/{kind}/{id}/thread",
+                kind = encode_segment(kind)
+            ),
+            params,
+        )
+        .await
     }
 
     /// Posts a note (`POST /api/v1/chatter/{kind}/{id}/notes`).
@@ -277,8 +284,14 @@ impl Client {
         id: Uuid,
         req: &ChatterNoteInput,
     ) -> Result<ThreadItem, ApiError> {
-        self.post_json(&format!("/api/v1/chatter/{kind}/{id}/notes"), req)
-            .await
+        self.post_json(
+            &format!(
+                "/api/v1/chatter/{kind}/{id}/notes",
+                kind = encode_segment(kind)
+            ),
+            req,
+        )
+        .await
     }
 
     /// Edits an own recent note (`PATCH /api/v1/chatter/notes/{id}`).
@@ -310,8 +323,15 @@ impl Client {
         if let Some(cid) = client_id {
             query.push(("client_id", cid.to_string()));
         }
-        self.post_bytes(&format!("/api/v1/chatter/{kind}/{id}/files"), &query, bytes)
-            .await
+        self.post_bytes(
+            &format!(
+                "/api/v1/chatter/{kind}/{id}/files",
+                kind = encode_segment(kind)
+            ),
+            &query,
+            bytes,
+        )
+        .await
     }
 
     /// Downloads a chatter file (`GET /api/v1/chatter/{kind}/{id}/files/{file_id}`).
@@ -321,8 +341,11 @@ impl Client {
         id: Uuid,
         file_id: Uuid,
     ) -> Result<Vec<u8>, ApiError> {
-        self.get_bytes(&format!("/api/v1/chatter/{kind}/{id}/files/{file_id}"))
-            .await
+        self.get_bytes(&format!(
+            "/api/v1/chatter/{kind}/{id}/files/{file_id}",
+            kind = encode_segment(kind)
+        ))
+        .await
     }
 
     /// Lists open scheduled activities on a record (`GET /api/v1/chatter/{kind}/{id}/activities`).
@@ -331,8 +354,14 @@ impl Client {
         kind: &str,
         id: Uuid,
     ) -> Result<Vec<Activity>, ApiError> {
-        self.get_json(&format!("/api/v1/chatter/{kind}/{id}/activities"), &())
-            .await
+        self.get_json(
+            &format!(
+                "/api/v1/chatter/{kind}/{id}/activities",
+                kind = encode_segment(kind)
+            ),
+            &(),
+        )
+        .await
     }
 
     /// Schedules a new activity (`POST /api/v1/chatter/{kind}/{id}/activities`).
@@ -342,8 +371,14 @@ impl Client {
         id: Uuid,
         req: &ActivityInput,
     ) -> Result<Activity, ApiError> {
-        self.post_json(&format!("/api/v1/chatter/{kind}/{id}/activities"), req)
-            .await
+        self.post_json(
+            &format!(
+                "/api/v1/chatter/{kind}/{id}/activities",
+                kind = encode_segment(kind)
+            ),
+            req,
+        )
+        .await
     }
 
     /// Updates an open activity (`PATCH /api/v1/chatter/activities/{id}`).
@@ -377,20 +412,32 @@ impl Client {
 
     /// Lists followers and whether the caller follows the record (`GET /api/v1/chatter/{kind}/{id}/followers`).
     pub async fn chatter_followers(&self, kind: &str, id: Uuid) -> Result<Followers, ApiError> {
-        self.get_json(&format!("/api/v1/chatter/{kind}/{id}/followers"), &())
-            .await
+        self.get_json(
+            &format!(
+                "/api/v1/chatter/{kind}/{id}/followers",
+                kind = encode_segment(kind)
+            ),
+            &(),
+        )
+        .await
     }
 
     /// Follows a record (`PUT /api/v1/chatter/{kind}/{id}/follow`).
     pub async fn chatter_follow(&self, kind: &str, id: Uuid) -> Result<Followers, ApiError> {
-        self.put_empty_json(&format!("/api/v1/chatter/{kind}/{id}/follow"))
-            .await
+        self.put_empty_json(&format!(
+            "/api/v1/chatter/{kind}/{id}/follow",
+            kind = encode_segment(kind)
+        ))
+        .await
     }
 
     /// Unfollows a record (`DELETE /api/v1/chatter/{kind}/{id}/follow`).
     pub async fn chatter_unfollow(&self, kind: &str, id: Uuid) -> Result<Followers, ApiError> {
-        self.delete_json(&format!("/api/v1/chatter/{kind}/{id}/follow"))
-            .await
+        self.delete_json(&format!(
+            "/api/v1/chatter/{kind}/{id}/follow",
+            kind = encode_segment(kind)
+        ))
+        .await
     }
 
     /// Adds a colleague as follower (`POST /api/v1/chatter/{kind}/{id}/followers`).
@@ -400,8 +447,14 @@ impl Client {
         id: Uuid,
         req: &FollowerInput,
     ) -> Result<Followers, ApiError> {
-        self.post_json(&format!("/api/v1/chatter/{kind}/{id}/followers"), req)
-            .await
+        self.post_json(
+            &format!(
+                "/api/v1/chatter/{kind}/{id}/followers",
+                kind = encode_segment(kind)
+            ),
+            req,
+        )
+        .await
     }
 
     /// Removes a follower from a record (`DELETE /api/v1/chatter/{kind}/{id}/followers/{user_id}`).
@@ -411,14 +464,20 @@ impl Client {
         id: Uuid,
         user_id: Uuid,
     ) -> Result<Followers, ApiError> {
-        self.delete_json(&format!("/api/v1/chatter/{kind}/{id}/followers/{user_id}"))
-            .await
+        self.delete_json(&format!(
+            "/api/v1/chatter/{kind}/{id}/followers/{user_id}",
+            kind = encode_segment(kind)
+        ))
+        .await
     }
 
     /// Marks the chatter thread as read (`POST /api/v1/chatter/{kind}/{id}/read`).
     pub async fn chatter_mark_read(&self, kind: &str, id: Uuid) -> Result<(), ApiError> {
-        self.post_empty(&format!("/api/v1/chatter/{kind}/{id}/read"))
-            .await
+        self.post_empty(&format!(
+            "/api/v1/chatter/{kind}/{id}/read",
+            kind = encode_segment(kind)
+        ))
+        .await
     }
 
     /// Loads unread followed records and due activities (`GET /api/v1/chatter/inbox`).

@@ -7,6 +7,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 use crate::client::Client;
+use crate::customer_details::encode_segment;
 use crate::error::ApiError;
 
 /// A language with texts in a domain (OpenAPI schema `CatalogueInfo`).
@@ -39,8 +40,14 @@ pub struct CatalogueInput {
 impl Client {
     /// The languages with texts in `domain` (`GET /api/v1/translations/{domain}`).
     pub async fn list_catalogues(&self, domain: &str) -> Result<Vec<CatalogueInfo>, ApiError> {
-        self.get_json(&format!("/api/v1/translations/{domain}"), &())
-            .await
+        self.get_json(
+            &format!(
+                "/api/v1/translations/{domain}",
+                domain = encode_segment(domain)
+            ),
+            &(),
+        )
+        .await
     }
 
     /// One catalogue (`GET /api/v1/translations/{domain}/{language}`).
@@ -49,8 +56,15 @@ impl Client {
         domain: &str,
         language: &str,
     ) -> Result<CatalogueDetail, ApiError> {
-        self.get_json(&format!("/api/v1/translations/{domain}/{language}"), &())
-            .await
+        self.get_json(
+            &format!(
+                "/api/v1/translations/{domain}/{language}",
+                domain = encode_segment(domain),
+                language = encode_segment(language)
+            ),
+            &(),
+        )
+        .await
     }
 
     /// Replaces the company's texts (`PUT /api/v1/admin/translations/{domain}/{language}`).
@@ -61,7 +75,11 @@ impl Client {
         req: &CatalogueInput,
     ) -> Result<CatalogueDetail, ApiError> {
         self.put_json(
-            &format!("/api/v1/admin/translations/{domain}/{language}"),
+            &format!(
+                "/api/v1/admin/translations/{domain}/{language}",
+                domain = encode_segment(domain),
+                language = encode_segment(language)
+            ),
             req,
         )
         .await
@@ -69,8 +87,12 @@ impl Client {
 
     /// Removes the company's texts (`DELETE /api/v1/admin/translations/{domain}/{language}`).
     pub async fn delete_catalogue(&self, domain: &str, language: &str) -> Result<(), ApiError> {
-        self.delete_empty(&format!("/api/v1/admin/translations/{domain}/{language}"))
-            .await
+        self.delete_empty(&format!(
+            "/api/v1/admin/translations/{domain}/{language}",
+            domain = encode_segment(domain),
+            language = encode_segment(language)
+        ))
+        .await
     }
 }
 
