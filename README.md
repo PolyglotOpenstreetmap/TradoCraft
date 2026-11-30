@@ -296,8 +296,10 @@ To enable spelling and grammar checking in Leptos and Flutter, run a self-hosted
 [LanguageTool HTTP server](https://dev.languagetool.org/http-server.html) and set
 `LANGUAGETOOL_CHECK_URL` on the TradoCraft API to its full `/v2/check` URL. With
 containers, use the LanguageTool service hostname on the private network. The API
-only submits text when an agent clicks **Check spelling and grammar**. The
-LanguageTool installation supplies the language resources once per deployment.
+submits drafts to the self-hosted checker after a short typing pause in a focused Helpdesk
+composer. The **Live suggestions** control turns that off for the open editor. **Check spelling
+and grammar** also runs the check on demand. The LanguageTool installation supplies the
+language resources once per deployment.
 
 For French, you can instead run a separate [Grammalecte server](https://www.grammalecte.net/)
 and set `GRAMMALECTE_CHECK_URL` to its full `/gc_text/fr` URL. With both

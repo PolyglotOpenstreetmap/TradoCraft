@@ -2,7 +2,7 @@ use leptos::ev::{KeyboardEvent, MouseEvent};
 use leptos::prelude::*;
 use tradocraft_api_client::helpdesk::{ProofreadingMatch, WritingSettings};
 
-use crate::components::async_ops::{set_alive, spawn_api};
+use crate::components::async_ops::{set_alive, spawn_api, RequestGuard};
 use crate::state::AppContext;
 
 fn byte_index(text: &str, utf16_offset: usize) -> Option<usize> {
@@ -14,6 +14,27 @@ fn byte_index(text: &str, utf16_offset: usize) -> Option<usize> {
         offset += character.len_utf16();
     }
     (offset == utf16_offset).then_some(text.len())
+}
+
+fn marked_ranges(text: &str, issues: &[ProofreadingMatch]) -> Vec<(usize, usize)> {
+    let mut ranges: Vec<_> = issues
+        .iter()
+        .filter_map(|issue| {
+            let start = byte_index(text, issue.offset)?;
+            let end = byte_index(text, issue.offset.checked_add(issue.length)?)?;
+            (start < end).then_some((start, end))
+        })
+        .collect();
+    ranges.sort_unstable();
+    let mut merged: Vec<(usize, usize)> = Vec::new();
+    for (start, end) in ranges {
+        if let Some(last) = merged.last_mut().filter(|last| start <= last.1) {
+            last.1 = last.1.max(end);
+        } else {
+            merged.push((start, end));
+        }
+    }
+    merged
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -62,66 +83,119 @@ pub fn ProofreadingEditor(
         }
     };
 
-    let check = move |_| {
-        if busy.get_untracked() {
-            return;
-        }
-        let text = value.get_untracked();
-        if text.trim().is_empty() {
-            return;
-        }
-        let mut lang = override_language.get_untracked();
-        if lang.is_empty() {
-            lang = language.get_untracked();
-        }
-        let submitted = text.clone();
-        let submitted_language = lang.clone();
-        busy.set(true);
-        result.set(None);
-        status.set(String::new());
-        spawn_api(
-            ctx,
-            move |client| async move { client.proofread(&text, &lang).await },
-            move |response| {
-                if !set_alive(busy, false) {
-                    return;
-                }
-                match response {
-                    Ok(response)
-                        if value.get_untracked() == submitted
-                            && override_language.with_untracked(|selected| {
-                                if selected.is_empty() {
-                                    language.get_untracked() == submitted_language
-                                } else {
-                                    *selected == submitted_language
-                                }
-                            }) =>
-                    {
-                        if response.matches.is_empty() {
-                            status.set("No spelling or grammar suggestions.".into());
-                        }
-                        result.set(Some((submitted, response.matches)));
-                    }
-                    Ok(_) => status.set("Text or language changed. Run the check again.".into()),
-                    Err(err) => status.set(err.user_message()),
-                }
-            },
-        );
-    };
-    let effective_language = move || {
+    let effective_language = Memo::new(move |_| {
         let selected = override_language.get();
         if selected.is_empty() {
             language.get()
         } else {
             selected
         }
+    });
+    let enabled = Memo::new(move |_| settings.with(|s| s.as_ref().is_some_and(|s| s.proofreading)));
+    let live = RwSignal::new(true);
+    let focused = RwSignal::new(false);
+    let composing = RwSignal::new(false);
+    let scroll = RwSignal::new((0_i32, 0_i32));
+    let guard = RequestGuard::new();
+
+    let check = move |manual: bool| {
+        let text = value.get_untracked();
+        if busy.get_untracked() || text.trim().is_empty() || text.len() > 32_000 {
+            return;
+        }
+        let lang = effective_language.get_untracked();
+        let submitted = text.clone();
+        let submitted_language = lang.clone();
+        let generation = guard.bump();
+        busy.set(true);
+        status.set(String::new());
+        spawn_api(
+            ctx,
+            move |client| async move { client.proofread(&text, &lang).await },
+            move |response| {
+                if !guard.is_current(generation) || !set_alive(busy, false) {
+                    return;
+                }
+                if value.get_untracked() != submitted
+                    || effective_language.get_untracked() != submitted_language
+                {
+                    return;
+                }
+                match response {
+                    Ok(response) => {
+                        if manual && response.matches.is_empty() {
+                            status.set("No spelling or grammar suggestions.".into());
+                        }
+                        result.set(Some((submitted, response.matches)));
+                    }
+                    Err(err) if manual => status.set(err.user_message()),
+                    Err(_) => {}
+                }
+            },
+        );
     };
+    let revision = Memo::new(move |_| (value.get(), effective_language.get(), enabled.get()));
+    Effect::new(move |_| {
+        revision.track();
+        guard.bump();
+        busy.set(false);
+        result.set(None);
+        status.set(String::new());
+    });
+    #[cfg(target_arch = "wasm32")]
+    Effect::new(move |_| {
+        let (text, _, available) = revision.get();
+        if available
+            && live.get()
+            && focused.get()
+            && !composing.get()
+            && !text.trim().is_empty()
+            && text.len() <= 32_000
+        {
+            if let Ok(timer) =
+                set_timeout_with_handle(move || check(false), std::time::Duration::from_millis(750))
+            {
+                on_cleanup(move || timer.clear());
+            }
+        }
+    });
 
     view! {
+        <div class="tc-proofreading-editor">
+        <div class="tc-proofreading-mirror" aria-hidden="true">
+            <div class="tc-proofreading-copy" style:transform=move || {
+                let (x, y) = scroll.get();
+                format!("translate({}px, {}px)", -x, -y)
+            }>
+                {move || result.get().and_then(|(text, issues)| {
+                    if text != value.get() {
+                        return None;
+                    }
+                    let mut previous = 0;
+                    let marked = marked_ranges(&text, &issues).into_iter().map(|(start, end)| {
+                        let plain = text[previous..start].to_string();
+                        let underline = text[start..end].to_string();
+                        previous = end;
+                        view! { {plain}<span>{underline}</span> }
+                    }).collect_view();
+                    let remainder = text[previous..].to_string();
+                    Some(view! { {marked}{remainder} })
+                })}
+            </div>
+        </div>
         <textarea id=id data-target=id node_ref=input class="tc-input"
             spellcheck=move || settings.with(|s| s.as_ref().is_some_and(|s| s.proofreading).then_some("false"))
-            lang=effective_language
-            style="min-height: 76px; resize: vertical; font-family: inherit; font-size: 13px;"
+            lang=move || effective_language.get()
+            on:focus=move |_| focused.set(true)
+            on:blur=move |_| focused.set(false)
+            on:compositionstart=move |_| composing.set(true)
+            on:compositionend=move |_| composing.set(false)
+            on:scroll=move |_| {
+                #[cfg(target_arch = "wasm32")]
+                if let Some(el) = input.get_untracked() {
+                    scroll.set((el.scroll_left(), el.scroll_top()));
+                }
+            }
             placeholder=placeholder prop:value=move || value.get()
             on:input=move |ev| {
                 result.set(None);
@@ -139,6 +213,7 @@ pub fn ProofreadingEditor(
                 }
             }
         />
+        </div>
         <div class="tc-header-actions" style="flex-wrap: wrap;">
             <Show when=move || settings.with(|s| s.as_ref().is_some_and(|s| s.proofreading))>
                 <select class="tc-select" aria-label="Proofreading language" disabled=move || busy.get()
@@ -153,7 +228,17 @@ pub fn ProofreadingEditor(
                 </select>
                 <button type="button" class="tc-btn tc-btn-sm"
                     disabled=move || busy.get() || value.with(|text| text.trim().is_empty())
-                    on:click=check>"Check spelling and grammar"</button>
+                    on:click=move |_| check(true)>"Check spelling and grammar"</button>
+                <label>
+                    <input type="checkbox" prop:checked=move || live.get()
+                        on:change=move |ev| {
+                            live.set(event_target_checked(&ev));
+                            guard.bump();
+                            busy.set(false);
+                            result.set(None);
+                        } />
+                    " Live suggestions"
+                </label>
             </Show>
             <Show when=move || settings.with(|s| s.as_ref().is_some_and(|s| !s.tools.is_empty()))>
                 <button type="button" class="tc-btn tc-btn-sm"
@@ -192,10 +277,10 @@ pub fn ProofreadingEditor(
             </div>
         </Show>
         <p role="status">{move || status.get()}</p>
-        {move || result.get().map(|(original, matches)| {
+        {move || result.get().filter(|(_, matches)| !matches.is_empty()).map(|(original, matches)| {
             let original = StoredValue::new(original);
             view! {
-                <ul>
+                <ul class="tc-proofreading-suggestions">
                     {matches.into_iter().map(|issue| {
                         let offset = issue.offset;
                         let end_offset = offset.saturating_add(issue.length);

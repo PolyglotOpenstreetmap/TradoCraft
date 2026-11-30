@@ -1361,3 +1361,56 @@ select {
 }
 
 .tc-phase-overloaded { color: var(--error); font-weight: 600; }
+
+.tc-proofreading-editor {
+  position: relative;
+  min-width: 0;
+  background: var(--surface);
+  border-radius: var(--radius-sm);
+}
+
+.tc-proofreading-editor textarea,
+.tc-proofreading-copy {
+  box-sizing: border-box;
+  width: 100%;
+  border: 1px solid transparent;
+  padding: 7px var(--space-md);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  tab-size: 8;
+}
+
+.tc-proofreading-editor textarea {
+  position: relative;
+  display: block;
+  background: transparent;
+  border-color: var(--outline);
+  min-height: 76px;
+  resize: vertical;
+  scrollbar-gutter: stable;
+}
+
+.tc-proofreading-mirror {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  scrollbar-gutter: stable;
+}
+
+.tc-proofreading-copy {
+  color: transparent;
+}
+
+.tc-proofreading-copy span {
+  text-decoration: underline wavy var(--error);
+  text-underline-offset: 2px;
+}
+
+.tc-proofreading-suggestions {
+  max-height: 12rem;
+  overflow: auto;
+}
