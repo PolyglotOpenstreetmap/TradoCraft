@@ -234,12 +234,9 @@ pub async fn process_outbox_with(
         .fetch_optional(&mut *tx)
         .await?;
         let Some(q) = next else { break };
-        let file_rows: Vec<(String, String, String, bool)> = sqlx::query_as(
-            "SELECT f.filename, f.content_type, f.storage_key,
-                    ta.document_id IS NULL OR coalesce(r.customer_shareable AND r.published_at IS NOT NULL, false)
+        let file_rows: Vec<(String, String, String)> = sqlx::query_as(
+            "SELECT f.filename, f.content_type, f.storage_key
              FROM helpdesk.ticket_attachments ta JOIN core.files f ON f.id = ta.file_id
-             LEFT JOIN kb.document_revisions r ON r.document_id = ta.document_id
-                                              AND r.revision = ta.document_revision
              WHERE ta.article_id = $1 ORDER BY ta.created_at, f.id",
         )
         .bind(q.id)
@@ -247,11 +244,7 @@ pub async fn process_outbox_with(
         .await?;
         let result = async {
             let mut files = Vec::with_capacity(file_rows.len());
-            for (filename, content_type, key, shareable) in file_rows {
-                anyhow::ensure!(
-                    shareable,
-                    "Library PDF {filename} is unavailable for customer sharing"
-                );
+            for (filename, content_type, key) in file_rows {
                 let data = blobs.get(&key).await?;
                 files.push(FileToSend {
                     filename,
@@ -264,6 +257,30 @@ pub async fn process_outbox_with(
             // Outside live the fallback writes files whatever the address.
             if transports.mailboxes.is_some() {
                 q.check_sender()?;
+            }
+            if !files.is_empty() {
+                // Lock eligible revisions after preparing the MIME message. Revocation waits
+                // for this send to finish, while other sends may share the same revision lock.
+                let shareable: bool = sqlx::query_scalar(
+                    "SELECT NOT EXISTS (
+                         SELECT 1 FROM helpdesk.ticket_attachments ta
+                         WHERE ta.article_id = $1 AND ta.document_id IS NOT NULL
+                           AND NOT EXISTS (
+                               SELECT 1 FROM kb.document_revisions r
+                               WHERE (r.document_id, r.revision) =
+                                     (ta.document_id, ta.document_revision)
+                                 AND r.customer_shareable AND r.published_at IS NOT NULL
+                               FOR SHARE OF r
+                           )
+                     )",
+                )
+                .bind(q.id)
+                .fetch_one(&mut *tx)
+                .await?;
+                anyhow::ensure!(
+                    shareable,
+                    "A library PDF is unavailable for customer sharing"
+                );
             }
             mailer.send(message, q.id).await
         }

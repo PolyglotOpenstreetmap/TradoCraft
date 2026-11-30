@@ -425,12 +425,11 @@ async fn queue(
     }
     let latest_inbound_is_automatic: Option<bool> = sqlx::query_scalar(
         "SELECT auto_submitted FROM helpdesk.articles
-         WHERE ticket_id = $1 AND company_id = $2 AND kind = 'email_in' AND from_address = $3
+         WHERE ticket_id = $1 AND company_id = $2 AND kind = 'email_in'
          ORDER BY created_at DESC, id DESC LIMIT 1",
     )
     .bind(t.id)
     .bind(t.company_id)
-    .bind(&address)
     .fetch_optional(&mut *conn)
     .await?;
     if latest_inbound_is_automatic == Some(true) {

@@ -112,6 +112,10 @@ test('attach the ticket language and explicitly choose a fallback PDF', async ({
       await expect(upload).toBeOK();
     }
     await expect(await request.post(`${api}/kb/documents/${doc.id}/publish`, { headers: staff })).toBeOK();
+    await expect(await request.put(`${api}/kb/documents/${doc.id}/revisions/1/customer-sharing`, {
+      headers: staff,
+      data: { customer_shareable: true },
+    })).toBeOK();
   }
 
   const subject = 'Library PDF requested';

@@ -281,22 +281,43 @@ async fn reply_keeps_the_selected_library_pdf_in_the_worker_mail(db: PgPool) {
 
     let (status, detail) = call(&app, ADMIN, Method::POST, &endpoint, Some(reply)).await;
     assert_eq!(status, StatusCode::CREATED, "{detail}");
-    assert_eq!(
-        call(
-            &app,
-            ADMIN,
-            Method::PUT,
-            &sharing,
-            Some(json!({"customer_shareable": false})),
-        )
+    let mut revoking = db.begin().await.unwrap();
+    let revoker_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(&mut *revoking)
         .await
-        .0,
-        StatusCode::NO_CONTENT
-    );
+        .unwrap();
+    sqlx::query(
+        "UPDATE kb.document_revisions SET customer_shareable = false
+         WHERE document_id = $1 AND revision = 1",
+    )
+    .bind(uuid::Uuid::parse_str(id).unwrap())
+    .execute(&mut *revoking)
+    .await
+    .unwrap();
+    let mailer = Mailer::Files(dir.path().to_path_buf());
+    let (sent, ()) = tokio::join!(process_outbox(&db, &blobs, &mailer, 10), async {
+        tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            loop {
+                let blocked: bool = sqlx::query_scalar(
+                    "SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+                     WHERE datname = current_database() AND $1 = ANY(pg_blocking_pids(pid)))",
+                )
+                .bind(revoker_pid)
+                .fetch_one(&db)
+                .await
+                .unwrap();
+                if blocked {
+                    break;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("queued delivery must wait for the in-flight revocation");
+        revoking.commit().await.unwrap();
+    });
     assert_eq!(
-        process_outbox(&db, &blobs, &Mailer::Files(dir.path().to_path_buf()), 10)
-            .await
-            .unwrap(),
+        sent.unwrap(),
         0,
         "revoking sharing prevents a queued attachment from being delivered"
     );

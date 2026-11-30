@@ -150,6 +150,40 @@ async fn automated_inbound_is_kept_without_automated_replies(db: PgPool) {
 }
 
 #[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
+async fn latest_linked_bounce_suppresses_breach_until_a_genuine_reply(db: PgPool) {
+    let app = setup(db.clone()).await;
+    all_priorities(&app, false, true).await;
+    let (id, number) = receive(&app, "anna@alpha.example", "Pump noise").await;
+    for (from, headers, expected) in [
+        ("mailer-daemon@alpha.example", "Return-Path: <>\r\n", 0),
+        ("anna@alpha.example", "Auto-Submitted: no (manual)\r\n", 1),
+    ] {
+        let raw = format!(
+            "From: {from}\r\nSubject: Re: Pump noise [Ticket#{number}]\r\n{headers}\r\nReply"
+        );
+        let (status, inbound) = call_raw(
+            &app,
+            SUPPORT,
+            "/api/v1/helpdesk/inbound",
+            "message/rfc822",
+            raw.into_bytes(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{inbound}");
+        assert_eq!(inbound["ticket_id"], id);
+        sqlx::query("UPDATE helpdesk.tickets SET first_response_due_at = now() - interval '1 hour' WHERE id = $1::uuid")
+            .bind(&id)
+            .execute(&db)
+            .await
+            .unwrap();
+        assert_eq!(breach_run(&db).await, expected, "{from}");
+    }
+    let mails = outbox(&db).await;
+    assert_eq!(mails.len(), 1);
+    assert_eq!(mails[0].0, "anna@alpha.example");
+}
+
+#[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
 async fn a_new_ticket_is_acknowledged_with_number_and_target_in_the_customers_language(db: PgPool) {
     let app = setup(db.clone()).await;
     all_priorities(&app, true, false).await;

@@ -11,9 +11,9 @@ class CustomerSharingInput {
   const CustomerSharingInput({
     required this.customerShareable,
   });
-
+  
   factory CustomerSharingInput.fromJson(Map<String, Object?> json) => _$CustomerSharingInputFromJson(json);
-
+  
   @JsonKey(name: 'customer_shareable')
   final bool customerShareable;
 

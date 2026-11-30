@@ -42,9 +42,34 @@ fn strip_brackets(s: &str) -> String {
         .to_string()
 }
 
+fn auto_submitted_kind(value: &str) -> String {
+    let mut kind = String::new();
+    let mut comment_depth = 0;
+    let mut chars = value.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '(' => {
+                if comment_depth == 0 {
+                    kind.push(' ');
+                }
+                comment_depth += 1;
+            }
+            ')' if comment_depth > 0 => comment_depth -= 1,
+            '\\' if comment_depth > 0 => {
+                chars.next();
+            }
+            ';' if comment_depth == 0 => break,
+            _ if comment_depth == 0 => kind.push(c),
+            _ => {}
+        }
+    }
+    kind
+}
+
 fn suppress_automatic_reply(name: &str, value: &str) -> bool {
     if name.eq_ignore_ascii_case("Auto-Submitted") {
-        let kind = value.split(';').next().unwrap_or_default().trim();
+        let kind = auto_submitted_kind(value);
+        let kind = kind.trim();
         return !kind.is_empty() && !kind.eq_ignore_ascii_case("no");
     }
     if name.eq_ignore_ascii_case("Return-Path") {
@@ -203,8 +228,14 @@ Akkoord, u mag leveren.\r\n";
             let raw = format!("From: x@y.example\r\n{headers}\r\n\r\nMessage");
             assert!(parse(raw.as_bytes()).unwrap().auto_submitted, "{headers}");
         }
-        let raw = b"From: x@y.example\r\nAuto-Submitted: no; reason=manual\r\n\r\nMessage";
-        assert!(!parse(raw).unwrap().auto_submitted);
+        for value in [
+            "no; reason=manual",
+            "no (manual)",
+            r"(note; (nested \) comment)) NO (manual); reason=manual",
+        ] {
+            let raw = format!("From: x@y.example\r\nAuto-Submitted: {value}\r\n\r\nMessage");
+            assert!(!parse(raw.as_bytes()).unwrap().auto_submitted, "{value}");
+        }
     }
 
     #[test]
