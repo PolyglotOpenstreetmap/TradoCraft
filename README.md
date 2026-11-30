@@ -290,6 +290,21 @@ application/json' -d '{"name": "Acme", "country_code": "BE", "currency": "EUR",
 "default_language": "en", "admin_email": "me@acme.example", "admin_display_name": "Me",
 "token": "..."}'`.
 
+## Helpdesk writing tools
+
+To enable spelling and grammar checking in Leptos and Flutter, run a self-hosted
+[LanguageTool HTTP server](https://dev.languagetool.org/http-server.html) and set
+`LANGUAGETOOL_CHECK_URL` on the TradoCraft API to its full `/v2/check` URL. With
+containers, use the LanguageTool service hostname on the private network. The API
+only submits text when an agent clicks **Check spelling and grammar**. The
+LanguageTool installation supplies the language resources once per deployment.
+
+Set `WRITING_TOOLS_JSON` to a JSON array of objects with `label` and HTTPS `url`
+fields to configure external sites. The default is DeepL Write. Use `[]` to
+disable the menu. Agents can select text in a Helpdesk composer and use its context
+menu or **Ctrl/Cmd+Shift+Y**. Opening a site copies the selection to the clipboard
+for manual pasting. The link itself carries no draft text.
+
 ## Tests
 
 ```bash

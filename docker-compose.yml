@@ -58,6 +58,8 @@ services:
       # OIDC_AUDIENCE: tradocraft
       # OIDC_CLIENT_ID: tradocraft-app            # optional, public client of the sign-in page
       # OIDC_SCOPES: openid profile email         # optional, this is the default
+      LANGUAGETOOL_CHECK_URL: ${LANGUAGETOOL_CHECK_URL:-}
+      WRITING_TOOLS_JSON: ${WRITING_TOOLS_JSON:-}
       FILE_STORAGE_DIR: /var/lib/tradocraft/files
       RUST_LOG: info
     volumes:

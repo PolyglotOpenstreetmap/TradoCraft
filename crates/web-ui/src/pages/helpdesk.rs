@@ -14,10 +14,11 @@ use tradocraft_api_client::{ApiError, FileInfo};
 use uuid::Uuid;
 
 use crate::api::{ApiClient, ConnectionMode, Customer, ListCustomersParams, WebApiClient};
-use crate::components::async_ops::live_client;
+use crate::components::async_ops::{live_client, set_alive, spawn_api};
 use crate::components::editor_drafts::DraftLocation;
 use crate::components::files::{begin_file_read_validated, format_file_size, save_file};
-use crate::components::ticket_checklist::{ChecklistProgress, TicketChecklist};
+use crate::components::proofreading::ProofreadingEditor;
+use crate::components::ticket_checklist::{ChecklistDraft, ChecklistProgress, TicketChecklist};
 use crate::components::todo_widgets::ObjectTodosButton;
 use crate::pages::{opt_trimmed, parse_i32, parse_uuid};
 use crate::state::AppContext;
@@ -66,6 +67,7 @@ fn next_tab_instance() -> u64 {
 #[derive(Debug, Clone, PartialEq)]
 struct TicketTab {
     instance_id: u64,
+    checklist_draft: ChecklistDraft,
     tab_id: String,
     ticket_id: Option<Uuid>,
     title: String,
@@ -131,6 +133,7 @@ impl TicketTab {
     fn new_draft(default_customer_id: &str) -> Self {
         Self {
             instance_id: next_tab_instance(),
+            checklist_draft: ChecklistDraft::default(),
             tab_id: "new".to_string(),
             ticket_id: None,
             title: "New Ticket".to_string(),
@@ -757,6 +760,25 @@ pub fn HelpdeskPage() -> impl IntoView {
         }
     };
 
+    let writing_settings = RwSignal::new(None);
+    Effect::new(move |_| {
+        writing_settings.set(None);
+        if ctx.session.with(|session| {
+            session
+                .as_ref()
+                .is_some_and(|s| s.me.has_permission("helpdesk.write"))
+        }) {
+            spawn_api(
+                ctx,
+                |client| async move { client.writing_settings().await },
+                move |result| {
+                    if let Ok(settings) = result {
+                        set_alive(writing_settings, Some(settings));
+                    }
+                },
+            );
+        }
+    });
     let board_view = RwSignal::new(false);
     view! {
             <div data-target="helpdesk-page">
@@ -2290,17 +2312,15 @@ pub fn HelpdeskPage() -> impl IntoView {
                                                                             </div>
                                                                             <div class="tc-field">
                                                                                 <label class="tc-label" for="ticket-reply-body">"Customer Reply"</label>
-                                                                                <textarea
+                                                                                <ProofreadingEditor
                                                                                     id="ticket-reply-body"
-                                                                                    data-target="ticket-reply-body"
-                                                                                    class="tc-input"
-                                                                                    style="min-height: 76px; resize: vertical; font-family: inherit; font-size: 13px;"
                                                                                     placeholder="Write an email reply to the customer..."
-                                                                                    prop:value=move || tab_id_sv.with_value(|tid| read_ticket_tab(&open_tabs, tid, |t| t.reply_body.clone()).unwrap_or_default())
-                                                                                    on:input=move |ev| {
-                                                                                        let val = event_target_value(&ev);
+                                                                                    value=Signal::derive(move || tab_id_sv.with_value(|tid| read_ticket_tab(&open_tabs, tid, |t| t.reply_body.clone()).unwrap_or_default()))
+                                                                                    language=Signal::derive(move || tab_id_sv.with_value(|tid| read_ticket_tab(&open_tabs, tid, |t| t.current_ticket().map(|ticket| ticket.language.clone())).flatten().unwrap_or_else(|| "en".into())))
+                                                                                    settings=writing_settings
+                                                                                    on_input=Callback::new(move |val: String| {
                                                                                         tab_id_sv.with_value(|tid| update_ticket_tab(&open_tabs, tid, |t| t.reply_body = val));
-                                                                                    }
+                                                                                    })
                                                                                 />
                                                                             </div>
                                                                             <div class="tc-field">
@@ -2359,17 +2379,15 @@ pub fn HelpdeskPage() -> impl IntoView {
                                                                         >
                                                                             <div class="tc-field">
                                                                                 <label class="tc-label" for="ticket-note-body">"Internal Note (staff only)"</label>
-                                                                                <textarea
+                                                                                <ProofreadingEditor
                                                                                     id="ticket-note-body"
-                                                                                    data-target="ticket-note-body"
-                                                                                    class="tc-input"
-                                                                                    style="min-height: 64px; resize: vertical; font-family: inherit; font-size: 13px;"
                                                                                     placeholder="Add an internal note (never sent to customer)..."
-                                                                                    prop:value=move || tab_id_sv.with_value(|tid| read_ticket_tab(&open_tabs, tid, |t| t.note_body.clone()).unwrap_or_default())
-                                                                                    on:input=move |ev| {
-                                                                                        let val = event_target_value(&ev);
+                                                                                    value=Signal::derive(move || tab_id_sv.with_value(|tid| read_ticket_tab(&open_tabs, tid, |t| t.note_body.clone()).unwrap_or_default()))
+                                                                                    language=Signal::derive(move || crate::i18n::stored_language().unwrap_or_else(|| "en".into()))
+                                                                                    settings=writing_settings
+                                                                                    on_input=Callback::new(move |val: String| {
                                                                                         tab_id_sv.with_value(|tid| update_ticket_tab(&open_tabs, tid, |t| t.note_body = val));
-                                                                                    }
+                                                                                    })
                                                                                 />
                                                                             </div>
                                                                             <div class="tc-form-actions" style="border-top: none; padding-top: 0;">
@@ -2817,8 +2835,15 @@ pub fn HelpdeskPage() -> impl IntoView {
                                                             }
                                                         }
                                                     }}
-                                                    {move || ticket_id.get().map(|id| view! {
-                                                        <TicketChecklist ticket_id=id ticket_list_reload=reload_nonce />
+                                                    {move || ticket_id.get().and_then(|id| {
+                                                        let draft = tab_id_sv.with_value(|tid| {
+                                                            open_tabs.with_untracked(|tabs| {
+                                                                tabs.iter().find(|tab| &tab.tab_id == tid).map(|tab| tab.checklist_draft.clone())
+                                                            })
+                                                        })?;
+                                                        Some(view! {
+                                                            <TicketChecklist ticket_id=id draft=draft ticket_list_reload=reload_nonce />
+                                                        })
                                                     })}
                                                     {
                                                         let tid_deep = tab_id_sv.get_value();

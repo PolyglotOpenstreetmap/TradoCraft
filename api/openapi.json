@@ -11871,6 +11871,36 @@
         }
       }
     },
+    "/api/v1/helpdesk/proofreading": {
+      "post": {
+        "tags": [
+          "helpdesk"
+        ],
+        "operationId": "check",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProofreadingInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProofreadingResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/helpdesk/reports": {
       "get": {
         "tags": [
@@ -12798,6 +12828,26 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/helpdesk/writing-settings": {
+      "get": {
+        "tags": [
+          "helpdesk"
+        ],
+        "operationId": "settings",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WritingSettings"
                 }
               }
             }
@@ -55318,6 +55368,63 @@
           }
         }
       },
+      "ProofreadingInput": {
+        "type": "object",
+        "required": [
+          "text",
+          "language"
+        ],
+        "properties": {
+          "language": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "ProofreadingMatch": {
+        "type": "object",
+        "required": [
+          "message",
+          "offset",
+          "length",
+          "replacements"
+        ],
+        "properties": {
+          "length": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "message": {
+            "type": "string"
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "replacements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Replacement"
+            }
+          }
+        }
+      },
+      "ProofreadingResult": {
+        "type": "object",
+        "required": [
+          "matches"
+        ],
+        "properties": {
+          "matches": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProofreadingMatch"
+            }
+          }
+        }
+      },
       "ProvisionSpec": {
         "type": "object",
         "description": "Everything needed to create a company and its first administrator.",
@@ -57787,6 +57894,17 @@
           "warranty": {
             "type": "string",
             "description": "The final status: unknown | in_warranty | out_of_warranty | void"
+          }
+        }
+      },
+      "Replacement": {
+        "type": "object",
+        "required": [
+          "value"
+        ],
+        "properties": {
+          "value": {
+            "type": "string"
           }
         }
       },
@@ -64573,6 +64691,39 @@
             ],
             "format": "uuid",
             "description": "The user the hours are for; empty sets the company default."
+          }
+        }
+      },
+      "WritingSettings": {
+        "type": "object",
+        "required": [
+          "proofreading",
+          "tools"
+        ],
+        "properties": {
+          "proofreading": {
+            "type": "boolean"
+          },
+          "tools": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WritingTool"
+            }
+          }
+        }
+      },
+      "WritingTool": {
+        "type": "object",
+        "required": [
+          "label",
+          "url"
+        ],
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
           }
         }
       },

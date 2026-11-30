@@ -29,6 +29,15 @@ enum Change {
     Apply(Uuid),
 }
 
+/// Form state owned by the ticket tab so switching views does not discard it.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ChecklistDraft {
+    new_item: ArcRwSignal<String>,
+    editing: ArcRwSignal<Option<Uuid>>,
+    description: ArcRwSignal<String>,
+    template: ArcRwSignal<String>,
+}
+
 #[derive(Clone, Copy)]
 struct ChecklistUi {
     ctx: AppContext,
@@ -37,6 +46,7 @@ struct ChecklistUi {
     busy: RwSignal<bool>,
     error: RwSignal<Option<String>>,
     draft: RwSignal<String>,
+    draft_state: StoredValue<ChecklistDraft>,
     editing: RwSignal<Option<Uuid>>,
     edit_description: RwSignal<String>,
     template: RwSignal<String>,
@@ -83,6 +93,13 @@ impl ChecklistUi {
         let ticket_id = self.ticket_id;
         let added = matches!(&change, Change::Add(_));
         let applied = matches!(&change, Change::Apply(_));
+        let draft = self.draft_state.get_value();
+        let submitted_item = added.then(|| draft.new_item.get_untracked());
+        let submitted_template = applied.then(|| draft.template.get_untracked());
+        let submitted_edit = (
+            draft.editing.get_untracked(),
+            draft.description.get_untracked(),
+        );
         spawn_api(
             self.ctx,
             move |client| async move {
@@ -112,16 +129,26 @@ impl ChecklistUi {
                     if let Some(reload) = self.ticket_list_reload {
                         reload.try_update(|value| *value = value.wrapping_add(1));
                     }
+                    if submitted_item.as_ref().is_some_and(|item| {
+                        draft.new_item.with_untracked(|current| current == item)
+                    }) {
+                        draft.new_item.set(String::new());
+                    }
+                    if submitted_template.as_ref().is_some_and(|template| {
+                        draft.template.with_untracked(|current| current == template)
+                    }) {
+                        draft.template.set(String::new());
+                    }
+                    if (
+                        draft.editing.get_untracked(),
+                        draft.description.get_untracked(),
+                    ) == submitted_edit
+                    {
+                        draft.editing.set(None);
+                    }
                     if !set_alive(self.busy, false) {
                         return;
                     }
-                    if added {
-                        self.draft.set(String::new());
-                    }
-                    if applied {
-                        self.template.set(String::new());
-                    }
-                    self.editing.set(None);
                     self.store_rows(rows);
                 }
                 Err(err) => {
@@ -221,6 +248,7 @@ fn checklist_row(
 #[component]
 pub fn TicketChecklist(
     ticket_id: Uuid,
+    #[prop(optional)] draft: ChecklistDraft,
     #[prop(optional)] ticket_list_reload: Option<RwSignal<u64>>,
 ) -> impl IntoView {
     let ctx = expect_context::<AppContext>();
@@ -237,10 +265,11 @@ pub fn TicketChecklist(
         rows: RwSignal::new(None),
         busy: RwSignal::new(false),
         error: RwSignal::new(None),
-        draft: RwSignal::new(String::new()),
-        editing: RwSignal::new(None),
-        edit_description: RwSignal::new(String::new()),
-        template: RwSignal::new(String::new()),
+        draft: draft.new_item.clone().into(),
+        editing: draft.editing.clone().into(),
+        edit_description: draft.description.clone().into(),
+        template: draft.template.clone().into(),
+        draft_state: StoredValue::new(draft),
         ticket_list_reload,
     };
     let templates = RwSignal::new(Vec::<ChecklistTemplate>::new());
