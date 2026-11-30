@@ -69,6 +69,7 @@ impl Client {
     ///
     /// Rejects empty or malformed `base_url` values with [`ApiError::InvalidConfig`] so callers
     /// never construct relative URLs that `reqwest` cannot parse on native or `wasm32`.
+    /// A base path is retained for deployments behind a reverse proxy.
     pub fn url(&self, path: &str) -> Result<String, ApiError> {
         let base = self.session.base_url.trim();
         if base.is_empty() {
@@ -83,8 +84,16 @@ impl Client {
                 "base_url must use http or https with a host, got '{base}'"
             )));
         }
+        if parsed.query().is_some() || parsed.fragment().is_some() {
+            return Err(ApiError::InvalidConfig(
+                "base_url cannot contain a query or fragment".into(),
+            ));
+        }
         let trimmed = path.trim_start_matches('/');
-        Ok(format!("{}/{trimmed}", base.trim_end_matches('/')))
+        Ok(format!(
+            "{}/{trimmed}",
+            parsed.as_str().trim_end_matches('/')
+        ))
     }
 
     pub(crate) async fn get_json<Q, T>(&self, path: &str, query: &Q) -> Result<T, ApiError>
@@ -469,11 +478,11 @@ impl Client {
 
         let fail = |_| {
             ApiError::InvalidConfig(
-                "The setup endpoint could not be reached directly. Check the server URL.".into(),
+                "The server endpoint could not be reached directly. Check the server URL.".into(),
             )
         };
         let json = serde_json::to_string(body)
-            .map_err(|_| ApiError::InvalidConfig("Could not encode the setup request.".into()))?;
+            .map_err(|_| ApiError::InvalidConfig("Could not encode the request.".into()))?;
         let options = web_sys::RequestInit::new();
         options.set_method("POST");
         options.set_redirect(web_sys::RequestRedirect::Error);
@@ -526,6 +535,7 @@ impl Client {
         if let Some(auth) = &self.session.auth {
             match auth {
                 Auth::DevUser(email) if !email.trim().is_empty() => {
+                    self.validate_secret_base_url("development identity")?;
                     req = req.header(DEV_USER_HEADER, email.trim());
                 }
                 Auth::BearerToken(token) if !token.trim().is_empty() => {
@@ -649,6 +659,38 @@ mod tests {
         let empty_base = Client::new("");
         let err = empty_base.url("/api/v1/me").unwrap_err();
         assert!(matches!(err, ApiError::InvalidConfig(_)));
+    }
+
+    #[test]
+    fn base_url_retains_proxy_prefix_and_rejects_queries_and_fragments() {
+        let client = Client::new("https://example.test/erp/");
+        assert_eq!(
+            client.url("/api/v1/me").unwrap(),
+            "https://example.test/erp/api/v1/me"
+        );
+        for base in ["https://example.test/?q=1", "https://example.test/#section"] {
+            assert!(matches!(
+                Client::new(base).url("/api/v1/me"),
+                Err(ApiError::InvalidConfig(_))
+            ));
+        }
+    }
+
+    #[test]
+    fn development_identity_and_portal_token_reject_remote_http() {
+        let dev = Client::from_session(Session::dev("http://example.test", "admin@example.test"));
+        assert!(matches!(
+            block_on_ready(dev.me()),
+            Err(ApiError::InvalidConfig(_))
+        ));
+        let anonymous = Client::new("http://example.test");
+        let login = crate::portal::SessionInput {
+            token: "one-time-token".into(),
+        };
+        assert!(matches!(
+            block_on_ready(anonymous.create_portal_session(&login)),
+            Err(ApiError::InvalidConfig(_))
+        ));
     }
 
     #[test]

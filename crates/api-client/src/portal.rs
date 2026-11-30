@@ -428,7 +428,9 @@ impl Client {
         &self,
         req: &SessionInput,
     ) -> Result<PortalSession, ApiError> {
-        self.post_json("/api/v1/portal/sessions", req).await
+        self.validate_secret_base_url("portal login token")?;
+        self.post_json_without_redirect("/api/v1/portal/sessions", req)
+            .await
     }
 
     /// Fetches the authenticated portal contact profile (`GET /api/v1/portal/me`).
