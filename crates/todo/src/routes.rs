@@ -1057,7 +1057,7 @@ async fn update_item(
                 order_id = CASE WHEN position IS DISTINCT FROM $5
                     OR parent_id IS DISTINCT FROM $6 THEN gen_random_uuid() ELSE order_id END,
                 reminded_at = CASE WHEN due_date IS DISTINCT FROM $4 THEN NULL ELSE reminded_at END
-         WHERE id = $1",
+         WHERE id = $1 AND company_id = $12",
     )
     .bind(id)
     .bind(&new.title)
@@ -1070,6 +1070,7 @@ async fn update_item(
     .bind(new.link_id)
     .bind(&new.link_label)
     .bind(&new.link_location)
+    .bind(user.company_id)
     .execute(&mut *tx)
     .await?;
     if reassigned && old.parent_id.is_none() && new.parent_id.is_none() {
@@ -1304,12 +1305,13 @@ async fn reorder(
         }
         sqlx::query(
             "UPDATE todo.items SET position = $2, order_created_at = $3, order_id = $4,
-                                  updated_at = now() WHERE id = $1",
+                                  updated_at = now() WHERE id = $1 AND company_id = $5",
         )
         .bind(id)
         .bind(position)
         .bind(order_created_at)
         .bind(order_id)
+        .bind(user.company_id)
         .execute(&mut *tx)
         .await?;
         audit::record(
