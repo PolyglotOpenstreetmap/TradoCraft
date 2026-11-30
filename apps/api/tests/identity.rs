@@ -1247,25 +1247,67 @@ async fn a_lost_binding_race_does_not_authenticate_the_second_identity(db: PgPoo
 
 #[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
 async fn provider_writes_recheck_primary_authority_under_the_lock(db: PgPool) {
-    let app = common::setup(db.clone()).await;
+    sqlx::raw_sql(tradocraft_api::DEV_SEED_SQL)
+        .execute(&db)
+        .await
+        .unwrap();
+    let state = state_with(
+        db.clone(),
+        AuthConfig::Dev {
+            default_email: None,
+        },
+    );
+    let app = tradocraft_api::app_with_identity(
+        state,
+        EnvironmentConfig::default(),
+        BootstrapConfig::default(),
+        &tradocraft_core::cors::CorsConfig::Any,
+        settings(),
+    );
+    let idp = MockIdp::start("create", "kc", 0).await;
     let provider = uuid::Uuid::now_v7();
     sqlx::query("INSERT INTO core.identity_providers (id, name, issuer, audience, enabled) VALUES ($1,'P','https://p.example','aud',false)")
         .bind(provider).execute(&db).await.unwrap();
     let url = format!("{BASE}/{provider}");
     let put = json!({"name": "Renamed", "issuer": "https://p.example", "audience": "aud", "enabled": false});
-    for (method, body) in [(Method::PUT, Some(put)), (Method::DELETE, None)] {
+    let post = json!({"name": "New", "issuer": idp.issuer, "audience": "aud"});
+    let lock_key = 0x1D3_0052_i64;
+    for (method, path, body) in [
+        (Method::POST, BASE, Some(post)),
+        (Method::PUT, url.as_str(), Some(put)),
+        (Method::DELETE, url.as_str(), None),
+    ] {
         // Hold the provider lock so the request passes its early guard and then waits; strip the
         // caller's admin role meanwhile. The recheck on the transaction connection must refuse.
         let mut holder = db.begin().await.unwrap();
         sqlx::query("SELECT pg_advisory_xact_lock($1)")
-            .bind(0x1D3_0052_i64)
+            .bind(lock_key)
             .execute(&mut *holder)
             .await
             .unwrap();
         let (res, _) = tokio::join!(
-            call(&app, "admin@example.com", method.clone(), &url, body),
+            call(&app, "admin@example.com", method.clone(), path, body),
             async {
-                tokio::time::sleep(Duration::from_millis(500)).await;
+                tokio::time::timeout(Duration::from_secs(10), async {
+                    loop {
+                        let waiting: bool = sqlx::query_scalar(
+                            "SELECT EXISTS (SELECT 1 FROM pg_locks
+                             WHERE locktype = 'advisory' AND NOT granted
+                               AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
+                               AND classid = 0 AND objid::bigint = $1 AND objsubid = 1)",
+                        )
+                        .bind(lock_key)
+                        .fetch_one(&db)
+                        .await
+                        .unwrap();
+                        if waiting {
+                            break;
+                        }
+                        tokio::time::sleep(Duration::from_millis(10)).await;
+                    }
+                })
+                .await
+                .expect("provider write should wait for the advisory lock");
                 sqlx::query("UPDATE core.user_companies SET roles = '{}' WHERE user_id = (SELECT id FROM core.users WHERE email = 'admin@example.com')")
                     .execute(&db).await.unwrap();
                 holder.commit().await.unwrap();
@@ -1274,13 +1316,14 @@ async fn provider_writes_recheck_primary_authority_under_the_lock(db: PgPool) {
         assert_eq!(res.0, StatusCode::FORBIDDEN, "{method}: {res:?}");
         assert!(res.1.to_string().contains("primary company"), "{res:?}");
         let (name, n): (String, i64) = sqlx::query_as(
-            "SELECT (SELECT name FROM core.identity_providers WHERE id = $1), 0::bigint",
+            "SELECT (SELECT name FROM core.identity_providers WHERE id = $1),
+                    (SELECT count(*) FROM core.identity_providers)",
         )
         .bind(provider)
         .fetch_one(&db)
         .await
         .unwrap();
-        assert_eq!((name.as_str(), n), ("P", 0), "{method}");
+        assert_eq!((name.as_str(), n), ("P", 1), "{method}");
         // Restore the role for the next round.
         sqlx::query("UPDATE core.user_companies SET roles = '{admin}' WHERE user_id = (SELECT id FROM core.users WHERE email = 'admin@example.com')")
             .execute(&db).await.unwrap();

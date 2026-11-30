@@ -353,6 +353,8 @@ async fn create_provider(
     probe(&settings, &cfg).await?;
     let id = new_id();
     let mut tx = state.db.begin().await?;
+    lock_providers(&mut tx).await?;
+    recheck_primary_admin(&mut tx, &user).await?;
     let row: ProviderRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "INSERT INTO core.identity_providers (id, name, issuer, audience, client_id, scopes, token_use,
              algorithms, email_claim, email_policy, verified_claim, allowed_email_domains, enabled, created_by)
