@@ -146,7 +146,10 @@ Future<void> _pumpStaff(WidgetTester tester, FakeHttp http, Widget home) async {
       overrides: [dioProvider.overrideWithValue(fakeDio(http))],
       child: MaterialApp(
         locale: const Locale('en'),
-        localizationsDelegates: [AppLocalizations.delegate, ...GlobalMaterialLocalizations.delegates],
+        localizationsDelegates: [
+          AppLocalizations.delegate,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
         supportedLocales: AppLocalizations.supportedLocales,
         home: Scaffold(body: home),
       ),
@@ -172,7 +175,10 @@ Future<void> _pumpPortal(
       ],
       child: MaterialApp(
         locale: const Locale('en'),
-        localizationsDelegates: [AppLocalizations.delegate, ...GlobalMaterialLocalizations.delegates],
+        localizationsDelegates: [
+          AppLocalizations.delegate,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
         supportedLocales: AppLocalizations.supportedLocales,
         home: Scaffold(body: home),
       ),
@@ -589,11 +595,17 @@ void main() {
       );
 
       // The picker finds any published article.
+      final requestsBeforeOpening = http.requests.length;
       await tester.ensureVisible(find.byKey(const ValueKey('insert-article')));
       await tester.tap(find.byKey(const ValueKey('insert-article')));
       await tester.pumpAndSettle();
-      expect(http.queries.last['status'], 'published');
-      expect(http.queries.last['language'], 'en');
+      final pickerRequest = http.requests.indexOf(
+        'GET /api/v1/kb/entries',
+        requestsBeforeOpening,
+      );
+      expect(pickerRequest, greaterThanOrEqualTo(requestsBeforeOpening));
+      expect(http.queries[pickerRequest]['status'], 'published');
+      expect(http.queries[pickerRequest]['language'], 'en');
       await tester.tap(find.byKey(const ValueKey('pick-e1')));
       await tester.pumpAndSettle();
       expect(
