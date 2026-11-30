@@ -11680,6 +11680,25 @@ class AppLocalizationsNl extends AppLocalizations {
   String get cbAssignedSchedule => 'Toegewezen staffel';
 
   @override
+  String get cbConversionBlocked =>
+      'Verzonden voordat eenheidsomrekeningen werden vastgelegd: kan pas gefactureerd worden als de bestelde hoeveelheid in de voorraadeenheid is vastgelegd.';
+
+  @override
+  String cbConversionIntro(
+    String product,
+    String ordered,
+    String orderUnit,
+    String shipped,
+    String stockUnit,
+  ) {
+    return '$product: besteld $ordered $orderUnit, verzonden $shipped $stockUnit. Geef de volledige bestelde hoeveelheid in $stockUnit, zoals gecontroleerd in een brondocument. Ze kan daarna niet meer gewijzigd worden.';
+  }
+
+  @override
+  String get cbConversionNote =>
+      'Notitie: hoe de omrekening gecontroleerd werd';
+
+  @override
   String get cbCredit => 'Creditnota';
 
   @override
@@ -11761,6 +11780,10 @@ class AppLocalizationsNl extends AppLocalizations {
   String get cbOpeningBalances => 'Gecontroleerde beginsaldi';
 
   @override
+  String get cbOrderedStockQuantity =>
+      'Bestelde hoeveelheid in voorraadeenheid';
+
+  @override
   String get cbOriginal => 'Oorspronkelijk factuurnummer';
 
   @override
@@ -11783,6 +11806,9 @@ class AppLocalizationsNl extends AppLocalizations {
 
   @override
   String get cbRateYear => 'Kortingsjaar';
+
+  @override
+  String get cbRecordConversion => 'Gecontroleerde omrekening vastleggen';
 
   @override
   String get cbRegisterLegacy => 'Historische factuur registreren';
@@ -11816,6 +11842,9 @@ class AppLocalizationsNl extends AppLocalizations {
 
   @override
   String get cbShowProgress => 'Toon kortingsvoortgang op facturen';
+
+  @override
+  String get cbStockUnit => 'Voorraadeenheid';
 
   @override
   String get cbThreshold => 'Omzetdrempel';

@@ -615,6 +615,8 @@ export 'models/settings_input.dart';
 export 'models/setup_status.dart';
 export 'models/severity.dart';
 export 'models/ship_delivery_input.dart';
+export 'models/shipment_conversion.dart';
+export 'models/shipment_conversion_input.dart';
 export 'models/shipping_quote_input.dart';
 export 'models/shipping_request.dart';
 export 'models/shortcut_binding.dart';

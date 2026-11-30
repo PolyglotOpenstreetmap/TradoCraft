@@ -10,7 +10,9 @@ use tradocraft_api_client::customer_billing::{
     InvoiceDraftLineInput, LegacyInvoiceInput, LegacyInvoiceLineInput, ListCustomerInvoicesParams,
 };
 use tradocraft_api_client::customers::{Customer, ListCustomersParams};
-use tradocraft_api_client::delivery::{DeliveryNote, DeliverySummary, ListDeliveriesParams};
+use tradocraft_api_client::delivery::{
+    DeliveryNote, DeliverySummary, ListDeliveriesParams, ShipmentConversionInput,
+};
 use uuid::Uuid;
 
 use crate::components::async_ops::{set_alive, spawn_api, RequestGuard};
@@ -36,10 +38,15 @@ const VAT_REGIMES: &[(&str, &str)] = &[
 #[derive(Clone)]
 struct DeliveryLineDraft {
     delivery_line_id: Uuid,
+    order_line_id: Uuid,
     product_code: String,
     description: String,
     unit: String,
     delivered_qty: Decimal,
+    order_quantity: Decimal,
+    order_unit: String,
+    /// The order line's quantity is known in the stock unit; without it the line is blocked.
+    conversion_verified: bool,
     quantity: RwSignal<String>,
 }
 
@@ -130,6 +137,12 @@ pub fn CustomerBillingSection() -> impl IntoView {
     let draft_date = RwSignal::new(today_iso());
     let draft_lines = RwSignal::new(Vec::<DeliveryLineDraft>::new());
     let new_fb = Feedback::new();
+
+    // Record a verified shipment conversion for a blocked line
+    let conversion_row = RwSignal::new(Option::<DeliveryLineDraft>::None);
+    let conversion_qty = RwSignal::new(String::new());
+    let conversion_note = RwSignal::new(String::new());
+    let conversion_fb = Feedback::new();
 
     // Credit note modal
     let credit_open = RwSignal::new(false);
@@ -359,11 +372,20 @@ pub fn CustomerBillingSection() -> impl IntoView {
                             .iter()
                             .map(|l| DeliveryLineDraft {
                                 delivery_line_id: l.id,
+                                order_line_id: l.order_line_id,
                                 product_code: l.product_code.clone(),
                                 description: l.product_name.clone(),
                                 unit: l.unit.clone(),
                                 delivered_qty: l.quantity,
-                                quantity: RwSignal::new(format_decimal_clean(l.quantity)),
+                                order_quantity: l.order_quantity,
+                                order_unit: l.order_unit.clone(),
+                                conversion_verified: l.shipment_conversion_verified,
+                                // A blocked line cannot be invoiced: leave it out of the draft.
+                                quantity: RwSignal::new(if l.shipment_conversion_verified {
+                                    format_decimal_clean(l.quantity)
+                                } else {
+                                    String::new()
+                                }),
                             })
                             .collect();
                         draft_lines.set(rows);
@@ -440,6 +462,70 @@ pub fn CustomerBillingSection() -> impl IntoView {
                     }
                     Err(err) => {
                         new_fb.fail(err.user_message());
+                    }
+                }
+            },
+        );
+    };
+
+    let open_conversion = move |row: DeliveryLineDraft| {
+        conversion_qty.set(String::new());
+        conversion_note.set(String::new());
+        conversion_fb.clear();
+        conversion_row.set(Some(row));
+    };
+
+    let submit_conversion = move |ev: SubmitEvent| {
+        ev.prevent_default();
+        conversion_fb.clear();
+        let Some(row) = conversion_row.get_untracked() else {
+            return;
+        };
+        let ordered = match parse_decimal(
+            "Ordered quantity",
+            &conversion_qty.get_untracked(),
+            Decimal::ZERO,
+        ) {
+            Ok(q) if q > Decimal::ZERO => q,
+            Ok(_) => {
+                conversion_fb.fail("Enter the ordered quantity in the stock unit.");
+                return;
+            }
+            Err(msg) => {
+                conversion_fb.fail(msg);
+                return;
+            }
+        };
+        let note = conversion_note.get_untracked().trim().to_string();
+        if note.is_empty() {
+            conversion_fb.fail("Note how the conversion was verified.");
+            return;
+        }
+        let body = ShipmentConversionInput {
+            stock_unit: row.unit.clone(),
+            ordered_stock_quantity: ordered,
+            note,
+        };
+        let order_line_id = row.order_line_id;
+        busy.set(true);
+        spawn_api(
+            ctx,
+            move |client| async move {
+                client
+                    .record_shipment_conversion(order_line_id, &body)
+                    .await
+            },
+            move |res| {
+                set_alive(busy, false);
+                match res {
+                    Ok(_) => {
+                        conversion_row.set(None);
+                        // Reload the note so the line can be invoiced.
+                        on_pick_delivery.run(picked_delivery.get_untracked());
+                        new_fb.ok("Verified conversion recorded.");
+                    }
+                    Err(err) => {
+                        conversion_fb.fail(err.user_message());
                     }
                 }
             },
@@ -1067,6 +1153,10 @@ pub fn CustomerBillingSection() -> impl IntoView {
                                 key=|row| row.delivery_line_id
                                 children=move |row| {
                                     let target = format!("cb-draft-qty-{}", row.delivery_line_id);
+                                    let blocked = !row.conversion_verified;
+                                    let conversion_target =
+                                        format!("cb-draft-conversion-{}", row.delivery_line_id);
+                                    let row_for_dialog = row.clone();
                                     view! {
                                         <div class="tc-card" style="margin-bottom: 8px; padding: var(--space-sm);">
                                             <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px;">
@@ -1077,15 +1167,49 @@ pub fn CustomerBillingSection() -> impl IntoView {
                                                         {format!("Delivered: {} {}", row.delivered_qty, row.unit)}
                                                     </div>
                                                 </div>
-                                                <div style="width: 140px;">
-                                                    <DecimalInput
-                                                        value=row.quantity
-                                                        scale=4
-                                                        label="Qty"
-                                                        target=target
-                                                    />
-                                                </div>
+                                                <Show
+                                                    when=move || !blocked
+                                                    fallback=move || {
+                                                        let row = row_for_dialog.clone();
+                                                        let target = conversion_target.clone();
+                                                        view! {
+                                                            <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 4px;">
+                                                                <span class="tc-badge tc-badge-warning">"Unit conversion not verified"</span>
+                                                                <Show when=move || can_post.get()>
+                                                                    {
+                                                                        let row = row.clone();
+                                                                        view! {
+                                                                            <button
+                                                                                type="button"
+                                                                                class="tc-btn"
+                                                                                data-target=target.clone()
+                                                                                disabled=move || busy.get()
+                                                                                on:click=move |_| open_conversion(row.clone())
+                                                                            >
+                                                                                "Record verified conversion"
+                                                                            </button>
+                                                                        }
+                                                                    }
+                                                                </Show>
+                                                            </div>
+                                                        }
+                                                    }
+                                                >
+                                                    <div style="width: 140px;">
+                                                        <DecimalInput
+                                                            value=row.quantity
+                                                            scale=4
+                                                            label="Qty"
+                                                            target=target.clone()
+                                                        />
+                                                    </div>
+                                                </Show>
                                             </div>
+                                            {blocked.then(|| view! {
+                                                <p class="tc-muted" style="font-size: 12px; margin: 4px 0 0;">
+                                                    "This line shipped before unit conversions were recorded. It cannot be invoiced until the ordered quantity is recorded in the stock unit."
+                                                </p>
+                                            })}
                                         </div>
                                     }
                                 }
@@ -1101,6 +1225,69 @@ pub fn CustomerBillingSection() -> impl IntoView {
                             data-target="customer-billing-new-submit"
                         >
                             {move || if busy.get() { "Creating…" } else { "Create invoice draft" }}
+                        </button>
+                    </div>
+                </form>
+            </Modal>
+
+            // Record Verified Shipment Conversion Modal
+            <Modal
+                open=Signal::derive(move || conversion_row.get().is_some())
+                title=Signal::derive(|| "Record verified conversion".to_string())
+                on_close=Callback::new(move |()| conversion_row.set(None))
+                target="customer-billing-conversion-modal"
+            >
+                <FeedbackView fb=conversion_fb prefix="customer-billing-conversion" />
+                <form class="tc-form" on:submit=submit_conversion>
+                    <p class="tc-muted" style="margin: 0;">
+                        {move || conversion_row.get().map(|row| format!(
+                            "{} · {}: ordered {} {}, shipped {} {}. State the whole ordered quantity in {}, as verified in a source document. It cannot be changed afterwards.",
+                            row.product_code,
+                            row.description,
+                            format_decimal_clean(row.order_quantity),
+                            row.order_unit,
+                            format_decimal_clean(row.delivered_qty),
+                            row.unit,
+                            row.unit,
+                        ))}
+                    </p>
+                    <label class="tc-field">
+                        <span>"Stock unit"</span>
+                        <input
+                            class="tc-input"
+                            type="text"
+                            readonly=true
+                            data-target="customer-billing-conversion-unit"
+                            prop:value=move || conversion_row.get().map(|row| row.unit).unwrap_or_default()
+                        />
+                    </label>
+                    <DecimalInput
+                        value=conversion_qty
+                        scale=4
+                        label="Ordered quantity in stock unit"
+                        target="customer-billing-conversion-qty"
+                        required=true
+                    />
+                    <label class="tc-field">
+                        <span>"Note (how the conversion was verified)"</span>
+                        <textarea
+                            class="tc-input"
+                            required=true
+                            rows=3
+                            data-target="customer-billing-conversion-note"
+                            prop:value=move || conversion_note.get()
+                            on:input=move |ev| conversion_note.set(event_target_value(&ev))
+                        ></textarea>
+                    </label>
+                    <div class="tc-form-actions">
+                        <button type="button" class="tc-btn" on:click=move |_| conversion_row.set(None)>"Cancel"</button>
+                        <button
+                            type="submit"
+                            class="tc-btn tc-btn-primary"
+                            disabled=move || busy.get()
+                            data-target="customer-billing-conversion-submit"
+                        >
+                            "Record conversion"
                         </button>
                     </div>
                 </form>

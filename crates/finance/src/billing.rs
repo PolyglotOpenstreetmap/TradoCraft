@@ -197,6 +197,8 @@ struct DeliveredLine {
     product_id: Uuid,
     stock_unit: String,
     stock_quantity: Decimal,
+    shipped_stock_unit: Option<String>,
+    shipped_ordered_stock_quantity: Option<Decimal>,
     product_code: String,
     description: String,
     unit: String,
@@ -555,8 +557,8 @@ async fn draft_invoice_line(
 ) -> AppResult<LineDraft> {
     validate_quantity(input.quantity, 4)?;
     let source: DeliveredLine = sqlx::query_as(
-        "SELECT d.order_line_id, d.product_id, d.unit AS stock_unit, d.quantity AS stock_quantity, o.product_code,
-                o.description, o.unit, o.quantity AS order_quantity, o.net_unit_price, o.line_total, o.vat_rate,
+        "SELECT d.order_line_id, d.product_id, d.unit AS stock_unit, d.quantity AS stock_quantity,
+                o.shipped_stock_unit, o.shipped_ordered_stock_quantity, o.product_code, o.description, o.unit, o.quantity AS order_quantity, o.net_unit_price, o.line_total, o.vat_rate,
                 p.included_in_turnover
          FROM delivery.delivery_note_lines d
          JOIN sales.order_lines o ON o.id = d.order_line_id
@@ -575,20 +577,18 @@ async fn draft_invoice_line(
         ));
     }
 
-    let product = tradocraft_products::get_product(&mut *conn, source.product_id).await?;
-    if product.unit != source.stock_unit {
-        return Err(AppError::Conflict(
-            "the product stock unit changed after shipment".into(),
-        ));
-    }
-    let ordered_stock = tradocraft_inventory::ledger::to_stock_quantity(
-        conn,
-        &product,
-        source.order_quantity,
-        Some(&source.unit),
-    )
-    .await?
-    .0;
+    let ordered_stock = source
+        .shipped_ordered_stock_quantity
+        .filter(|_| source.shipped_stock_unit.as_deref() == Some(source.stock_unit.as_str()))
+        .ok_or_else(|| {
+            AppError::ConflictCode(
+                "shipment_unit_conversion_unknown",
+                "the order line shipped before its unit conversion was recorded; record the \
+                 verified conversion of the order line (ordered quantity in the stock unit) before \
+                 invoicing it"
+                    .into(),
+            )
+        })?;
     if ordered_stock < source.stock_quantity || ordered_stock <= Decimal::ZERO {
         return Err(AppError::Conflict(
             "the order unit conversion no longer matches the shipped quantity".into(),

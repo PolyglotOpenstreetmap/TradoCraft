@@ -1411,3 +1411,215 @@ async fn customer_billing_registered_legacy_credits_respect_the_opening_cutoff(d
     assert_eq!(dec(&credit["document"]["vat_total"]), q("10.50"));
     assert_eq!(credit["document"]["document_date"], json!(today));
 }
+
+const FINANCE: &str = "finance@example.com";
+const OTHER_COMPANY: &str = "00000000-0000-7000-8000-0000000fff01";
+const OTHER_FINANCE: &str = "finance@other.example";
+
+/// An order line that shipped before conversions were frozen at shipment: sold as 1 box, shipped
+/// as 10 pcs. Returns (shipped note, order line id, line total).
+async fn legacy_box_shipment(e: &Env) -> (Value, String, Decimal) {
+    let (order, line) = e.reserved_order(FRAME, "10", "10").await;
+    let (status, note) = e.plan(&order, json!({})).await;
+    assert_eq!(status, StatusCode::CREATED, "{note}");
+    let (status, shipped) = e.ship(&id(&note), json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{shipped}");
+    let line_total: Decimal = sqlx::query_scalar(
+        "UPDATE sales.order_lines
+         SET unit = 'box', quantity = 1, shipped_stock_unit = NULL, shipped_ordered_stock_quantity = NULL
+         WHERE id = $1::uuid RETURNING line_total",
+    )
+    .bind(&line)
+    .fetch_one(&e.db)
+    .await
+    .unwrap();
+    let (status, shipped) = get(&e.app, VIEWER, &format!("/deliveries/{}", id(&shipped))).await;
+    assert_eq!(status, StatusCode::OK, "{shipped}");
+    (shipped, line, line_total)
+}
+
+fn conversion_uri(line: &str) -> String {
+    format!("/delivery/order-lines/{line}/shipment-conversion")
+}
+
+#[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
+async fn a_verified_conversion_unblocks_invoicing_a_historical_shipment(db: PgPool) {
+    let e = test_env(db).await;
+    add_user(&e.db, FINANCE, "finance").await;
+    let (shipped, line, line_total) = legacy_box_shipment(&e).await;
+    sqlx::query("UPDATE products.products SET included_in_turnover = true WHERE id = $1::uuid")
+        .bind(FRAME)
+        .execute(&e.db)
+        .await
+        .unwrap();
+    let delivery_line = &shipped["lines"][0];
+    assert_eq!(delivery_line["shipment_conversion_verified"], false);
+    assert_eq!(delivery_line["order_unit"], "box");
+    assert_eq!(dec(&delivery_line["order_quantity"]), q("1"));
+    assert_eq!(delivery_line["unit"], "pcs");
+
+    let today = chrono::Utc::now().date_naive();
+    let invoice = |quantity: &str| {
+        json!({
+            "request_id": uid(),
+            "delivery_note_id": id(&shipped),
+            "document_date": today,
+            "lines": [{ "delivery_line_id": id(delivery_line), "quantity": quantity }]
+        })
+    };
+    let (status, blocked) = post(&e.app, FINANCE, "/customer-invoices", invoice("4")).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{blocked}");
+    assert_eq!(blocked["code"], "shipment_unit_conversion_unknown");
+    assert!(
+        blocked["message"]
+            .as_str()
+            .unwrap()
+            .contains("record the verified conversion"),
+        "{blocked}"
+    );
+
+    let (status, recorded) = put(
+        &e.app,
+        FINANCE,
+        &conversion_uri(&line),
+        json!({ "stock_unit": "pcs", "ordered_stock_quantity": "10", "note": "  Packing slip PS-17: box of 10 pcs  " }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{recorded}");
+    assert_eq!(recorded["order_line_id"], line.as_str());
+    assert_eq!(recorded["stock_unit"], "pcs");
+    assert_eq!(dec(&recorded["ordered_stock_quantity"]), q("10"));
+    assert_eq!(dec(&recorded["shipped_stock_quantity"]), q("10"));
+
+    let (actor, data): (String, Value) = sqlx::query_as(
+        "SELECT u.email, e.data FROM audit.events e JOIN core.users u ON u.id = e.user_id
+         WHERE e.entity = 'order_line' AND e.entity_id = $1::uuid
+           AND e.action = 'shipment_conversion_recorded'",
+    )
+    .bind(&line)
+    .fetch_one(&e.db)
+    .await
+    .unwrap();
+    assert_eq!(actor, FINANCE);
+    assert_eq!(data["note"], "Packing slip PS-17: box of 10 pcs");
+    assert_eq!(data["stock_unit"], "pcs");
+    assert_eq!(dec(&data["ordered_stock_quantity"]), q("10"));
+    assert_eq!(data["order_unit"], "box");
+
+    let (_, reloaded) = get(&e.app, VIEWER, &format!("/deliveries/{}", id(&shipped))).await;
+    assert_eq!(reloaded["lines"][0]["shipment_conversion_verified"], true);
+
+    let (status, draft) = post(&e.app, FINANCE, "/customer-invoices", invoice("4")).await;
+    assert_eq!(status, StatusCode::OK, "{draft}");
+    let drafted = &draft["lines"][0];
+    assert_eq!(drafted["unit"], "box");
+    assert_eq!(dec(&drafted["quantity"]), q("0.4"));
+    let expected = (line_total * q("0.4"))
+        .round_dp_with_strategy(2, rust_decimal::RoundingStrategy::MidpointAwayFromZero);
+    assert_eq!(dec(&drafted["net_total"]), expected);
+    let (status, posted) = post(
+        &e.app,
+        FINANCE,
+        &format!("/customer-invoices/{}/post", id(&draft["document"])),
+        json!({}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{posted}");
+
+    // The rest of the shipment completes the line: together the invoices bill the whole box.
+    let (status, rest) = post(&e.app, FINANCE, "/customer-invoices", invoice("6")).await;
+    assert_eq!(status, StatusCode::OK, "{rest}");
+    assert_eq!(dec(&rest["lines"][0]["quantity"]), q("0.6"));
+    assert_eq!(dec(&rest["lines"][0]["net_total"]), line_total - expected);
+}
+
+#[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
+async fn a_shipment_conversion_is_checked_and_recorded_only_once(db: PgPool) {
+    let e = test_env(db).await;
+    add_user(&e.db, FINANCE, "finance").await;
+    sqlx::query("INSERT INTO core.companies (id, name) VALUES ($1::uuid, 'Other BV')")
+        .bind(OTHER_COMPANY)
+        .execute(&e.db)
+        .await
+        .unwrap();
+    let other = Uuid::now_v7();
+    sqlx::query("INSERT INTO core.users (id, email, display_name) VALUES ($1, $2, $2)")
+        .bind(other)
+        .bind(OTHER_FINANCE)
+        .execute(&e.db)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO core.user_companies (user_id, company_id, roles, is_default) VALUES ($1, $2::uuid, ARRAY['finance'], true)")
+        .bind(other)
+        .bind(OTHER_COMPANY)
+        .execute(&e.db)
+        .await
+        .unwrap();
+
+    let (_, line, _) = legacy_box_shipment(&e).await;
+    let uri = conversion_uri(&line);
+    let body = |unit: &str, quantity: &str, note: &str| json!({ "stock_unit": unit, "ordered_stock_quantity": quantity, "note": note });
+    let valid = body("pcs", "10", "Verified on the packing slip");
+
+    // Shipping staff cannot decide invoice amounts; another company does not see the line.
+    for who in [STORES, LOGISTICS, SALES, VIEWER] {
+        let (status, r) = put(&e.app, who, &uri, valid.clone()).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{who}: {r}");
+    }
+    let (status, r) = put(&e.app, OTHER_FINANCE, &uri, valid.clone()).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{r}");
+    let (status, r) = put(&e.app, FINANCE, &conversion_uri(&uid()), valid.clone()).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{r}");
+
+    for (rejected, why) in [
+        (body("box", "1", "Verified"), "not the shipped unit"),
+        (body("pcs", "9", "Verified"), "below what has shipped"),
+        (body("pcs", "0", "Verified"), "not positive"),
+        (body("pcs", "10.00001", "Verified"), "too many decimals"),
+        (body("pcs", "10", "   "), "no note"),
+    ] {
+        let (status, r) = put(&e.app, FINANCE, &uri, rejected).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{why}: {r}");
+    }
+    let frozen: Option<Decimal> = sqlx::query_scalar(
+        "SELECT shipped_ordered_stock_quantity FROM sales.order_lines WHERE id = $1::uuid",
+    )
+    .bind(&line)
+    .fetch_one(&e.db)
+    .await
+    .unwrap();
+    assert_eq!(frozen, None);
+
+    // More than shipped is fine (the rest is still to be delivered); once set it is immutable.
+    let (status, r) = put(&e.app, ADMIN, &uri, body("pcs", "12", "Verified")).await;
+    assert_eq!(status, StatusCode::OK, "{r}");
+    let (status, r) = put(&e.app, FINANCE, &uri, valid.clone()).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{r}");
+    assert_eq!(r["code"], "shipment_conversion_already_set");
+    let frozen: Option<Decimal> = sqlx::query_scalar(
+        "SELECT shipped_ordered_stock_quantity FROM sales.order_lines WHERE id = $1::uuid",
+    )
+    .bind(&line)
+    .fetch_one(&e.db)
+    .await
+    .unwrap();
+    assert_eq!(frozen, Some(q("12")));
+
+    // A line that shipped after conversions were frozen already has one.
+    let (order, current) = e.reserved_order(FRAME, "2", "2").await;
+    let (_, note) = e.plan(&order, json!({})).await;
+    let (status, shipped) = e.ship(&id(&note), json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{shipped}");
+    assert_eq!(shipped["lines"][0]["shipment_conversion_verified"], true);
+    let (status, r) = put(&e.app, FINANCE, &conversion_uri(&current), valid.clone()).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{r}");
+    assert_eq!(r["code"], "shipment_conversion_already_set");
+
+    // A line that has not shipped gets its conversion when it ships.
+    let (order, unshipped) = e.reserved_order(FRAME, "3", "3").await;
+    let (status, planned) = e.plan(&order, json!({})).await;
+    assert_eq!(status, StatusCode::CREATED, "{planned}");
+    assert_eq!(planned["lines"][0]["shipment_conversion_verified"], false);
+    let (status, r) = put(&e.app, FINANCE, &conversion_uri(&unshipped), valid).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{r}");
+}

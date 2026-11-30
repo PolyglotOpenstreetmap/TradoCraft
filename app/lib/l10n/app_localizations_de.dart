@@ -11710,6 +11710,24 @@ class AppLocalizationsDe extends AppLocalizations {
   String get cbAssignedSchedule => 'Zugewiesene Staffel';
 
   @override
+  String get cbConversionBlocked =>
+      'Versandt, bevor Einheitenumrechnungen erfasst wurden: kann erst berechnet werden, wenn die bestellte Menge in der Lagereinheit erfasst ist.';
+
+  @override
+  String cbConversionIntro(
+    String product,
+    String ordered,
+    String orderUnit,
+    String shipped,
+    String stockUnit,
+  ) {
+    return '$product: bestellt $ordered $orderUnit, versandt $shipped $stockUnit. Geben Sie die gesamte bestellte Menge in $stockUnit ein, wie in einem Quelldokument geprüft. Sie kann danach nicht mehr geändert werden.';
+  }
+
+  @override
+  String get cbConversionNote => 'Notiz: wie die Umrechnung geprüft wurde';
+
+  @override
   String get cbCredit => 'Gutschrift';
 
   @override
@@ -11791,6 +11809,9 @@ class AppLocalizationsDe extends AppLocalizations {
   String get cbOpeningBalances => 'Geprüfte Anfangssalden';
 
   @override
+  String get cbOrderedStockQuantity => 'Bestellte Menge in Lagereinheit';
+
+  @override
   String get cbOriginal => 'Ursprüngliche Rechnungsnummer';
 
   @override
@@ -11813,6 +11834,9 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get cbRateYear => 'Rabattjahr';
+
+  @override
+  String get cbRecordConversion => 'Geprüfte Umrechnung erfassen';
 
   @override
   String get cbRegisterLegacy => 'Historische Rechnung erfassen';
@@ -11846,6 +11870,9 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get cbShowProgress => 'Rabattfortschritt auf Rechnungen zeigen';
+
+  @override
+  String get cbStockUnit => 'Lagereinheit';
 
   @override
   String get cbThreshold => 'Umsatzschwelle';

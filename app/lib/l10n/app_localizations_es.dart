@@ -11679,6 +11679,24 @@ class AppLocalizationsEs extends AppLocalizations {
   String get cbAssignedSchedule => 'Escala asignada';
 
   @override
+  String get cbConversionBlocked =>
+      'Expedida antes de registrar las conversiones de unidades: no se puede facturar hasta registrar la cantidad pedida en la unidad de stock.';
+
+  @override
+  String cbConversionIntro(
+    String product,
+    String ordered,
+    String orderUnit,
+    String shipped,
+    String stockUnit,
+  ) {
+    return '$product: pedido $ordered $orderUnit, expedido $shipped $stockUnit. Introduzca la cantidad pedida completa en $stockUnit, verificada en un documento de origen. No se podrá cambiar después.';
+  }
+
+  @override
+  String get cbConversionNote => 'Nota: cómo se verificó la conversión';
+
+  @override
   String get cbCredit => 'Nota de crédito';
 
   @override
@@ -11760,6 +11778,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get cbOpeningBalances => 'Saldos de apertura verificados';
 
   @override
+  String get cbOrderedStockQuantity => 'Cantidad pedida en unidad de stock';
+
+  @override
   String get cbOriginal => 'Número de factura original';
 
   @override
@@ -11782,6 +11803,9 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get cbRateYear => 'Año de aplicación';
+
+  @override
+  String get cbRecordConversion => 'Registrar conversión verificada';
 
   @override
   String get cbRegisterLegacy => 'Registrar factura histórica';
@@ -11815,6 +11839,9 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get cbShowProgress => 'Mostrar el progreso en las facturas';
+
+  @override
+  String get cbStockUnit => 'Unidad de stock';
 
   @override
   String get cbThreshold => 'Umbral de ventas elegibles';

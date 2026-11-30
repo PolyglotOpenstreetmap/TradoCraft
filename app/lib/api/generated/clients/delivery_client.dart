@@ -13,6 +13,8 @@ import '../models/delivery_settings.dart';
 import '../models/delivery_summary.dart';
 import '../models/serial_choice.dart';
 import '../models/ship_delivery_input.dart';
+import '../models/shipment_conversion.dart';
+import '../models/shipment_conversion_input.dart';
 import '../models/update_delivery_input.dart';
 
 part 'delivery_client.g.dart';
@@ -87,6 +89,18 @@ abstract class DeliveryClient {
   Future<DeliveryNote> shipNote({
     @Path('id') required String id,
     @Body() required ShipDeliveryInput body,
+  });
+
+  /// Records the verified conversion of an order line that shipped before conversions were frozen.
+  /// at shipment. Such a line cannot be invoiced until its ordered quantity is known in the stock.
+  /// unit it shipped in; the operator states it, with a note on how it was verified. Once recorded.
+  /// (or frozen by a shipment) the conversion cannot be changed.
+  ///
+  /// [id] - The order line.
+  @PUT('/api/v1/delivery/order-lines/{id}/shipment-conversion')
+  Future<ShipmentConversion> recordShipmentConversion({
+    @Path('id') required String id,
+    @Body() required ShipmentConversionInput body,
   });
 
   /// The delivery settings of the company.

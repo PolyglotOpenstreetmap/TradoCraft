@@ -77,6 +77,15 @@ pub struct DeliveryNoteLine {
     pub serial_number: Option<String>,
     /// The stock move that took the goods out, once shipped.
     pub stock_move_id: Option<Uuid>,
+    /// Quantity of the order line, in the order unit.
+    #[schema(value_type = String, example = "1")]
+    pub order_quantity: Decimal,
+    /// The unit the order line was sold in.
+    pub order_unit: String,
+    /// The order line's quantity is known in this line's stock unit: frozen when the order line
+    /// first shipped, or recorded afterwards by an operator. A shipped line without it cannot be
+    /// invoiced until the conversion is recorded (`PUT /delivery/order-lines/{id}/shipment-conversion`).
+    pub shipment_conversion_verified: bool,
 }
 
 #[derive(Debug, Clone, FromRow)]
@@ -229,6 +238,31 @@ pub struct CancelDeliveryInput {
     pub reason: String,
 }
 
+/// A verified conversion of an order line's quantity to the stock unit it shipped in.
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct ShipmentConversionInput {
+    /// The stock unit of the shipped delivery lines of the order line.
+    pub stock_unit: String,
+    /// The whole ordered quantity of the order line, expressed in `stock_unit`; at least what has
+    /// shipped, at most four decimals.
+    #[schema(value_type = String, example = "10")]
+    pub ordered_stock_quantity: Decimal,
+    /// Why the conversion is right: where it was verified (packing slip, supplier data sheet, …).
+    pub note: String,
+}
+
+/// The conversion of an order line's quantity to the stock unit it shipped in.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ShipmentConversion {
+    pub order_line_id: Uuid,
+    pub stock_unit: String,
+    #[schema(value_type = String, example = "10")]
+    pub ordered_stock_quantity: Decimal,
+    /// What has shipped for the order line so far, in `stock_unit`.
+    #[schema(value_type = String, example = "10")]
+    pub shipped_stock_quantity: Decimal,
+}
+
 #[derive(Debug, Deserialize, IntoParams)]
 pub struct ListParams {
     /// planned | shipped | cancelled
@@ -278,7 +312,10 @@ const SELECT_LINES: &str =
         COALESCE(l.product_name, p.name) AS product_name, p.tracking, l.quantity,
         COALESCE(l.unit, p.unit) AS unit, l.location_id,
         COALESCE(w.code || '/' || loc.code, loc.code) AS location, l.lot_id, lot.lot_number,
-        l.serial_unit_id, su.serial_number, l.stock_move_id
+        l.serial_unit_id, su.serial_number, l.stock_move_id,
+        ol.quantity AS order_quantity, ol.unit AS order_unit,
+        COALESCE(ol.shipped_ordered_stock_quantity IS NOT NULL
+                 AND ol.shipped_stock_unit = l.unit, false) AS shipment_conversion_verified
      FROM delivery.delivery_note_lines l
      JOIN sales.order_lines ol ON ol.id = l.order_line_id
      JOIN products.products p ON p.id = l.product_id
@@ -929,6 +966,55 @@ struct ShipLine {
     serial_unit_id: Option<Uuid>,
 }
 
+async fn snapshot_shipment_quantity(
+    conn: &mut PgConnection,
+    note_id: Uuid,
+    order_line_id: Uuid,
+    stock_unit: &str,
+    ordered_stock: Decimal,
+) -> AppResult<()> {
+    let (frozen_unit, frozen_quantity, has_prior_shipment): (
+        Option<String>,
+        Option<Decimal>,
+        bool,
+    ) = sqlx::query_as(
+        "SELECT o.shipped_stock_unit, o.shipped_ordered_stock_quantity,
+                    EXISTS (
+                        SELECT 1 FROM delivery.delivery_note_lines p
+                        JOIN delivery.delivery_notes n ON n.id = p.delivery_note_id
+                        WHERE p.order_line_id = o.id AND n.status = 'shipped' AND n.id <> $2
+                    )
+             FROM sales.order_lines o WHERE o.id = $1",
+    )
+    .bind(order_line_id)
+    .bind(note_id)
+    .fetch_one(&mut *conn)
+    .await?;
+
+    if let Some(frozen_quantity) = frozen_quantity {
+        if frozen_unit.as_deref() != Some(stock_unit) || frozen_quantity != ordered_stock {
+            return Err(AppError::ConflictCode(
+                "shipment_unit_conversion_changed",
+                "the order unit conversion changed after shipment; restore it before shipping more"
+                    .into(),
+            ));
+        }
+    } else if !has_prior_shipment {
+        // A historical shipment without a snapshot may have used a different conversion. Keep its
+        // basis unknown instead of implying today's conversion describes that earlier shipment.
+        sqlx::query(
+            "UPDATE sales.order_lines
+             SET shipped_stock_unit = $2, shipped_ordered_stock_quantity = $3 WHERE id = $1",
+        )
+        .bind(order_line_id)
+        .bind(stock_unit)
+        .bind(ordered_stock)
+        .execute(&mut *conn)
+        .await?;
+    }
+    Ok(())
+}
+
 /// Ships a planned delivery note: the goods leave the stock (consuming the reservations of the
 /// order) and the order becomes `partially_shipped`, or `shipped` once everything is delivered.
 #[utoipa::path(post, path = "/deliveries/{id}/ship", tag = "delivery", params(("id" = Uuid, Path)),
@@ -1066,6 +1152,8 @@ async fn ship_note(
     .execute(&mut *tx)
     .await?;
     // Complete when every stocked line of the order is delivered in full.
+    let closing_lines: std::collections::HashSet<_> =
+        lines.iter().map(|line| line.order_line_id).collect();
     let mut complete = true;
     for ol in
         tradocraft_sales::orders::delivery_lines(&mut tx, note.order_id, head.revision).await?
@@ -1079,6 +1167,14 @@ async fn ship_note(
         }
         let lr = line_reservation(&mut tx, user.company_id, ol.id, false).await?;
         let (shipped, _) = booked(&mut tx, user.company_id, ol.id, None).await?;
+        if closing_lines.contains(&ol.id) {
+            snapshot_shipment_quantity(&mut tx, id, ol.id, &product.unit, lr.ordered).await?;
+            if shipped > lr.ordered {
+                return Err(AppError::Conflict(
+                    "shipped quantity exceeds the current order unit conversion".into(),
+                ));
+            }
+        }
         if shipped < lr.ordered {
             complete = false;
         }
@@ -1151,6 +1247,138 @@ async fn cancel_note(
     let out = load_note(&mut tx, user.company_id, id).await?;
     tx.commit().await?;
     Ok(Json(out))
+}
+
+/// Records the verified conversion of an order line that shipped before conversions were frozen
+/// at shipment. Such a line cannot be invoiced until its ordered quantity is known in the stock
+/// unit it shipped in; the operator states it, with a note on how it was verified. Once recorded
+/// (or frozen by a shipment) the conversion cannot be changed.
+#[utoipa::path(put, path = "/delivery/order-lines/{id}/shipment-conversion", tag = "delivery",
+    params(("id" = Uuid, Path, description = "The order line")),
+    request_body = ShipmentConversionInput,
+    responses((status = 200, body = ShipmentConversion), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody), (status = 409, body = ErrorBody), (status = 422, body = ErrorBody)))]
+async fn record_shipment_conversion(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path(order_line_id): Path<Uuid>,
+    Json(input): Json<ShipmentConversionInput>,
+) -> AppResult<Json<ShipmentConversion>> {
+    // The conversion decides invoice amounts: it is for who may post customer invoices.
+    user.require(Permission::CustomerBillingPost)?;
+    let stock_unit = input.stock_unit.trim();
+    if stock_unit.is_empty() {
+        return Err(AppError::Validation("a stock unit is required".into()));
+    }
+    let note = input.note.trim();
+    if note.is_empty() || note.chars().count() > 2000 {
+        return Err(AppError::Validation(
+            "a note on how the conversion was verified is required (at most 2000 characters)"
+                .into(),
+        ));
+    }
+    let ordered_stock = input.ordered_stock_quantity;
+    if ordered_stock <= Decimal::ZERO
+        || ordered_stock.round_dp(4) != ordered_stock
+        || ordered_stock >= Decimal::from(100_000_000_000_000_u64)
+    {
+        return Err(AppError::Validation(
+            "ordered quantity must be more than 0, with at most 4 decimals".into(),
+        ));
+    }
+
+    let mut tx = state.db.begin().await?;
+    let order_id: Uuid = sqlx::query_scalar(
+        "SELECT ol.order_id FROM sales.order_lines ol
+         JOIN sales.orders o ON o.id = ol.order_id
+         WHERE ol.id = $1 AND o.company_id = $2",
+    )
+    .bind(order_line_id)
+    .bind(user.company_id)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or(AppError::NotFound("order line"))?;
+    // Lock the order like shipping does, so no shipment can freeze a conversion meanwhile.
+    let head =
+        tradocraft_sales::orders::lock_for_delivery(&mut tx, user.company_id, order_id).await?;
+    let (position, order_quantity, order_unit, frozen): (i32, Decimal, String, Option<Decimal>) =
+        sqlx::query_as(
+            "SELECT position, quantity, unit, shipped_ordered_stock_quantity
+             FROM sales.order_lines WHERE id = $1 FOR UPDATE",
+        )
+        .bind(order_line_id)
+        .fetch_one(&mut *tx)
+        .await?;
+    if frozen.is_some() {
+        return Err(AppError::ConflictCode(
+            "shipment_conversion_already_set",
+            "the shipment conversion of this order line is already recorded and cannot be changed"
+                .into(),
+        ));
+    }
+    let shipped_units: Vec<Option<String>> = sqlx::query_scalar(
+        "SELECT DISTINCT l.unit
+         FROM delivery.delivery_note_lines l
+         JOIN delivery.delivery_notes n ON n.id = l.delivery_note_id
+         WHERE l.order_line_id = $1 AND n.status = 'shipped'",
+    )
+    .bind(order_line_id)
+    .fetch_all(&mut *tx)
+    .await?;
+    if shipped_units.is_empty() {
+        return Err(AppError::Conflict(
+            "the order line has not shipped on a delivery note; its conversion is frozen when it ships"
+                .into(),
+        ));
+    }
+    if shipped_units
+        .iter()
+        .any(|u| u.as_deref() != Some(stock_unit))
+    {
+        let units: Vec<&str> = shipped_units
+            .iter()
+            .map(|u| u.as_deref().unwrap_or("(none)"))
+            .collect();
+        return Err(AppError::Validation(format!(
+            "the stock unit must be the unit the order line shipped in ({})",
+            units.join(", ")
+        )));
+    }
+    let (shipped, _) = booked(&mut tx, user.company_id, order_line_id, None).await?;
+    if ordered_stock < shipped {
+        return Err(AppError::Validation(format!(
+            "ordered quantity must be at least what has shipped ({shipped} {stock_unit})"
+        )));
+    }
+    sqlx::query(
+        "UPDATE sales.order_lines
+         SET shipped_stock_unit = $2, shipped_ordered_stock_quantity = $3 WHERE id = $1",
+    )
+    .bind(order_line_id)
+    .bind(stock_unit)
+    .bind(ordered_stock)
+    .execute(&mut *tx)
+    .await?;
+    audit::record(
+        &mut tx,
+        &user,
+        "order_line",
+        order_line_id,
+        "shipment_conversion_recorded",
+        serde_json::json!({
+            "order": head.number, "position": position,
+            "order_quantity": order_quantity, "order_unit": order_unit,
+            "stock_unit": stock_unit, "ordered_stock_quantity": ordered_stock,
+            "shipped_stock_quantity": shipped, "note": note,
+        }),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(Json(ShipmentConversion {
+        order_line_id,
+        stock_unit: stock_unit.to_string(),
+        ordered_stock_quantity: ordered_stock,
+        shipped_stock_quantity: shipped,
+    }))
 }
 
 /// One delivery note with its lines.
@@ -1308,4 +1536,5 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(serial_choices))
         .routes(routes!(ship_note))
         .routes(routes!(cancel_note))
+        .routes(routes!(record_shipment_conversion))
 }
