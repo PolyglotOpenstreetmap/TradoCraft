@@ -252,6 +252,15 @@ async fn lock(conn: &mut PgConnection, user: &CurrentUser, id: Uuid) -> AppResul
     row.ok_or(AppError::NotFound(NOT_FOUND))
 }
 
+/// Serialises moves with reorders before either acquires item row locks.
+async fn lock_ordering(conn: &mut PgConnection, company_id: Uuid) -> AppResult<()> {
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('todo.ordering:' || $1::text, 0))")
+        .bind(company_id.to_string())
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
 /// Locks the parent (if any) before the item, the order in which completing a parent locks its
 /// sub-items, so two requests cannot wait for each other. `also` is a further parent the request
 /// is about to use (a move); it is locked in the same pass, in id order. The item's parent is
@@ -611,7 +620,8 @@ async fn list_items(
            AND ($4::text IS NULL OR i.link_kind = $4)
            AND ($5::uuid IS NULL OR i.link_id = $5)
            AND ($6::date IS NULL OR i.due_date < $6)
-         ORDER BY i.parent_id NULLS FIRST, i.position, i.created_at, i.id"
+         ORDER BY i.parent_id NULLS FIRST, i.position,
+                  coalesce(i.order_created_at, i.created_at), coalesce(i.order_id, i.id), i.id"
     )))
     .bind(user.company_id)
     .bind(user.user_id)
@@ -898,6 +908,9 @@ async fn update_item(
 ) -> AppResult<Json<TodoItem>> {
     user.require(Permission::TodoUse)?;
     let mut tx = state.db.begin().await?;
+    if p.parent_id.is_some() || p.make_root {
+        lock_ordering(&mut tx, user.company_id).await?;
+    }
     // Parents before the item, the new parent included (see `lock_family`).
     let old = lock_family(&mut tx, &user, id, p.parent_id.filter(|x| *x != id)).await?;
     let mut new = old.clone();
@@ -914,6 +927,9 @@ async fn update_item(
         new.due_date = p.due_date;
     }
     if let Some(pos) = p.position {
+        if old.parent_id.is_none() && old.owner_id != user.user_id {
+            return Err(forbidden_not_owner("reorder it among the roots"));
+        }
         new.position = pos;
     }
 
@@ -1036,6 +1052,10 @@ async fn update_item(
         "UPDATE todo.items SET title = $2, notes = $3, due_date = $4, position = $5,
                 parent_id = $6, assignee_id = $7, link_kind = $8, link_id = $9, link_label = $10,
                 link_location = $11, updated_at = now(),
+                order_created_at = CASE WHEN position IS DISTINCT FROM $5
+                    OR parent_id IS DISTINCT FROM $6 THEN clock_timestamp() ELSE order_created_at END,
+                order_id = CASE WHEN position IS DISTINCT FROM $5
+                    OR parent_id IS DISTINCT FROM $6 THEN gen_random_uuid() ELSE order_id END,
                 reminded_at = CASE WHEN due_date IS DISTINCT FROM $4 THEN NULL ELSE reminded_at END
          WHERE id = $1",
     )
@@ -1234,68 +1254,64 @@ async fn reorder(
         return Err(AppError::Validation("an item is listed twice".into()));
     }
     let mut tx = state.db.begin().await?;
-    // The parent first, then all its visible children in id order (see `lock_family`).
+    lock_ordering(&mut tx, user.company_id).await?;
     if let Some(parent_id) = input.parent_id {
         lock(&mut tx, &user, parent_id).await?;
     }
-    let siblings: Vec<(Uuid, i32, DateTime<Utc>)> = sqlx::query_as(
-        "SELECT id, position, created_at FROM todo.items
+    let siblings: Vec<(Uuid, i32, DateTime<Utc>, Uuid, Uuid)> = sqlx::query_as(
+        "SELECT id, position, coalesce(order_created_at, created_at), coalesce(order_id, id), owner_id
+         FROM todo.items
          WHERE company_id = $1 AND (owner_id = $2 OR assignee_id = $2)
-           AND parent_id IS NOT DISTINCT FROM $3
+           AND parent_id IS NOT DISTINCT FROM $3 AND id = ANY($4)
          ORDER BY id FOR UPDATE",
     )
     .bind(user.company_id)
     .bind(user.user_id)
     .bind(input.parent_id)
+    .bind(&input.ids)
     .fetch_all(&mut *tx)
     .await?;
     for id in &input.ids {
-        if !siblings.iter().any(|(s, _, _)| s == id) {
-            let elsewhere: bool = sqlx::query_scalar(
-                "SELECT EXISTS (SELECT 1 FROM todo.items
-                 WHERE id = $3 AND company_id = $1 AND (owner_id = $2 OR assignee_id = $2))",
-            )
-            .bind(user.company_id)
-            .bind(user.user_id)
-            .bind(id)
-            .fetch_one(&mut *tx)
-            .await?;
-            return Err(if elsewhere {
-                AppError::Validation("the items do not all have the given parent".into())
-            } else {
-                AppError::NotFound(NOT_FOUND)
-            });
-        }
-    }
-    // The full order of the siblings, as lists show it (also settles equal positions). The listed
-    // items take the places the listed items hold, in the new order; the others stay where they are.
-    let mut full = siblings.clone();
-    full.sort_by_key(|r| (r.1, r.2, r.0));
-    let mut next = input.ids.iter();
-    let new_order: Vec<Uuid> = full
-        .iter()
-        .map(|(id, _, _)| {
-            if input.ids.contains(id) {
-                *next.next().unwrap_or(id)
-            } else {
-                *id
+        if let Some(row) = siblings.iter().find(|row| row.0 == *id) {
+            if input.parent_id.is_none() && row.4 != user.user_id {
+                return Err(forbidden_not_owner("reorder it among the roots"));
             }
-        })
-        .collect();
-    for (slot, id) in new_order.iter().enumerate() {
-        let slot = slot as i32;
-        let before = siblings
-            .iter()
-            .find(|(s, _, _)| s == id)
-            .map(|(_, p, _)| *p);
-        if before == Some(slot) {
             continue;
         }
-        sqlx::query("UPDATE todo.items SET position = $2, updated_at = now() WHERE id = $1")
-            .bind(id)
-            .bind(slot)
-            .execute(&mut *tx)
-            .await?;
+        let elsewhere: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM todo.items
+             WHERE id = $3 AND company_id = $1 AND (owner_id = $2 OR assignee_id = $2))",
+        )
+        .bind(user.company_id)
+        .bind(user.user_id)
+        .bind(id)
+        .fetch_one(&mut *tx)
+        .await?;
+        return Err(if elsewhere {
+            AppError::Validation("the items do not all have the given parent".into())
+        } else {
+            AppError::NotFound(NOT_FOUND)
+        });
+    }
+
+    // Transfer only the listed slots, including their tie-breakers when positions coincide.
+    let mut slots: Vec<_> = siblings.iter().map(|row| (row.1, row.2, row.3)).collect();
+    slots.sort_unstable();
+    for (id, (position, order_created_at, order_id)) in input.ids.iter().zip(slots) {
+        let before = siblings.iter().find(|row| row.0 == *id).unwrap();
+        if (before.1, before.2, before.3) == (position, order_created_at, order_id) {
+            continue;
+        }
+        sqlx::query(
+            "UPDATE todo.items SET position = $2, order_created_at = $3, order_id = $4,
+                                  updated_at = now() WHERE id = $1",
+        )
+        .bind(id)
+        .bind(position)
+        .bind(order_created_at)
+        .bind(order_id)
+        .execute(&mut *tx)
+        .await?;
         audit::record(
             &mut tx,
             &user,
@@ -1303,7 +1319,7 @@ async fn reorder(
             *id,
             "reordered",
             Changes::new()
-                .field("position", &before.unwrap_or(0), &slot)
+                .field("position", &before.1, &position)
                 .into_data(),
         )
         .await?;

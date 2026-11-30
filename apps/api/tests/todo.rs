@@ -742,6 +742,12 @@ async fn reorder_keeps_hidden_items_in_place(db: PgPool) {
     assert_eq!(titles(&list(&app, SALES, "").await), ["D", "C", "B", "A"]);
     assert_eq!(audit_actions(&db, &a).await, ["created", "reordered"]);
 
+    sqlx::query("UPDATE todo.items SET position = position * 10")
+        .execute(&db)
+        .await
+        .unwrap();
+    let before = audit_actions(&db, &b).await;
+
     // A subset (a hidden done item B) only trades the places of the listed ones.
     post_empty(&app, SALES, &format!("/todo/items/{b}/complete")).await;
     let (status, _) = post(
@@ -757,6 +763,21 @@ async fn reorder_keeps_hidden_items_in_place(db: PgPool) {
         titles(&list(&app, SALES, "?done=false").await),
         ["A", "C", "D"]
     );
+
+    let mut expected = before;
+    expected.push("completed".into());
+    assert_eq!(audit_actions(&db, &b).await, expected);
+
+    let (status, body) = patch(
+        &app,
+        SALES,
+        &format!("/todo/items/{c}"),
+        json!({ "assignee_id": TECH_ID }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, body) = post(&app, TECH, "/todo/items/reorder", json!({ "ids": [c] })).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
 
     // Sub-items reorder within their parent; mixing parents is refused.
     let s1 = item(&app, SALES, json!({ "title": "S1", "parent_id": a })).await;
@@ -1136,7 +1157,13 @@ async fn a_subset_reorder_keeps_the_hidden_items_and_settles_equal_positions(db:
             .fetch_all(&db)
             .await
             .unwrap();
-    assert_eq!(positions, [0, 1, 2, 3, 4]);
+    assert_eq!(positions, [0, 0, 0, 0, 0]);
+    for id in [&ids[1], &ids[3]] {
+        assert!(!audit_actions(&db, id)
+            .await
+            .iter()
+            .any(|action| action == "reordered"));
+    }
 
     // Repeating the same order changes nothing; the reverse restores the first order.
     let count = "SELECT count(*) FROM audit.events WHERE action = 'reordered'";
@@ -1236,5 +1263,32 @@ async fn parents_and_children_can_be_changed_at_the_same_time(db: PgPool) {
             .execute(&db)
             .await
             .unwrap();
+    }
+}
+
+#[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
+async fn root_reorder_and_move_do_not_deadlock(db: PgPool) {
+    let app = setup(db).await;
+    for _ in 0..8 {
+        let moving = item(&app, SALES, json!({ "title": "Moving" })).await;
+        let parent = item(&app, SALES, json!({ "title": "Destination" })).await;
+        let uri = format!("/todo/items/{moving}");
+        let ((moved, move_body), (reordered, reorder_body)) = tokio::join!(
+            patch(&app, SALES, &uri, json!({ "parent_id": parent })),
+            post(
+                &app,
+                SALES,
+                "/todo/items/reorder",
+                json!({ "ids": [parent, moving] }),
+            ),
+        );
+        assert_eq!(moved, StatusCode::OK, "{move_body}");
+        assert!(
+            matches!(
+                reordered,
+                StatusCode::NO_CONTENT | StatusCode::UNPROCESSABLE_ENTITY
+            ),
+            "{reorder_body}"
+        );
     }
 }
