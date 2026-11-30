@@ -5,9 +5,8 @@
 use leptos::prelude::*;
 use tradocraft_api_client::helpdesk::{TicketDetail, TicketStatusInput, TicketSummary};
 use tradocraft_api_client::helpdesk_admin::{
-    CallInput, DelegateInput, LeadInput,
-    LinkInput, MassUpdateInput, PresenceEntry, SplitInput, SuggestedAnswer, TicketLinks,
-    TimelineItem,
+    CallInput, DelegateInput, LeadInput, LinkInput, MassUpdateInput, PresenceEntry, SplitInput,
+    SuggestedAnswer, TicketLinks, TimelineItem,
 };
 use tradocraft_api_client::kb::KbEntrySummary;
 use uuid::Uuid;

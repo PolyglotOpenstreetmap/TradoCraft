@@ -155,6 +155,7 @@ struct TodoUi {
     edit_notes: RwSignal<String>,
     edit_due: RwSignal<String>,
     edit_assignee: RwSignal<String>,
+    original_assignee: RwSignal<Option<Uuid>>,
     colleagues: RwSignal<Option<Vec<CompanyUser>>>,
     child_parent: RwSignal<Option<Uuid>>,
     child_title: RwSignal<String>,
@@ -283,6 +284,7 @@ impl TodoUi {
         self.edit_notes.set(item.notes.clone());
         self.edit_due
             .set(item.due_date.map(|d| d.to_string()).unwrap_or_default());
+        self.original_assignee.set(item.assignee_id);
         self.edit_assignee.set(
             item.assignee_id
                 .map(|id| id.to_string())
@@ -312,7 +314,7 @@ impl TodoUi {
         }
     }
 
-    fn save_edit(self, id: Uuid, previous_assignee: Option<Uuid>, can_assign: bool) {
+    fn save_edit(self, id: Uuid, can_assign: bool) {
         let Some(title) = opt_trimmed(&self.edit_title.get_untracked()) else {
             self.error.set(Some("Title is required.".to_string()));
             return;
@@ -327,7 +329,7 @@ impl TodoUi {
         let (assignee_id, clear_assignee) =
             if can_assign && self.colleagues.with_untracked(Option::is_some) {
                 let selected = self.edit_assignee.get_untracked().parse::<Uuid>().ok();
-                if selected == previous_assignee {
+                if selected == self.original_assignee.get_untracked() {
                     (None, false)
                 } else {
                     (selected, selected.is_none())
@@ -383,6 +385,7 @@ pub fn TodoPage() -> impl IntoView {
         edit_notes: RwSignal::new(String::new()),
         edit_due: RwSignal::new(String::new()),
         edit_assignee: RwSignal::new(String::new()),
+        original_assignee: RwSignal::new(None),
         colleagues: RwSignal::new(None),
         child_parent: RwSignal::new(None),
         child_title: RwSignal::new(String::new()),
@@ -663,7 +666,7 @@ fn ItemRow(
 
     let on_save = move |ev: SubmitEvent| {
         ev.prevent_default();
-        ui.save_edit(id, previous_assignee, can_assign);
+        ui.save_edit(id, can_assign);
     };
     let on_add_child = move |ev: SubmitEvent| {
         ev.prevent_default();

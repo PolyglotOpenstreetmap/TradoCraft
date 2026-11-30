@@ -38,6 +38,7 @@ struct ChecklistUi {
     error: RwSignal<Option<String>>,
     draft: RwSignal<String>,
     editing: RwSignal<Option<Uuid>>,
+    edit_description: RwSignal<String>,
     template: RwSignal<String>,
     ticket_list_reload: Option<RwSignal<u64>>,
 }
@@ -143,13 +144,12 @@ fn checklist_row(
     let id = item.id;
     let done = item.done;
     let description = item.description;
-    let edit = RwSignal::new(String::new());
     let edit_value = StoredValue::new(description.clone());
     let checkbox = NodeRef::<leptos::html::Input>::new();
     let confirming = RwSignal::new(false);
     let on_edit = move |ev: SubmitEvent| {
         ev.prevent_default();
-        let description = edit.get_untracked().trim().to_string();
+        let description = ui.edit_description.get_untracked().trim().to_string();
         if !description.is_empty() {
             ui.change(Change::Update(
                 id,
@@ -180,7 +180,7 @@ fn checklist_row(
                 <Show when=move || can_write.get()>
                     <button type="button" class="tc-btn tc-btn-sm" disabled=move || ui.busy.get()
                         on:click=move |_| {
-                            edit.set(edit_value.get_value());
+                            ui.edit_description.set(edit_value.get_value());
                             ui.editing.set(Some(id));
                         }>"Edit"</button>
                     {[(up, "Move up"), (down, "Move down")].into_iter().map(|(position, label)| view! {
@@ -197,8 +197,8 @@ fn checklist_row(
             <Show when=move || can_write.get() && ui.editing.get() == Some(id)>
                 <form class="tc-toolbar" on:submit=on_edit>
                     <input class="tc-input" required aria-label="Checklist item"
-                        disabled=move || ui.busy.get() prop:value=move || edit.get()
-                        on:input=move |ev| edit.set(event_target_value(&ev)) />
+                        disabled=move || ui.busy.get() prop:value=move || ui.edit_description.get()
+                        on:input=move |ev| ui.edit_description.set(event_target_value(&ev)) />
                     <button type="submit" class="tc-btn tc-btn-sm" disabled=move || ui.busy.get()>"Save"</button>
                     <button type="button" class="tc-btn tc-btn-sm" on:click=move |_| ui.editing.set(None)>"Cancel"</button>
                 </form>
@@ -239,6 +239,7 @@ pub fn TicketChecklist(
         error: RwSignal::new(None),
         draft: RwSignal::new(String::new()),
         editing: RwSignal::new(None),
+        edit_description: RwSignal::new(String::new()),
         template: RwSignal::new(String::new()),
         ticket_list_reload,
     };
