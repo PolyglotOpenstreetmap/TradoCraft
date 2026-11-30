@@ -91,16 +91,36 @@ pub fn ProofreadingEditor(
             selected
         }
     });
-    let enabled = Memo::new(move |_| settings.with(|s| s.as_ref().is_some_and(|s| s.proofreading)));
+    let enabled = Memo::new(move |_| {
+        let language = effective_language.get();
+        settings.with(|settings| {
+            settings.as_ref().is_some_and(|settings| {
+                settings.proofreading
+                    && settings
+                        .proofreading_language
+                        .as_ref()
+                        .is_none_or(|supported| {
+                            language
+                                .split('-')
+                                .next()
+                                .is_some_and(|code| code.eq_ignore_ascii_case(supported))
+                        })
+            })
+        })
+    });
     let live = RwSignal::new(true);
     let focused = RwSignal::new(false);
     let composing = RwSignal::new(false);
-    let scroll = RwSignal::new((0_i32, 0_i32));
+    let scroll = RwSignal::new((0_f64, 0_f64));
     let guard = RequestGuard::new();
 
     let check = move |manual: bool| {
         let text = value.get_untracked();
-        if busy.get_untracked() || text.trim().is_empty() || text.len() > 32_000 {
+        if !enabled.get_untracked()
+            || busy.get_untracked()
+            || text.trim().is_empty()
+            || text.len() > 32_000
+        {
             return;
         }
         let lang = effective_language.get_untracked();
@@ -184,7 +204,7 @@ pub fn ProofreadingEditor(
             </div>
         </div>
         <textarea id=id data-target=id node_ref=input class="tc-input"
-            spellcheck=move || settings.with(|s| s.as_ref().is_some_and(|s| s.proofreading).then_some("false"))
+            spellcheck=move || enabled.get().then_some("false")
             lang=move || effective_language.get()
             on:focus=move |_| focused.set(true)
             on:blur=move |_| focused.set(false)
@@ -227,10 +247,10 @@ pub fn ProofreadingEditor(
                     }).collect_view()}
                 </select>
                 <button type="button" class="tc-btn tc-btn-sm"
-                    disabled=move || busy.get() || value.with(|text| text.trim().is_empty())
+                    disabled=move || !enabled.get() || busy.get() || value.with(|text| text.trim().is_empty())
                     on:click=move |_| check(true)>"Check spelling and grammar"</button>
                 <label>
-                    <input type="checkbox" prop:checked=move || live.get()
+                    <input type="checkbox" prop:checked=move || live.get() disabled=move || !enabled.get()
                         on:change=move |ev| {
                             live.set(event_target_checked(&ev));
                             guard.bump();

@@ -13,11 +13,14 @@ class WritingSettings {
   const WritingSettings({
     required this.proofreading,
     required this.tools,
+    this.proofreadingLanguage,
   });
   
   factory WritingSettings.fromJson(Map<String, Object?> json) => _$WritingSettingsFromJson(json);
   
   final bool proofreading;
+  @JsonKey(includeIfNull: false,name: 'proofreading_language')
+  final String? proofreadingLanguage;
   final List<WritingTool> tools;
 
   Map<String, Object?> toJson() => _$WritingSettingsToJson(this);

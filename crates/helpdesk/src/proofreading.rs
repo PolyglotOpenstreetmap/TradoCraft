@@ -27,6 +27,8 @@ struct WritingTool {
 #[derive(Serialize, ToSchema)]
 struct WritingSettings {
     proofreading: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    proofreading_language: Option<&'static str>,
     tools: Vec<WritingTool>,
 }
 
@@ -91,9 +93,11 @@ fn external_tools() -> Vec<WritingTool> {
     responses((status = 200, body = WritingSettings)))]
 async fn settings(user: CurrentUser) -> AppResult<Json<WritingSettings>> {
     user.require(Permission::HelpdeskWrite)?;
+    let has_language_tool = endpoint("LANGUAGETOOL_CHECK_URL").is_some();
+    let has_grammalecte = endpoint("GRAMMALECTE_CHECK_URL").is_some();
     Ok(Json(WritingSettings {
-        proofreading: endpoint("LANGUAGETOOL_CHECK_URL").is_some()
-            || endpoint("GRAMMALECTE_CHECK_URL").is_some(),
+        proofreading: has_language_tool || has_grammalecte,
+        proofreading_language: (!has_language_tool && has_grammalecte).then_some("fr"),
         tools: external_tools(),
     }))
 }

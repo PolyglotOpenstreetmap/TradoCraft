@@ -12,10 +12,12 @@ WritingSettings _$WritingSettingsFromJson(Map<String, dynamic> json) =>
       tools: (json['tools'] as List<dynamic>)
           .map((e) => WritingTool.fromJson(e as Map<String, dynamic>))
           .toList(),
+      proofreadingLanguage: json['proofreading_language'] as String?,
     );
 
 Map<String, dynamic> _$WritingSettingsToJson(WritingSettings instance) =>
     <String, dynamic>{
       'proofreading': instance.proofreading,
+      'proofreading_language': ?instance.proofreadingLanguage,
       'tools': instance.tools,
     };

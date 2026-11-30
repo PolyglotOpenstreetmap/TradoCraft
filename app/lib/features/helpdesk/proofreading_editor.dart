@@ -165,11 +165,19 @@ class _ProofreadingEditorState extends ConsumerState<ProofreadingEditor> {
     widget.controller.matches = const [];
   }
 
+  bool _supportsProofreading(WritingSettings? settings) {
+    final supportedLanguage = settings?.proofreadingLanguage;
+    return settings?.proofreading == true &&
+        (supportedLanguage == null ||
+            _effectiveLanguage.split('-').first.toLowerCase() ==
+                supportedLanguage.toLowerCase());
+  }
+
   bool _canCheck() =>
       !_composing &&
       _text.trim().isNotEmpty &&
       utf8.encode(_text).length <= 32000 &&
-      ref.read(_writingSettings).asData?.value.proofreading == true;
+      _supportsProofreading(ref.read(_writingSettings).asData?.value);
 
   void _schedule() {
     _timer?.cancel();
@@ -318,13 +326,14 @@ class _ProofreadingEditorState extends ConsumerState<ProofreadingEditor> {
   Widget build(BuildContext context) {
     ref.listen(_writingSettings, (previous, next) {
       _updateBrowserMenu();
-      if (previous?.asData?.value.proofreading !=
-          next.asData?.value.proofreading) {
+      if (_supportsProofreading(previous?.asData?.value) !=
+          _supportsProofreading(next.asData?.value)) {
         setState(_invalidate);
         _schedule();
       }
     });
     final settings = ref.watch(_writingSettings).asData?.value;
+    final canProofread = _supportsProofreading(settings);
     final tools = settings?.tools ?? const [];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -398,19 +407,23 @@ class _ProofreadingEditorState extends ConsumerState<ProofreadingEditor> {
                 },
               ),
               TextButton(
-                onPressed: _busy ? null : () => _check(manual: true),
+                onPressed: _busy || !canProofread
+                    ? null
+                    : () => _check(manual: true),
                 child: const Text('Check spelling and grammar'),
               ),
               FilterChip(
                 label: const Text('Live suggestions'),
                 selected: _live,
-                onSelected: (enabled) {
-                  setState(() {
-                    _live = enabled;
-                    _invalidate();
-                  });
-                  _schedule();
-                },
+                onSelected: !canProofread
+                    ? null
+                    : (enabled) {
+                        setState(() {
+                          _live = enabled;
+                          _invalidate();
+                        });
+                        _schedule();
+                      },
               ),
             ],
             if (tools.isNotEmpty)
@@ -423,8 +436,7 @@ class _ProofreadingEditorState extends ConsumerState<ProofreadingEditor> {
               ),
           ],
         ),
-        if (settings?.proofreading == true &&
-            widget.controller.matches.isNotEmpty)
+        if (canProofread && widget.controller.matches.isNotEmpty)
           ConstrainedBox(
             constraints: const BoxConstraints(maxHeight: 180),
             child: ListView(

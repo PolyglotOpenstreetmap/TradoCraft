@@ -64704,6 +64704,12 @@
           "proofreading": {
             "type": "boolean"
           },
+          "proofreading_language": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "tools": {
             "type": "array",
             "items": {

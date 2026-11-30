@@ -13,6 +13,7 @@ void main() {
     final http = FakeHttp({
       'GET /api/v1/helpdesk/writing-settings': (_) => {
         'proofreading': true,
+        'proofreading_language': 'fr',
         'tools': [],
       },
       'POST /api/v1/helpdesk/proofreading': (body) => {
@@ -39,7 +40,7 @@ void main() {
           home: Scaffold(
             body: ProofreadingEditor(
               controller: controller,
-              language: 'fr',
+              language: 'fr-BE',
               decoration: const InputDecoration(labelText: 'Reply'),
             ),
           ),
@@ -73,5 +74,42 @@ void main() {
     await tester.pumpAndSettle();
     expect(controller.text, '🛠 Il est parti.');
     expect(controller.matches, isEmpty);
+  });
+
+  testWidgets('French-only proofreading skips English drafts', (tester) async {
+    final http = FakeHttp({
+      'GET /api/v1/helpdesk/writing-settings': (_) => {
+        'proofreading': true,
+        'proofreading_language': 'fr',
+        'tools': [],
+      },
+    });
+    final controller = ProofreadingController();
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [dioProvider.overrideWithValue(fakeDio(http))],
+        child: MaterialApp(
+          home: Scaffold(
+            body: ProofreadingEditor(
+              controller: controller,
+              language: 'en',
+              decoration: const InputDecoration(labelText: 'Reply'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Check the pump.');
+    await tester.pump(const Duration(seconds: 1));
+    final check = tester.widget<TextButton>(
+      find.widgetWithText(TextButton, 'Check spelling and grammar'),
+    );
+    expect(check.onPressed, isNull);
+    expect(
+      http.requests,
+      isNot(contains('POST /api/v1/helpdesk/proofreading')),
+    );
   });
 }
