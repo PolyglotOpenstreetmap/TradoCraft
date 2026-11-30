@@ -21,6 +21,7 @@ test('Helpdesk ticket checklist progress and linked To-do handover', async ({ pa
   await page.locator('[data-target="helpdesk-search"]').fill(subject);
   await row.click();
 
+  await expect(page.locator('[data-target="helpdesk-queue"]')).toBeHidden();
   const drawer = page.locator('[data-target="ticket-details"]');
   const checklist = drawer.locator('[data-target="ticket-checklist"]');
   await checklist.getByRole('textbox', { name: 'New checklist item' }).fill('Confirm serial number');
@@ -29,11 +30,15 @@ test('Helpdesk ticket checklist progress and linked To-do handover', async ({ pa
   await checklist.getByRole('checkbox', { name: 'Confirm serial number' }).click();
   await expect(checklist.locator(progress)).toHaveText('Checklist: 1/1');
   await expect(row.locator(progress)).toHaveText('Checklist: 1/1');
+  await page.locator('[data-target="helpdesk-back-to-queue"]').click();
+  await expect(drawer).toBeHidden();
+  await expect(page.locator('[data-target="helpdesk-search"]')).toHaveValue(subject);
   const boardToggle = page.locator('[data-target="helpdesk-board-toggle"]');
   await boardToggle.click();
   await expect(page.locator(`[data-target="kanban-card-${ticket.ticket_number}"]`).locator(progress))
     .toHaveText('Checklist: 1/1');
   await boardToggle.click();
+  await page.locator('[data-target="ticket-detail-tabs"]').getByRole('button', { name: new RegExp(ticket.ticket_number) }).click();
 
   await drawer.locator('[data-target="object-todos-button"]').click();
   const modal = page.locator('[data-target="object-todos-modal"]');

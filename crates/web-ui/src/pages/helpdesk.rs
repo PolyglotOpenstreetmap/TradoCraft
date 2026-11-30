@@ -760,7 +760,7 @@ pub fn HelpdeskPage() -> impl IntoView {
     let board_view = RwSignal::new(false);
     view! {
             <div data-target="helpdesk-page">
-                <div class="tc-page-header">
+                <div class="tc-page-header" style:display=move || active_tab_id.with(Option::is_some).then_some("none")>
                     <div>
                         <h1 class="tc-page-title">"Helpdesk"</h1>
                         <p class="tc-page-subtitle" data-target="helpdesk-total">
@@ -814,14 +814,63 @@ pub fn HelpdeskPage() -> impl IntoView {
                         </div>
                     }
                 >
-                    <div class=move || {
-                        if active_tab_id.get().is_some() {
-                            "tc-workspace-split"
-                        } else {
-                            ""
-                        }
-                    }>
-                        <div>
+                    <Show when=move || open_tabs.with(|tabs| !tabs.is_empty())>
+                        <nav class="tc-inline-tabs tc-helpdesk-tabs" aria-label="Helpdesk workspace" data-target="ticket-detail-tabs">
+                            <button
+                                type="button"
+                                class=move || if active_tab_id.with(Option::is_none) {
+                                    "tc-btn tc-btn-sm tc-inline-tab-active"
+                                } else {
+                                    "tc-btn tc-btn-sm"
+                                }
+                                aria-pressed=move || active_tab_id.with(Option::is_none).to_string()
+                                data-target="helpdesk-back-to-queue"
+                                on:click=move |_| active_tab_id.set(None)
+                            >
+                                "Ticket queue"
+                            </button>
+                            <For
+                                each=move || open_tabs.get()
+                                key=|t| (t.tab_id.clone(), t.title.clone())
+                                children=move |tab| {
+                                    let select_id = tab.tab_id.clone();
+                                    let active_check_id = tab.tab_id.clone();
+                                    let selected = Memo::new(move |_| {
+                                        active_tab_id.with(|id| id.as_deref() == Some(active_check_id.as_str()))
+                                    });
+                                    let close_id = tab.tab_id.clone();
+                                    view! {
+                                        <div class=move || {
+                                            if selected.get() {
+                                                "tc-inline-tab tc-inline-tab-active"
+                                            } else {
+                                                "tc-inline-tab"
+                                            }
+                                        }>
+                                            <button
+                                                type="button"
+                                                class="tc-inline-tab-btn"
+                                                aria-pressed=move || selected.get().to_string()
+                                                on:click=move |_| active_tab_id.set(Some(select_id.clone()))
+                                            >
+                                                {tab.title}
+                                            </button>
+                                            <button
+                                                type="button"
+                                                class="tc-tab-close"
+                                                aria-label="Close tab"
+                                                on:click=move |_| close_ticket_tab(&open_tabs, &active_tab_id, &close_id)
+                                            >
+                                                "×"
+                                            </button>
+                                        </div>
+                                    }
+                                }
+                            />
+                        </nav>
+                    </Show>
+                    <div>
+                        <div data-target="helpdesk-queue" style:display=move || active_tab_id.with(Option::is_some).then_some("none")>
                             <div class="tc-toolbar">
                                 <input
                                     data-target="helpdesk-search"
@@ -936,7 +985,7 @@ pub fn HelpdeskPage() -> impl IntoView {
                                                                 }
                                                             }
                                                             data-target=row_target
-                                                            title="Open ticket detail drawer"
+                                                            title="Open ticket"
                                                             on:click=move |_| open_ticket_row(open_summary.clone())
                                                         >
                                                             <td class="tc-mono">{summary.number}</td>
@@ -1785,47 +1834,10 @@ pub fn HelpdeskPage() -> impl IntoView {
                             };
 
                             view! {
-                                <aside class="tc-card tc-detail-drawer" data-target="ticket-details">
-                                    <div class="tc-inline-tabs" data-target="ticket-detail-tabs">
-                                        <For
-                                            each=move || open_tabs.get()
-                                            key=|t| (t.tab_id.clone(), t.title.clone())
-                                            children=move |tab| {
-                                                let select_id = tab.tab_id.clone();
-                                                let active_check_id = tab.tab_id.clone();
-                                                let close_id = tab.tab_id.clone();
-                                                view! {
-                                                    <div class=move || {
-                                                        if active_tab_id.get().as_deref() == Some(active_check_id.as_str()) {
-                                                            "tc-inline-tab tc-inline-tab-active"
-                                                        } else {
-                                                            "tc-inline-tab"
-                                                        }
-                                                    }>
-                                                        <button
-                                                            type="button"
-                                                            class="tc-inline-tab-btn"
-                                                            on:click=move |_| active_tab_id.set(Some(select_id.clone()))
-                                                        >
-                                                            {tab.title}
-                                                        </button>
-                                                        <button
-                                                            type="button"
-                                                            class="tc-tab-close"
-                                                            aria-label="Close tab"
-                                                            on:click=move |_| close_ticket_tab(&open_tabs, &active_tab_id, &close_id)
-                                                        >
-                                                            "×"
-                                                        </button>
-                                                    </div>
-                                                }
-                                            }
-                                        />
-                                    </div>
-
+                                <section class="tc-card tc-helpdesk-ticket" aria-labelledby="helpdesk-ticket-title" data-target="ticket-details">
                                     <div class="tc-page-header" style="margin-bottom: 0;">
                                         <div>
-                                            <h2 class="tc-page-title" style="font-size: 16px;">
+                                            <h2 class="tc-page-title" id="helpdesk-ticket-title">
                                                 {move || {
                                                     read_ticket_tab(&open_tabs, &tab_id_header, |t| t.title.clone())
                                                         .unwrap_or_else(|| "Ticket".to_string())
@@ -1938,7 +1950,6 @@ pub fn HelpdeskPage() -> impl IntoView {
 
                                                     {move || ticket_id.get().map(|id| view! {
                                                         <ObjectTodosButton kind="ticket" id=id label=todo_label location=format!("/helpdesk/{id}") />
-                                                        <TicketChecklist ticket_id=id ticket_list_reload=reload_nonce />
                                                     })}
                                                     <div style="display: flex; align-items: center; gap: var(--space-sm);">
                                                         <select
@@ -2806,6 +2817,9 @@ pub fn HelpdeskPage() -> impl IntoView {
                                                             }
                                                         }
                                                     }}
+                                                    {move || ticket_id.get().map(|id| view! {
+                                                        <TicketChecklist ticket_id=id ticket_list_reload=reload_nonce />
+                                                    })}
                                                     {
                                                         let tid_deep = tab_id_sv.get_value();
                                                         let ticket_id_memo = Memo::new(move |_| {
@@ -3042,7 +3056,7 @@ pub fn HelpdeskPage() -> impl IntoView {
                                             </div>
                                         </form>
                                     </Show>
-                                </aside>
+                                </section>
                             }
                         })}
                     </div>

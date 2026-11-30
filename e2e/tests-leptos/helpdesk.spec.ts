@@ -94,10 +94,14 @@ test('Helpdesk: find, create, assign, note, reply with attachment, close and reo
   });
 
   await test.step('create a ticket from the form', async () => {
+    const queue = page.locator('[data-target="helpdesk-back-to-queue"]');
+    await queue.click();
     await page.locator('[data-target="helpdesk-create"]').click();
     await page.locator('[data-target="new-ticket-subject"]').fill(created);
     await page.locator('[data-target="new-ticket-body"]').fill('Reported by phone.');
     await page.locator('[data-target="new-ticket-submit"]').click();
+    await expect(page.locator('#helpdesk-ticket-title')).toContainText(created);
+    await queue.click();
     await search(created);
     await expect(page.locator('[data-target="helpdesk-table"]')).toContainText(created);
   });

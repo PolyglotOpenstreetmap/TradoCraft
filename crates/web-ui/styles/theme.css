@@ -623,6 +623,18 @@ select {
   overflow-y: auto;
 }
 
+.tc-helpdesk-ticket {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  min-width: 0;
+}
+
+.tc-helpdesk-ticket .tc-page-header {
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+
 .tc-inline-tabs {
   display: flex;
   align-items: center;
@@ -630,6 +642,14 @@ select {
   overflow-x: auto;
   padding-bottom: var(--space-xs);
   border-bottom: 1px solid var(--outline-variant);
+}
+
+.tc-helpdesk-tabs {
+  margin-bottom: var(--space-md);
+}
+
+.tc-helpdesk-tabs > * {
+  flex-shrink: 0;
 }
 
 .tc-inline-tab {
