@@ -17,6 +17,8 @@ use crate::api::{ApiClient, ConnectionMode, Customer, ListCustomersParams, WebAp
 use crate::components::async_ops::live_client;
 use crate::components::editor_drafts::DraftLocation;
 use crate::components::files::{begin_file_read_validated, format_file_size, save_file};
+use crate::components::ticket_checklist::{ChecklistProgress, TicketChecklist};
+use crate::components::todo_widgets::ObjectTodosButton;
 use crate::pages::{opt_trimmed, parse_i32, parse_uuid};
 use crate::state::AppContext;
 
@@ -899,7 +901,7 @@ pub fn HelpdeskPage() -> impl IntoView {
                                         >
                                             <For
                                                 each=move || items.get()
-                                                key=|t| (t.id, t.version, t.status.clone(), t.priority.clone(), t.updated_at)
+                                                key=|t| (t.id, t.version, t.status.clone(), t.priority.clone(), t.updated_at, t.checklist_done, t.checklist_total)
                                                 children=move |summary| {
                                                     let open_summary = summary.clone();
                                                     let row_tab_id = format!("ticket:{}", summary.id);
@@ -940,6 +942,7 @@ pub fn HelpdeskPage() -> impl IntoView {
                                                             <td class="tc-mono">{summary.number}</td>
                                                             <td>
                                                                 <div style="font-weight: 600;">{summary.subject}</div>
+                                                                <ChecklistProgress done=summary.checklist_done total=summary.checklist_total />
                                                                 {(!summary.tags.is_empty()).then(|| view! {
                                                                     <div style="font-size: 11px; color: var(--on-surface-variant);">
                                                                         {summary.tags.join(", ")}
@@ -1896,6 +1899,16 @@ pub fn HelpdeskPage() -> impl IntoView {
                                             let tid_section = tab_id_sv.get_value();
                                             let tid_quick_status = tab_id_sv.get_value();
                                             let tid_meta = tab_id_sv.get_value();
+                                            let ticket_id = Memo::new(move |_| tab_id_sv.with_value(|tid| {
+                                                read_ticket_tab(&open_tabs, tid, |tab| {
+                                                    tab.current_ticket().map(|ticket| ticket.id)
+                                                }).flatten()
+                                            }));
+                                            let todo_label = Signal::derive(move || tab_id_sv.with_value(|tid| {
+                                                read_ticket_tab(&open_tabs, tid, |tab| {
+                                                    tab.current_ticket().map(|ticket| ticket.number.clone())
+                                                }).flatten().unwrap_or_default()
+                                            }));
 
                                             view! {
                                                 <div style="display: flex; flex-direction: column; gap: var(--space-md);">
@@ -1923,6 +1936,10 @@ pub fn HelpdeskPage() -> impl IntoView {
                                                         }
                                                     })}
 
+                                                    {move || ticket_id.get().map(|id| view! {
+                                                        <ObjectTodosButton kind="ticket" id=id label=todo_label location=format!("/helpdesk/{id}") />
+                                                        <TicketChecklist ticket_id=id ticket_list_reload=reload_nonce />
+                                                    })}
                                                     <div style="display: flex; align-items: center; gap: var(--space-sm);">
                                                         <select
                                                             data-target="ticket-quick-status"

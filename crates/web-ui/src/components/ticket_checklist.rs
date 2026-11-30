@@ -1,0 +1,338 @@
+//! Internal Helpdesk checklist, shared by the ticket drawer and standalone ticket page.
+
+use leptos::ev::SubmitEvent;
+use leptos::prelude::*;
+use tradocraft_api_client::helpdesk_admin::{
+    AddChecklistItemInput, ChecklistItem, ChecklistTemplate, UpdateChecklistItemInput,
+};
+use uuid::Uuid;
+
+use crate::components::async_ops::{set_alive, spawn_api};
+use crate::state::AppContext;
+
+#[component]
+pub fn ChecklistProgress(done: i64, total: i64) -> impl IntoView {
+    (total > 0).then(|| {
+        view! {
+            <span class=if done == total { "tc-badge tc-badge-success" } else { "tc-badge" }
+                data-target="ticket-checklist-progress">
+                {format!("Checklist: {done}/{total}")}
+            </span>
+        }
+    })
+}
+
+enum Change {
+    Add(String),
+    Update(Uuid, UpdateChecklistItemInput),
+    Delete(Uuid),
+    Apply(Uuid),
+}
+
+#[derive(Clone, Copy)]
+struct ChecklistUi {
+    ctx: AppContext,
+    ticket_id: Uuid,
+    rows: RwSignal<Option<Vec<ChecklistItem>>>,
+    busy: RwSignal<bool>,
+    error: RwSignal<Option<String>>,
+    draft: RwSignal<String>,
+    editing: RwSignal<Option<Uuid>>,
+    template: RwSignal<String>,
+    ticket_list_reload: Option<RwSignal<u64>>,
+}
+
+impl ChecklistUi {
+    fn refresh(self) {
+        if self.busy.get_untracked() {
+            return;
+        }
+        self.busy.set(true);
+        self.error.set(None);
+        spawn_api(
+            self.ctx,
+            move |client| async move { client.list_ticket_checklist(self.ticket_id).await },
+            move |result| self.finish(result),
+        );
+    }
+
+    fn finish(self, result: Result<Vec<ChecklistItem>, tradocraft_api_client::ApiError>) {
+        if !set_alive(self.busy, false) {
+            return;
+        }
+        self.store_rows(result);
+    }
+
+    fn store_rows(self, result: Result<Vec<ChecklistItem>, tradocraft_api_client::ApiError>) {
+        match result {
+            Ok(rows) => self.rows.set(Some(rows)),
+            Err(err) => {
+                self.rows.set(None);
+                self.error.set(Some(err.user_message()));
+            }
+        }
+    }
+
+    fn change(self, change: Change) {
+        if self.busy.get_untracked() {
+            return;
+        }
+        self.busy.set(true);
+        self.error.set(None);
+        let ticket_id = self.ticket_id;
+        let added = matches!(&change, Change::Add(_));
+        let applied = matches!(&change, Change::Apply(_));
+        spawn_api(
+            self.ctx,
+            move |client| async move {
+                match change {
+                    Change::Add(description) => client
+                        .add_ticket_checklist_item(
+                            ticket_id,
+                            &AddChecklistItemInput { description },
+                        )
+                        .await
+                        .map(|_| ()),
+                    Change::Update(id, patch) => client
+                        .update_ticket_checklist_item(ticket_id, id, &patch)
+                        .await
+                        .map(|_| ()),
+                    Change::Delete(id) => client.delete_ticket_checklist_item(ticket_id, id).await,
+                    Change::Apply(id) => client
+                        .apply_ticket_checklist_template(ticket_id, id)
+                        .await
+                        .map(|_| ()),
+                }?;
+                // Keep a successful write distinct from a failed refresh so an add is not retried.
+                Ok(client.list_ticket_checklist(ticket_id).await)
+            },
+            move |result| match result {
+                Ok(rows) => {
+                    if let Some(reload) = self.ticket_list_reload {
+                        reload.try_update(|value| *value = value.wrapping_add(1));
+                    }
+                    if !set_alive(self.busy, false) {
+                        return;
+                    }
+                    if added {
+                        self.draft.set(String::new());
+                    }
+                    if applied {
+                        self.template.set(String::new());
+                    }
+                    self.editing.set(None);
+                    self.store_rows(rows);
+                }
+                Err(err) => {
+                    if set_alive(self.busy, false) {
+                        self.error.set(Some(err.user_message()));
+                    }
+                }
+            },
+        );
+    }
+}
+
+fn checklist_row(
+    ui: ChecklistUi,
+    item: ChecklistItem,
+    can_write: Signal<bool>,
+    up: Option<i32>,
+    down: Option<i32>,
+) -> impl IntoView {
+    let id = item.id;
+    let done = item.done;
+    let description = item.description;
+    let edit = RwSignal::new(String::new());
+    let edit_value = StoredValue::new(description.clone());
+    let checkbox = NodeRef::<leptos::html::Input>::new();
+    let confirming = RwSignal::new(false);
+    let on_edit = move |ev: SubmitEvent| {
+        ev.prevent_default();
+        let description = edit.get_untracked().trim().to_string();
+        if !description.is_empty() {
+            ui.change(Change::Update(
+                id,
+                UpdateChecklistItemInput {
+                    description: Some(description),
+                    ..Default::default()
+                },
+            ));
+        }
+    };
+    view! {
+        <li style="margin-bottom: var(--space-xs);" data-target=format!("ticket-checklist-item-{id}")>
+            <div class="tc-toolbar">
+                <label>
+                    <input type="checkbox" node_ref=checkbox prop:checked=done
+                        disabled=move || !can_write.get() || ui.busy.get()
+                        on:change=move |_| {
+                            if let Some(el) = checkbox.get_untracked() {
+                                el.set_checked(done);
+                            }
+                            ui.change(Change::Update(id, UpdateChecklistItemInput {
+                                done: Some(!done), ..Default::default()
+                            }));
+                        }
+                    />
+                    " " {description}
+                </label>
+                <Show when=move || can_write.get()>
+                    <button type="button" class="tc-btn tc-btn-sm" disabled=move || ui.busy.get()
+                        on:click=move |_| {
+                            edit.set(edit_value.get_value());
+                            ui.editing.set(Some(id));
+                        }>"Edit"</button>
+                    {[(up, "Move up"), (down, "Move down")].into_iter().map(|(position, label)| view! {
+                        <button type="button" class="tc-btn tc-btn-sm"
+                            disabled=move || position.is_none() || ui.busy.get()
+                            on:click=move |_| ui.change(Change::Update(id, UpdateChecklistItemInput {
+                                position, ..Default::default()
+                            }))>{label}</button>
+                    }).collect_view()}
+                    <button type="button" class="tc-btn tc-btn-sm" disabled=move || ui.busy.get()
+                        on:click=move |_| confirming.set(true)>"Delete"</button>
+                </Show>
+            </div>
+            <Show when=move || can_write.get() && ui.editing.get() == Some(id)>
+                <form class="tc-toolbar" on:submit=on_edit>
+                    <input class="tc-input" required aria-label="Checklist item"
+                        disabled=move || ui.busy.get() prop:value=move || edit.get()
+                        on:input=move |ev| edit.set(event_target_value(&ev)) />
+                    <button type="submit" class="tc-btn tc-btn-sm" disabled=move || ui.busy.get()>"Save"</button>
+                    <button type="button" class="tc-btn tc-btn-sm" on:click=move |_| ui.editing.set(None)>"Cancel"</button>
+                </form>
+            </Show>
+            <Show when=move || can_write.get() && confirming.get()>
+                <div class="tc-toolbar">
+                    <span>"Delete this checklist item?"</span>
+                    <button type="button" class="tc-btn tc-btn-sm" disabled=move || ui.busy.get()
+                        on:click=move |_| {
+                            confirming.set(false);
+                            ui.change(Change::Delete(id));
+                        }>"Delete item"</button>
+                    <button type="button" class="tc-btn tc-btn-sm" on:click=move |_| confirming.set(false)>"Cancel"</button>
+                </div>
+            </Show>
+        </li>
+    }
+}
+
+#[component]
+pub fn TicketChecklist(
+    ticket_id: Uuid,
+    #[prop(optional)] ticket_list_reload: Option<RwSignal<u64>>,
+) -> impl IntoView {
+    let ctx = expect_context::<AppContext>();
+    let can_write = Signal::derive(move || {
+        ctx.session.with(|session| {
+            session
+                .as_ref()
+                .is_some_and(|s| s.me.has_permission("helpdesk.write"))
+        })
+    });
+    let ui = ChecklistUi {
+        ctx,
+        ticket_id,
+        rows: RwSignal::new(None),
+        busy: RwSignal::new(false),
+        error: RwSignal::new(None),
+        draft: RwSignal::new(String::new()),
+        editing: RwSignal::new(None),
+        template: RwSignal::new(String::new()),
+        ticket_list_reload,
+    };
+    let templates = RwSignal::new(Vec::<ChecklistTemplate>::new());
+    let template_error = RwSignal::new(None::<String>);
+    Effect::new(move |_| {
+        if ctx.session.with(Option::is_some) {
+            ui.refresh();
+        }
+    });
+    Effect::new(move |_| {
+        if can_write.get() {
+            spawn_api(
+                ctx,
+                |client| async move { client.list_checklist_templates().await },
+                move |result| match result {
+                    Ok(list) => {
+                        set_alive(templates, list.into_iter().filter(|t| t.active).collect());
+                    }
+                    Err(err) => {
+                        set_alive(template_error, Some(err.user_message()));
+                    }
+                },
+            );
+        }
+    });
+    let on_add = move |ev: SubmitEvent| {
+        ev.prevent_default();
+        let description = ui.draft.get_untracked().trim().to_string();
+        if !description.is_empty() {
+            ui.change(Change::Add(description));
+        }
+    };
+    let on_apply = move |ev: SubmitEvent| {
+        ev.prevent_default();
+        if let Ok(id) = ui.template.get_untracked().parse() {
+            ui.change(Change::Apply(id));
+        }
+    };
+    let disabled = move || ui.busy.get() || ui.rows.with(Option::is_none);
+    view! {
+        <section class="tc-card" data-target="ticket-checklist">
+            <div class="tc-toolbar">
+                <h3>"Checklist"</h3>
+                {move || ui.rows.with(|rows| rows.as_ref().map(|rows| {
+                    let done = rows.iter().filter(|item| item.done).count() as i64;
+                    view! { <ChecklistProgress done=done total=rows.len() as i64 /> }
+                }))}
+                <button type="button" class="tc-btn tc-btn-sm" disabled=move || ui.busy.get()
+                    on:click=move |_| ui.refresh()>"Refresh checklist"</button>
+            </div>
+            {move || ui.error.get().map(|error| view! { <p class="tc-alert-error" role="alert">{error}</p> })}
+            {move || (ui.busy.get() && ui.rows.with(Option::is_none)).then(|| view! {
+                <p role="status">"Loading checklist…"</p>
+            })}
+            {move || ui.rows.get().map(|rows| {
+                if rows.is_empty() {
+                    return view! { <p>"No checklist items."</p> }.into_any();
+                }
+                let len = rows.len();
+                view! {
+                    <ul style="list-style: none; padding: 0;">
+                        {rows.into_iter().enumerate().map(|(index, item)| checklist_row(
+                            ui, item, can_write,
+                            (index > 0).then_some(index as i32),
+                            (index + 1 < len).then_some(index as i32 + 2),
+                        )).collect_view()}
+                    </ul>
+                }.into_any()
+            })}
+            <Show when=move || can_write.get()>
+                <form class="tc-toolbar" on:submit=on_add>
+                    <input class="tc-input" data-target="checklist-new-item" required aria-label="New checklist item" placeholder="New checklist item"
+                        prop:value=move || ui.draft.get() disabled=disabled
+                        on:input=move |ev| ui.draft.set(event_target_value(&ev)) />
+                    <button type="submit" class="tc-btn tc-btn-sm" data-target="checklist-add-btn" disabled=disabled>"Add item"</button>
+                </form>
+                {move || template_error.get().map(|error| view! {
+                    <p class="tc-alert-error" role="alert">{format!("Could not load checklist templates. {error}")}</p>
+                })}
+                <Show when=move || !templates.with(Vec::is_empty)>
+                    <form class="tc-toolbar" on:submit=on_apply>
+                        <select class="tc-select" aria-label="Checklist template" required disabled=disabled
+                            prop:value=move || ui.template.get()
+                            on:change=move |ev| ui.template.set(event_target_value(&ev))>
+                            <option value="">"Choose a template"</option>
+                            {move || templates.get().into_iter().map(|template| view! {
+                                <option value=template.id.to_string()>{template.name}</option>
+                            }).collect_view()}
+                        </select>
+                        <button type="submit" class="tc-btn tc-btn-sm" data-target="checklist-apply-tpl" disabled=disabled>"Apply template"</button>
+                    </form>
+                </Show>
+            </Show>
+        </section>
+    }
+}

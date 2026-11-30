@@ -10,6 +10,7 @@ pub mod modal;
 pub mod portal_shell;
 pub mod shell;
 pub mod table;
+pub mod ticket_checklist;
 pub mod tabs;
 pub mod todo_widgets;
 pub mod tutorial_overlay;
