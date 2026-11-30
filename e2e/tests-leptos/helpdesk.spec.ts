@@ -122,3 +122,45 @@ test('Helpdesk: find, create, assign, note, reply with attachment, close and reo
 
   errors.assertClean();
 });
+
+test('Helpdesk shows live proofreading marks and applies a suggestion', async ({ page, request }) => {
+  const subject = unique('Live proofreading');
+  const ticket = await receiveMail(
+    request,
+    { name: 'Proofreading Customer', address: 'proofreading@example.test' },
+    subject,
+    'Please check the pump.',
+  );
+  await page.route('**/api/v1/helpdesk/writing-settings', route =>
+    route.fulfill({ json: { proofreading: true, tools: [] } }),
+  );
+  const requestedTexts: string[] = [];
+  await page.route('**/api/v1/helpdesk/proofreading', async route => {
+    const { text } = route.request().postDataJSON();
+    requestedTexts.push(text);
+    await route.fulfill({
+      json: {
+        matches: text === 'Il es parti.' ? [{
+          message: 'Conjugaison erronée.',
+          offset: 3,
+          length: 2,
+          replacements: [{ value: 'est' }],
+        }] : [],
+      },
+    });
+  });
+  await signInAsAdmin(page);
+  await openModule(page, 'nav-helpdesk', /\/app\/helpdesk$/);
+  await page.locator('[data-target="helpdesk-status-filter"]').selectOption('');
+  await page.locator('[data-target="helpdesk-search"]').fill(subject);
+  await page.locator(`[data-target="ticket-row-${ticket.ticket_number}"]`).click();
+
+  const reply = page.locator('[data-target="ticket-reply-body"]');
+  await reply.fill('Il es parti.');
+  await expect(page.locator('.tc-proofreading-mirror span')).toHaveText('es');
+  await expect(page.locator('.tc-proofreading-mirror span')).toHaveCSS('text-decoration-style', 'wavy');
+  expect(requestedTexts).toEqual(['Il es parti.']);
+  await page.getByRole('button', { name: 'est', exact: true }).click();
+  await expect(reply).toHaveValue('Il est parti.');
+  await expect(page.locator('.tc-proofreading-mirror span')).toHaveCount(0);
+});

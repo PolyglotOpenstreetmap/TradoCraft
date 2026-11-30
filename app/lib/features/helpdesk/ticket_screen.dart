@@ -107,7 +107,7 @@ class _TicketScreenState extends ConsumerState<TicketScreen> {
   final _to = TextEditingController();
   final _cc = TextEditingController();
   final _replySubject = TextEditingController();
-  final _body = TextEditingController();
+  final _body = ProofreadingController();
   String? _statusAfter;
   String? _answerInfo;
   List<FileInfo> _attached = [];

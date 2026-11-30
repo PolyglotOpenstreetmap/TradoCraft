@@ -1160,6 +1160,7 @@ mod tests {
 #[derive(Debug, Clone, Deserialize)]
 pub struct WritingSettings {
     pub proofreading: bool,
+    pub proofreading_language: Option<String>,
     pub tools: Vec<WritingTool>,
 }
 

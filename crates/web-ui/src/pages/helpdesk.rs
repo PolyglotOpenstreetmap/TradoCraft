@@ -1933,6 +1933,11 @@ pub fn HelpdeskPage() -> impl IntoView {
                                             let tid_section = tab_id_sv.get_value();
                                             let tid_quick_status = tab_id_sv.get_value();
                                             let tid_meta = tab_id_sv.get_value();
+                                            // Keep the composer mounted when edits update the tab.
+                                            let section = Memo::new(move |_| {
+                                                read_ticket_tab(&open_tabs, &tid_section, |t| t.section)
+                                                    .unwrap_or(DrawerSection::Thread)
+                                            });
                                             let ticket_id = Memo::new(move |_| tab_id_sv.with_value(|tid| {
                                                 read_ticket_tab(&open_tabs, tid, |tab| {
                                                     tab.current_ticket().map(|ticket| ticket.id)
@@ -2139,9 +2144,7 @@ pub fn HelpdeskPage() -> impl IntoView {
                                                     </div>
 
                                                     {move || {
-                                                        let section = read_ticket_tab(&open_tabs, &tid_section, |t| t.section)
-                                                            .unwrap_or(DrawerSection::Thread);
-                                                        match section {
+                                                        match section.get() {
                                                             DrawerSection::Thread => {
                                                                 let tid_articles = tab_id_sv.get_value();
                                                                 view! {

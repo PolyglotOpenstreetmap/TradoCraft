@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -14,6 +15,60 @@ final _writingSettings = FutureProvider.autoDispose<WritingSettings>(
   (ref) => ref.watch(apiProvider).helpdesk.settings(),
 );
 
+/// Keeps the composer controller, selection, and IME behavior while decorating
+/// the ranges returned for the current text.
+class ProofreadingController extends TextEditingController {
+  List<ProofreadingMatch> matches = const [];
+
+  @override
+  TextSpan buildTextSpan({
+    required BuildContext context,
+    TextStyle? style,
+    required bool withComposing,
+  }) {
+    if (matches.isEmpty || (withComposing && value.isComposingRangeValid)) {
+      return super.buildTextSpan(
+        context: context,
+        style: style,
+        withComposing: withComposing,
+      );
+    }
+    final spans = <TextSpan>[];
+    final underline = TextStyle(
+      decoration: TextDecoration.underline,
+      decorationStyle: TextDecorationStyle.wavy,
+      decorationColor: Theme.of(context).colorScheme.error,
+    );
+    final sorted = [...matches]..sort((a, b) => a.offset.compareTo(b.offset));
+    var cursor = 0;
+    for (final issue in sorted) {
+      final end = issue.offset + issue.length;
+      if (!_validRange(text, issue) || issue.length == 0 || end <= cursor) {
+        continue;
+      }
+      if (issue.offset > cursor) {
+        spans.add(TextSpan(text: text.substring(cursor, issue.offset)));
+        cursor = issue.offset;
+      }
+      spans.add(TextSpan(text: text.substring(cursor, end), style: underline));
+      cursor = end;
+    }
+    spans.add(TextSpan(text: text.substring(cursor)));
+    return TextSpan(style: style, children: spans);
+  }
+}
+
+bool _validRange(String text, ProofreadingMatch issue) {
+  final end = issue.offset + issue.length;
+  bool boundary(int index) =>
+      index == text.length || (text.codeUnitAt(index) & 0xFC00) != 0xDC00;
+  return issue.offset >= 0 &&
+      issue.length >= 0 &&
+      end <= text.length &&
+      boundary(issue.offset) &&
+      boundary(end);
+}
+
 class ProofreadingEditor extends ConsumerStatefulWidget {
   const ProofreadingEditor({
     required this.controller,
@@ -22,7 +77,7 @@ class ProofreadingEditor extends ConsumerStatefulWidget {
     super.key,
   });
 
-  final TextEditingController controller;
+  final ProofreadingController controller;
   final String language;
   final InputDecoration decoration;
 
@@ -32,6 +87,15 @@ class ProofreadingEditor extends ConsumerStatefulWidget {
 
 class _ProofreadingEditorState extends ConsumerState<ProofreadingEditor> {
   bool _busy = false;
+  bool _live = true;
+  Timer? _timer;
+  int _revision = 0;
+  late String _text;
+  bool _composing = false;
+  String? _checkedText;
+  String? _checkedLanguage;
+
+  String get _effectiveLanguage => _language ?? widget.language;
   String? _language;
   final _focus = FocusNode();
   static Future<void> _browserMenuRequest = Future.value();
@@ -55,7 +119,71 @@ class _ProofreadingEditorState extends ConsumerState<ProofreadingEditor> {
   @override
   void initState() {
     super.initState();
-    _focus.addListener(_updateBrowserMenu);
+    _text = widget.controller.text;
+    widget.controller.addListener(_draftChanged);
+    _focus.addListener(_focusChanged);
+  }
+
+  @override
+  void didUpdateWidget(covariant ProofreadingEditor oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.removeListener(_draftChanged);
+      oldWidget.controller.matches = const [];
+      widget.controller.addListener(_draftChanged);
+      _text = widget.controller.text;
+    }
+    if (oldWidget.controller != widget.controller ||
+        (_language == null && oldWidget.language != widget.language)) {
+      _invalidate();
+      _schedule();
+    }
+  }
+
+  void _focusChanged() {
+    _updateBrowserMenu();
+    _schedule();
+  }
+
+  void _draftChanged() {
+    final value = widget.controller.value;
+    final composing =
+        value.isComposingRangeValid && !value.composing.isCollapsed;
+    if (value.text == _text && composing == _composing) return;
+    _text = value.text;
+    _composing = composing;
+    setState(_invalidate);
+    _schedule();
+  }
+
+  void _invalidate() {
+    _timer?.cancel();
+    _revision++;
+    _busy = false;
+    _checkedText = null;
+    _checkedLanguage = null;
+    widget.controller.matches = const [];
+  }
+
+  bool _supportsProofreading(WritingSettings? settings) {
+    final supportedLanguage = settings?.proofreadingLanguage;
+    return settings?.proofreading == true &&
+        (supportedLanguage == null ||
+            _effectiveLanguage.split('-').first.toLowerCase() ==
+                supportedLanguage.toLowerCase());
+  }
+
+  bool _canCheck() =>
+      !_composing &&
+      _text.trim().isNotEmpty &&
+      utf8.encode(_text).length <= 32000 &&
+      _supportsProofreading(ref.read(_writingSettings).asData?.value);
+
+  void _schedule() {
+    _timer?.cancel();
+    if (!_live || !_focus.hasFocus || !_canCheck()) return;
+    if (_checkedText == _text && _checkedLanguage == _effectiveLanguage) return;
+    _timer = Timer(const Duration(milliseconds: 750), () => _check());
   }
 
   void _updateBrowserMenu() {
@@ -68,6 +196,9 @@ class _ProofreadingEditorState extends ConsumerState<ProofreadingEditor> {
 
   @override
   void dispose() {
+    _timer?.cancel();
+    widget.controller.removeListener(_draftChanged);
+    widget.controller.matches = const [];
     _focus.dispose();
     if (kIsWeb) _requestBrowserMenu(false);
     super.dispose();
@@ -77,95 +208,62 @@ class _ProofreadingEditorState extends ConsumerState<ProofreadingEditor> {
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(message)));
 
-  Future<void> _check() async {
-    final original = widget.controller.text;
-    if (_busy || original.trim().isEmpty) return;
+  Future<void> _check({bool manual = false}) async {
+    if (_busy || !_canCheck()) return;
+    _timer?.cancel();
+    final original = _text;
+    final language = _effectiveLanguage;
+    final revision = ++_revision;
     setState(() => _busy = true);
     try {
       final response = await ref
           .read(apiProvider)
           .helpdesk
           .check(
-            body: ProofreadingInput(
-              text: original,
-              language: _language ?? widget.language,
-            ),
+            body: ProofreadingInput(text: original, language: language),
           );
-      if (!mounted) return;
-      if (widget.controller.text != original) {
-        _notice('Text changed. Run the check again.');
+      if (!mounted ||
+          revision != _revision ||
+          _effectiveLanguage != language ||
+          widget.controller.text != original) {
         return;
       }
-      final matches = response.matches;
-      if (matches.isEmpty) {
+      setState(() {
+        _checkedText = original;
+        _checkedLanguage = language;
+        widget.controller.matches = response.matches
+            .where((issue) => _validRange(original, issue))
+            .toList();
+      });
+      if (manual && widget.controller.matches.isEmpty) {
         _notice('No spelling or grammar suggestions.');
-        return;
       }
-      final replacement = await showDialog<({int start, int end, String text})>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('Spelling and grammar'),
-          content: SizedBox(
-            width: 520,
-            child: ListView(
-              shrinkWrap: true,
-              children: [
-                for (final issue in matches)
-                  ListTile(
-                    title: Text(issue.message),
-                    subtitle: Wrap(
-                      spacing: 8,
-                      children: [
-                        for (final choice in issue.replacements)
-                          TextButton(
-                            onPressed: () => Navigator.pop(context, (
-                              start: issue.offset,
-                              end: issue.offset + issue.length,
-                              text: choice.value,
-                            )),
-                            child: Text(
-                              choice.value.isEmpty ? 'Remove' : choice.value,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Close'),
-            ),
-          ],
-        ),
-      );
-      if (!mounted || replacement == null) return;
-      if (widget.controller.text != original) {
-        _notice('Text changed. Run the check again.');
-        return;
-      }
-      if (replacement.start < 0 ||
-          replacement.end < replacement.start ||
-          replacement.end > original.length) {
-        return;
-      }
-      widget.controller.value = TextEditingValue(
-        text: original.replaceRange(
-          replacement.start,
-          replacement.end,
-          replacement.text,
-        ),
-        selection: TextSelection.collapsed(
-          offset: replacement.start + replacement.text.length,
-        ),
-      );
     } on DioException {
-      if (mounted) _notice('Could not check spelling and grammar.');
+      if (manual && mounted && revision == _revision) {
+        _notice('Could not check spelling and grammar.');
+      }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted && revision == _revision) setState(() => _busy = false);
     }
+  }
+
+  void _apply(ProofreadingMatch issue, String replacement) {
+    final current = widget.controller.text;
+    if (_checkedText != current ||
+        _checkedLanguage != _effectiveLanguage ||
+        !_validRange(current, issue)) {
+      return;
+    }
+    widget.controller.value = TextEditingValue(
+      text: current.replaceRange(
+        issue.offset,
+        issue.offset + issue.length,
+        replacement,
+      ),
+      selection: TextSelection.collapsed(
+        offset: issue.offset + replacement.length,
+      ),
+    );
   }
 
   Future<void> _openTools(List<WritingTool> tools) async {
@@ -226,8 +324,16 @@ class _ProofreadingEditorState extends ConsumerState<ProofreadingEditor> {
 
   @override
   Widget build(BuildContext context) {
-    ref.listen(_writingSettings, (_, _) => _updateBrowserMenu());
+    ref.listen(_writingSettings, (previous, next) {
+      _updateBrowserMenu();
+      if (_supportsProofreading(previous?.asData?.value) !=
+          _supportsProofreading(next.asData?.value)) {
+        setState(_invalidate);
+        _schedule();
+      }
+    });
     final settings = ref.watch(_writingSettings).asData?.value;
+    final canProofread = _supportsProofreading(settings);
     final tools = settings?.tools ?? const [];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -292,15 +398,32 @@ class _ProofreadingEditorState extends ConsumerState<ProofreadingEditor> {
                       child: Text(languageName(code)),
                     ),
                 ],
-                onChanged: _busy
-                    ? null
-                    : (language) => setState(
-                        () => _language = language == '' ? null : language,
-                      ),
+                onChanged: (language) {
+                  setState(() {
+                    _language = language == '' ? null : language;
+                    _invalidate();
+                  });
+                  _schedule();
+                },
               ),
               TextButton(
-                onPressed: _busy ? null : _check,
+                onPressed: _busy || !canProofread
+                    ? null
+                    : () => _check(manual: true),
                 child: const Text('Check spelling and grammar'),
+              ),
+              FilterChip(
+                label: const Text('Live suggestions'),
+                selected: _live,
+                onSelected: !canProofread
+                    ? null
+                    : (enabled) {
+                        setState(() {
+                          _live = enabled;
+                          _invalidate();
+                        });
+                        _schedule();
+                      },
               ),
             ],
             if (tools.isNotEmpty)
@@ -313,6 +436,35 @@ class _ProofreadingEditorState extends ConsumerState<ProofreadingEditor> {
               ),
           ],
         ),
+        if (canProofread && widget.controller.matches.isNotEmpty)
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 180),
+            child: ListView(
+              primary: false,
+              shrinkWrap: true,
+              children: [
+                for (final issue in widget.controller.matches)
+                  ListTile(
+                    dense: true,
+                    title: Text(issue.message),
+                    subtitle: Wrap(
+                      spacing: 8,
+                      children: [
+                        for (final replacement in issue.replacements)
+                          TextButton(
+                            onPressed: () => _apply(issue, replacement.value),
+                            child: Text(
+                              replacement.value.isEmpty
+                                  ? 'Remove'
+                                  : replacement.value,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
       ],
     );
   }
