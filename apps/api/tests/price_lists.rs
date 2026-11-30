@@ -75,6 +75,55 @@ async fn put_zones(app: &axum::Router, base: &str, body: Value) -> (StatusCode, 
 }
 
 #[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
+async fn initializing_zones_preserves_the_first_assignment(db: PgPool) {
+    let app = setup(db).await;
+    let (status, list) = post(
+        &app,
+        ADMIN,
+        URL,
+        json!({ "code": "INIT", "name": "Initialize zones", "valid_from": "2027-01-01" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{list}");
+    assert_eq!(list["zones"], json!([]));
+    let base = format!("{URL}/{}", list["id"].as_str().unwrap());
+    let zones = format!("{base}/zones");
+    let (first, second) = tokio::join!(
+        post(
+            &app,
+            ADMIN,
+            &zones,
+            json!([{ "price_zone_id": Z1, "languages": ["nl"] }]),
+        ),
+        post(
+            &app,
+            ADMIN,
+            &zones,
+            json!([{ "price_zone_id": Z2, "languages": ["en"] }]),
+        ),
+    );
+    let (winner, rejected) = if first.0 == StatusCode::OK {
+        (first, second)
+    } else {
+        (second, first)
+    };
+    assert_eq!(winner.0, StatusCode::OK, "{}", winner.1);
+    assert_eq!(rejected.0, StatusCode::CONFLICT, "{}", rejected.1);
+    let (status, stored) = call(&app, ADMIN, Method::GET, &base, None).await;
+    assert_eq!(status, StatusCode::OK, "{stored}");
+    assert_eq!(stored["zones"], winner.1["zones"]);
+
+    let (status, stored) = put_zones(
+        &app,
+        &base,
+        json!([{ "price_zone_id": Z3, "languages": ["nl"] }]),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{stored}");
+    assert_eq!(stored["zones"][0]["price_zone_code"], "Z3");
+}
+
+#[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
 async fn build_a_list_and_render_it(db: PgPool) {
     let app = setup(db.clone()).await;
     let (status, list) = post(

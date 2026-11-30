@@ -241,6 +241,110 @@ async fn zone_prices_create_update_and_keep_history(db: PgPool) {
     assert_eq!(counts(&job), (0, 0, 0));
 }
 
+#[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
+async fn zone_prices_can_skip_unmatched_products_without_hiding_other_errors(db: PgPool) {
+    let (app, blobs) = common::setup_with_blobs(db.clone()).await;
+    let future = (tradocraft_core::today() + chrono::Days::new(30)).to_string();
+    let csv = format!(
+        "product_code,zone,valid_from,unit_price\nUNIT-200,Z1,{future},1200\nNOPE,Z1,{future},1\n"
+    );
+    let strict = run(&app, "zone_prices", &csv, Value::Null, true).await;
+    assert!(has_error(&strict, 3, "product_code", "unknown product"));
+    assert_eq!(strict["skipped"], 0);
+
+    let file = upload(&app, "zone-prices.csv", &csv).await;
+    for dry_run in [true, false] {
+        let (status, job) = call(
+            &app,
+            ADMIN,
+            Method::POST,
+            "/api/v1/imports/jobs",
+            Some(json!({
+                "file_id": file, "entity": "zone_prices", "dry_run": dry_run,
+                "skip_unmatched_products": true
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{job}");
+        assert_eq!(job["error_count"], 0, "{job}");
+        assert_eq!(job["skipped"], 1, "{job}");
+        assert_eq!(job["total_rows"], 1, "{job}");
+        assert_eq!(counts(&job), (1, 0, 0));
+    }
+    let audited: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM audit.events
+         WHERE entity = 'product' AND action = 'price_added' AND data->>'source' = 'csv_import'",
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert_eq!(audited, 1);
+
+    let malformed =
+        format!("product_code,zone,valid_from,unit_price\nNOPE,ZX,bad-date,\n,Z1,{future},1\n");
+    let file = upload(&app, "malformed.csv", &malformed).await;
+    let (status, job) = call(
+        &app,
+        ADMIN,
+        Method::POST,
+        "/api/v1/imports/jobs",
+        Some(json!({
+            "file_id": file, "entity": "zone_prices", "dry_run": true,
+            "skip_unmatched_products": true
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{job}");
+    assert!(has_error(&job, 2, "zone", "unknown price zone"));
+    assert!(has_error(&job, 2, "valid_from", "YYYY-MM-DD"));
+    assert!(has_error(&job, 2, "unit_price", "required"));
+    assert!(has_error(&job, 3, "product_code", "required"));
+    assert!(!has_error(&job, 2, "product_code", "unknown product"));
+    assert_eq!(job["skipped"], 0);
+
+    let mut big = csv;
+    use std::fmt::Write;
+    for index in 0..20_001 {
+        writeln!(&mut big, "NOPE-{index},Z1,{future},1").unwrap();
+    }
+    let file = upload(&app, "queued-zone-prices.csv", &big).await;
+    let (status, job) = call(
+        &app,
+        ADMIN,
+        Method::POST,
+        "/api/v1/imports/jobs",
+        Some(json!({
+            "file_id": file, "entity": "zone_prices", "dry_run": true,
+            "skip_unmatched_products": true
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{job}");
+    let id = uuid::Uuid::parse_str(job["id"].as_str().unwrap()).unwrap();
+    let claimed = tradocraft_imports::claim_next(&db).await.unwrap().unwrap();
+    assert_eq!(claimed.id, id);
+    tradocraft_imports::run_claimed(
+        &db,
+        &blobs,
+        &claimed,
+        &tradocraft_core::import::Limits::job(),
+    )
+    .await
+    .unwrap();
+    let (_, job) = call(
+        &app,
+        ADMIN,
+        Method::GET,
+        &format!("/api/v1/imports/jobs/{id}"),
+        None,
+    )
+    .await;
+    assert_eq!(job["status"], "done", "{job}");
+    assert_eq!(job["error_count"], 0, "{job}");
+    assert_eq!(job["skipped"], 20_002, "{job}");
+    assert_eq!(counts(&job), (0, 0, 1));
+}
+
 // ---------------------------------------------------------------------------------------------
 // Fixed values
 // ---------------------------------------------------------------------------------------------

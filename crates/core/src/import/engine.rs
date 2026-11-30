@@ -43,6 +43,8 @@ pub struct RunOptions<'a> {
     pub progress: &'a dyn Progress,
     /// How a row finds its stored record (ADR 0103); [`MatchOn::Key`] by default.
     pub match_on: MatchOn,
+    /// Skip rows whose product lookup fails, even when the rest of the row is valid.
+    pub skip_unmatched_products: bool,
 }
 
 impl RunOptions<'static> {
@@ -55,6 +57,7 @@ impl RunOptions<'static> {
             claim: None,
             progress: &NoProgress,
             match_on: MatchOn::Key,
+            skip_unmatched_products: false,
         }
     }
 }
@@ -83,7 +86,13 @@ impl<'a> RunOptions<'a> {
             claim: self.claim,
             progress,
             match_on: self.match_on,
+            skip_unmatched_products: self.skip_unmatched_products,
         }
+    }
+
+    pub fn skip_unmatched_products(mut self, enabled: bool) -> Self {
+        self.skip_unmatched_products = enabled;
+        self
     }
 
     pub fn match_on(mut self, match_on: MatchOn) -> Self {
@@ -125,6 +134,7 @@ enum Action<E: Importable> {
 struct Plan<E: Importable> {
     actions: Vec<Action<E>>,
     unchanged: usize,
+    skipped: usize,
     /// Unchanged records that get a new external reference.
     attach: Vec<(Uuid, NewRef)>,
     errors: Vec<RowError>,
@@ -262,6 +272,7 @@ async fn plan<E: Importable>(
     let mut plan = Plan {
         actions: Vec::new(),
         unchanged: 0,
+        skipped: 0,
         attach: Vec::new(),
         errors: Vec::new(),
         stopped: false,
@@ -273,6 +284,7 @@ async fn plan<E: Importable>(
             stored: &stored,
             seen: &mut seen,
             refs: refs.as_mut(),
+            skip_unmatched_products: options.skip_unmatched_products,
         };
         plan_one::<E>(conn, user, &mut context, state, row, &mut plan).await?;
         tick(progress, Phase::Validating, n + 1, total);
@@ -291,6 +303,7 @@ struct RowState<'a, E: Importable> {
     stored: &'a HashMap<String, E::Stored>,
     seen: &'a mut HashMap<String, usize>,
     refs: Option<&'a mut Refs>,
+    skip_unmatched_products: bool,
 }
 
 /// The shared part of one row: the key is present and unique, the external reference (if any)
@@ -303,8 +316,14 @@ async fn plan_one<E: Importable>(
     row: &Row,
     plan: &mut Plan<E>,
 ) -> AppResult<()> {
-    let RowState { stored, seen, refs } = state;
-    let mut cells = Cells::new(row, &mut plan.errors);
+    let RowState {
+        stored,
+        seen,
+        refs,
+        skip_unmatched_products,
+    } = state;
+    let mut cells =
+        Cells::new(row, &mut plan.errors).skip_unmatched_products(skip_unmatched_products);
     let before = cells.error_count();
     let mut missing = false;
     for column in E::KEY_COLUMNS {
@@ -411,6 +430,10 @@ async fn plan_one<E: Importable>(
     if cells.error_count() > before {
         return Ok(());
     }
+    if cells.skipped_unmatched_product() {
+        plan.skipped += 1;
+        return Ok(());
+    }
     match current {
         Some(c) if E::unchanged(c, &change) => {
             plan.unchanged += 1;
@@ -509,6 +532,7 @@ async fn attempt<E: Importable>(
     let plan = plan::<E>(&mut tx, user, table, options).await?;
     let more = plan.stopped || table.errors_truncated;
     let mut report = ImportReport::planned(plan.unchanged, &table.width_errors, plan.errors, more);
+    report.skipped = plan.skipped;
     for a in &plan.actions {
         match a {
             Action::Create { .. } => report.created += 1,

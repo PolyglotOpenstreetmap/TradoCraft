@@ -353,12 +353,38 @@ impl<T> Cell<T> {
 pub struct Cells<'a> {
     row: &'a Row,
     errors: &'a mut Vec<RowError>,
+    skip_unmatched_products: bool,
+    skipped_unmatched_product: bool,
 }
 
 impl<'a> Cells<'a> {
     /// Typed access to `row`; problems are pushed onto `errors`.
     pub fn new(row: &'a Row, errors: &'a mut Vec<RowError>) -> Self {
-        Cells { row, errors }
+        Cells {
+            row,
+            errors,
+            skip_unmatched_products: false,
+            skipped_unmatched_product: false,
+        }
+    }
+
+    pub(super) fn skip_unmatched_products(mut self, enabled: bool) -> Self {
+        self.skip_unmatched_products = enabled;
+        self
+    }
+
+    pub(super) fn skipped_unmatched_product(&self) -> bool {
+        self.skipped_unmatched_product
+    }
+
+    /// Reports an unmatched product, or marks the row to be skipped if the job allows it.
+    /// Other validation should still run so malformed cells are reported.
+    pub fn unmatched_product(&mut self, column: &str, product: &str) {
+        if self.skip_unmatched_products {
+            self.skipped_unmatched_product = true;
+        } else {
+            self.error(Some(column), format!("unknown product {product:?}"));
+        }
     }
 
     /// How many errors have been recorded so far (in the whole import).

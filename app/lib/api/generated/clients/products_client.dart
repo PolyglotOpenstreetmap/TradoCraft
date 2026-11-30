@@ -268,6 +268,13 @@ abstract class ProductsClient {
     @Body() required List<PriceListZoneInput> body,
   });
 
+  /// Assigns zones to a price list that still has none.
+  @POST('/api/v1/price-lists/{id}/zones')
+  Future<PriceList> initializeZones({
+    @Path('id') required String id,
+    @Body() required List<PriceListZoneInput> body,
+  });
+
   @GET('/api/v1/price-zones')
   Future<List<PriceZone>> listPriceZones();
 

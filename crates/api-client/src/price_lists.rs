@@ -363,6 +363,16 @@ impl Client {
             .await
     }
 
+    /// Assigns zones only if the price list still has none.
+    pub async fn set_price_list_zones_if_empty(
+        &self,
+        id: Uuid,
+        zones: &[PriceListZoneInput],
+    ) -> Result<PriceList, ApiError> {
+        self.post_json(&format!("/api/v1/price-lists/{id}/zones"), zones)
+            .await
+    }
+
     /// Lists all groups/chapters of a price list (`GET /api/v1/price-lists/{id}/groups`).
     pub async fn list_price_list_groups(&self, id: Uuid) -> Result<Vec<PriceListGroup>, ApiError> {
         self.get_json(&format!("/api/v1/price-lists/{id}/groups"), &())

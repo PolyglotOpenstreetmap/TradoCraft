@@ -6,7 +6,7 @@ import 'package:json_annotation/json_annotation.dart';
 
 part 'column_value.g.dart';
 
-/// One distinct value of a file column.
+/// One distinct value or value-label pair.
 @JsonSerializable()
 class ColumnValue {
   const ColumnValue({
@@ -17,12 +17,12 @@ class ColumnValue {
   
   factory ColumnValue.fromJson(Map<String, Object?> json) => _$ColumnValueFromJson(json);
   
-  /// The first non-empty label cell on a row with this value; null without a label column or.
-  /// when every such cell is empty.
+  /// The paired label in grouped mode, otherwise the first non-empty label for this value.
+  /// Null when the applicable label is empty or when no label column was requested.
   @JsonKey(includeIfNull: false)
   final String? label;
 
-  /// Rows with this value.
+  /// Rows represented by this entry.
   final int rows;
 
   /// The cell as text, trimmed.

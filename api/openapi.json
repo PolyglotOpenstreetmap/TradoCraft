@@ -13119,6 +13119,15 @@
                 "null"
               ]
             }
+          },
+          {
+            "name": "group_by_label",
+            "in": "query",
+            "description": "Return one entry per distinct pair, including pairs whose label cell is empty.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -24090,6 +24099,79 @@
           },
           "404": {
             "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "products"
+        ],
+        "summary": "Assigns zones to a price list that still has none.",
+        "operationId": "initialize_zones",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/PriceListZoneInput"
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceList"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -40115,7 +40197,7 @@
       },
       "ColumnValue": {
         "type": "object",
-        "description": "One distinct value of a file column.",
+        "description": "One distinct value or value-label pair.",
         "required": [
           "value",
           "rows"
@@ -40126,11 +40208,11 @@
               "string",
               "null"
             ],
-            "description": "The first non-empty label cell on a row with this value; null without a label column or\nwhen every such cell is empty."
+            "description": "The paired label in grouped mode, otherwise the first non-empty label for this value.\nNull when the applicable label is empty or when no label column was requested."
           },
           "rows": {
             "type": "integer",
-            "description": "Rows with this value.",
+            "description": "Rows represented by this entry.",
             "minimum": 0
           },
           "value": {
@@ -40141,7 +40223,7 @@
       },
       "ColumnValues": {
         "type": "object",
-        "description": "The distinct non-empty values of a file column, in order of first appearance.",
+        "description": "Distinct values or value-label pairs, in order of first appearance.",
         "required": [
           "values",
           "truncated"
@@ -40149,7 +40231,7 @@
         "properties": {
           "truncated": {
             "type": "boolean",
-            "description": "More than 500 distinct values: only the first 500 are listed."
+            "description": "More than 500 distinct entries: only the first 500 are listed."
           },
           "values": {
             "type": "array",
@@ -41878,6 +41960,10 @@
               "null"
             ],
             "description": "The sheet of a workbook; the first one when absent."
+          },
+          "skip_unmatched_products": {
+            "type": "boolean",
+            "description": "For Zone prices only, omit rows that refer to a product code that is not in TradoCraft."
           }
         }
       },

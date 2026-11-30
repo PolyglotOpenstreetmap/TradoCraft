@@ -126,6 +126,10 @@ pub struct ImportReport {
     pub created: usize,
     pub updated: usize,
     pub unchanged: usize,
+    /// Rows skipped during planning. Import jobs combine this with other skipped rows.
+    #[serde(skip)]
+    #[schema(ignore)]
+    pub skipped: usize,
     pub errors: Vec<RowError>,
 }
 

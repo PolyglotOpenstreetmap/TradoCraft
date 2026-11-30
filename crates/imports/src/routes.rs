@@ -89,25 +89,28 @@ pub struct ValuesParams {
     /// Another file column: each value gets the first non-empty cell of it on a row with that
     /// value, e.g. a name to propose for a code.
     pub label: Option<String>,
+    /// Return one entry per distinct pair, including pairs whose label cell is empty.
+    #[serde(default)]
+    pub group_by_label: bool,
 }
 
-/// One distinct value of a file column.
+/// One distinct value or value-label pair.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct ColumnValue {
     /// The cell as text, trimmed.
     pub value: String,
-    /// The first non-empty label cell on a row with this value; null without a label column or
-    /// when every such cell is empty.
+    /// The paired label in grouped mode, otherwise the first non-empty label for this value.
+    /// Null when the applicable label is empty or when no label column was requested.
     pub label: Option<String>,
-    /// Rows with this value.
+    /// Rows represented by this entry.
     pub rows: usize,
 }
 
-/// The distinct non-empty values of a file column, in order of first appearance.
+/// Distinct values or value-label pairs, in order of first appearance.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct ColumnValues {
     pub values: Vec<ColumnValue>,
-    /// More than 500 distinct values: only the first 500 are listed.
+    /// More than 500 distinct entries: only the first 500 are listed.
     pub truncated: bool,
 }
 
@@ -179,6 +182,9 @@ pub struct CreateJob {
     /// `external_id` in the mapping (ADR 0103).
     #[serde(default)]
     pub match_on: MatchOn,
+    /// For Zone prices only, omit rows that refer to a product code that is not in TradoCraft.
+    #[serde(default)]
+    pub skip_unmatched_products: bool,
 }
 
 /// One import run.
@@ -514,11 +520,12 @@ fn header_index(header: &[String], name: &str) -> Option<usize> {
         .position(|h| h.trim().to_lowercase() == wanted)
 }
 
-/// The distinct values of one column of `rows`, each with the first non-empty cell of `label`.
+/// Distinct non-empty values, optionally grouped by the label cell on the same row.
 fn distinct_values(
     rows: &[tradocraft_core::import::RawRow],
     column: usize,
     label: Option<usize>,
+    group_by_label: bool,
 ) -> ColumnValues {
     let text = |r: &tradocraft_core::import::RawRow, i: usize| {
         r.cells
@@ -528,20 +535,24 @@ fn distinct_values(
             .filter(|t| !t.is_empty())
     };
     let mut values: Vec<ColumnValue> = Vec::new();
-    let mut index = std::collections::HashMap::<String, usize>::new();
+    let mut index = std::collections::HashMap::<(String, Option<String>), usize>::new();
     let mut truncated = false;
     for r in rows {
         let Some(value) = text(r, column) else {
             continue;
         };
-        let at = match index.get(&value) {
+        let mut row_label = group_by_label
+            .then(|| label.and_then(|i| text(r, i)))
+            .flatten();
+        let key = (value.clone(), row_label.clone());
+        let at = match index.get(&key) {
             Some(&at) => at,
             None if values.len() == MAX_VALUES => {
                 truncated = true;
                 continue;
             }
             None => {
-                index.insert(value.clone(), values.len());
+                index.insert(key, values.len());
                 values.push(ColumnValue {
                     value,
                     label: None,
@@ -553,7 +564,10 @@ fn distinct_values(
         let v = &mut values[at];
         v.rows += 1;
         if v.label.is_none() {
-            v.label = label.and_then(|l| text(r, l));
+            if !group_by_label {
+                row_label = label.and_then(|l| text(r, l));
+            }
+            v.label = row_label;
         }
     }
     ColumnValues { values, truncated }
@@ -572,6 +586,11 @@ async fn column_values(
     Query(q): Query<ValuesParams>,
 ) -> AppResult<Json<ColumnValues>> {
     admin(&user)?;
+    if q.group_by_label && q.label.is_none() {
+        return Err(AppError::Validation(
+            "group_by_label requires a label column".into(),
+        ));
+    }
     let bytes = file_bytes(&state.db, &state.blobs, user.company_id, id).await?;
     let wanted = trim_sheet(q.sheet);
     let (_, raw) =
@@ -585,7 +604,43 @@ async fn column_values(
         None => None,
         Some(l) => Some(header_index(&raw.header, l).ok_or_else(|| unknown(l))?),
     };
-    Ok(Json(distinct_values(&raw.rows, column, label)))
+    Ok(Json(distinct_values(
+        &raw.rows,
+        column,
+        label,
+        q.group_by_label,
+    )))
+}
+
+#[cfg(test)]
+mod distinct_value_tests {
+    use super::distinct_values;
+    use tradocraft_core::import::{CellValue, RawRow};
+
+    #[test]
+    fn groups_a_pricebook_by_every_zone_and_retains_missing_zones() {
+        let rows: Vec<_> = ["1", "2", "1", ""]
+            .into_iter()
+            .enumerate()
+            .map(|(i, zone)| RawRow {
+                row: i + 2,
+                cells: vec![CellValue::text("Regional prices"), CellValue::text(zone)],
+            })
+            .collect();
+
+        let grouped = distinct_values(&rows, 0, Some(1), true);
+        assert!(!grouped.truncated);
+        assert_eq!(grouped.values.len(), 3);
+        assert_eq!(grouped.values[0].label.as_deref(), Some("1"));
+        assert_eq!(grouped.values[0].rows, 2);
+        assert_eq!(grouped.values[1].label.as_deref(), Some("2"));
+        assert_eq!(grouped.values[2].label, None);
+
+        let ungrouped = distinct_values(&rows, 0, Some(1), false);
+        assert_eq!(ungrouped.values.len(), 1);
+        assert_eq!(ungrouped.values[0].label.as_deref(), Some("1"));
+        assert_eq!(ungrouped.values[0].rows, 4);
+    }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -757,6 +812,11 @@ async fn create_job(
         AppError::Validation(format!("'{}' is not an importable entity", input.entity))
     })?;
     user.require(entity.write_permission())?;
+    if input.skip_unmatched_products && entity.describe().key != "zone_prices" {
+        return Err(AppError::Validation(
+            "skipping unmatched products is available only for Zone prices".into(),
+        ));
+    }
     let file = file_meta(&state.db, user.company_id, input.file_id).await?;
     let sheet = trim_sheet(input.sheet);
     let columns = match input.columns.as_deref() {
@@ -782,12 +842,12 @@ async fn create_job(
             "INSERT INTO core.import_jobs
                 (id, company_id, entity, file_id, filename, format, sheet, columns, dry_run, status,
                  requested_by, started_at, heartbeat_at, attempts, phase, inline, claim_token,
-                 filters, on_duplicate, match_on)
+                 filters, on_duplicate, match_on, skip_unmatched_products)
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9,
                      CASE WHEN $10 THEN 'running' ELSE 'queued' END, $11,
                      CASE WHEN $10 THEN now() END, CASE WHEN $10 THEN now() END,
                      CASE WHEN $10 THEN 1 ELSE 0 END, CASE WHEN $10 THEN 'reading' END,
-                     $10, CASE WHEN $10 THEN $12 END, $13, $14, $15)",
+                     $10, CASE WHEN $10 THEN $12 END, $13, $14, $15, $16)",
         )
         .bind(id)
         .bind(user.company_id)
@@ -804,6 +864,7 @@ async fn create_job(
         .bind(sqlx::types::Json(&filters))
         .bind(on_duplicate.as_str())
         .bind(input.match_on.as_str())
+        .bind(input.skip_unmatched_products)
         .execute(&pool)
         .await?;
         if inline {
