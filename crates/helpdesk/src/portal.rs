@@ -138,7 +138,7 @@ pub async fn get(conn: &mut PgConnection, v: &Viewer, id: Uuid) -> AppResult<Por
     .fetch_all(&mut *conn)
     .await?;
     let ids: Vec<Uuid> = messages.iter().map(|m| m.id).collect();
-    let mut files = crate::attachments::for_articles(conn, &ids).await?;
+    let mut files = crate::attachments::for_articles(conn, &ids, true).await?;
     for m in &mut messages {
         m.attachments = files.remove(&m.id).unwrap_or_default();
     }

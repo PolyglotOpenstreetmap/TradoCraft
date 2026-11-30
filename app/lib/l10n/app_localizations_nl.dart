@@ -11428,6 +11428,9 @@ class AppLocalizationsNl extends AppLocalizations {
   String get documentPublish => 'Revisie publiceren';
 
   @override
+  String get documentShareInHelpdesk => 'Toestaan in klantreacties';
+
+  @override
   String documentRevision(int revision) {
     return 'Revisie $revision';
   }

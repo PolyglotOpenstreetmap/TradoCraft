@@ -194,14 +194,47 @@ async fn reply_keeps_the_selected_library_pdf_in_the_worker_mail(db: PgPool) {
     assert_eq!(status, StatusCode::OK, "{inbound}");
     let ticket = inbound["ticket_id"].as_str().unwrap();
     let endpoint = format!("/api/v1/tickets/{ticket}/replies");
+    let sharing = format!("{path}/revisions/1/customer-sharing");
+    let shareable_documents = format!("{DOCUMENTS}?customer_shareable=true");
+    let allow_sharing = json!({"customer_shareable": true});
     let reply = json!({"body":"Voici la note technique.", "library_pdfs":[{"document_id":id,"revision":1,"language":"fr"}]});
     let (status, _) = call(&app, ADMIN, Method::POST, &endpoint, Some(reply.clone())).await;
     assert_eq!(status, StatusCode::NOT_FOUND, "a draft must stay private");
     assert_eq!(
+        call(
+            &app,
+            ADMIN,
+            Method::PUT,
+            &sharing,
+            Some(allow_sharing.clone())
+        )
+        .await
+        .0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
         call(&app, ADMIN, Method::POST, &publish, None).await.0,
         StatusCode::NO_CONTENT
     );
-    let (status, detail) = call(&app, ADMIN, Method::POST, &endpoint, Some(reply)).await;
+    let (status, _) = call(&app, ADMIN, Method::POST, &endpoint, Some(reply.clone())).await;
+    assert_eq!(
+        status,
+        StatusCode::NOT_FOUND,
+        "publishing alone keeps replies private"
+    );
+    let (status, documents) = call(&app, ADMIN, Method::GET, &shareable_documents, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(documents, json!([]));
+    assert_eq!(
+        call(&app, ADMIN, Method::PUT, &sharing, Some(allow_sharing))
+            .await
+            .0,
+        StatusCode::NO_CONTENT
+    );
+    let (status, documents) = call(&app, ADMIN, Method::GET, &shareable_documents, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(documents[0]["id"], id);
+    let (status, detail) = call(&app, ADMIN, Method::POST, &endpoint, Some(reply.clone())).await;
     assert_eq!(status, StatusCode::CREATED, "{detail}");
     let attachment = &detail["articles"][1]["attachments"][0];
     assert_eq!(attachment["filename"], "memo-fr.pdf");
@@ -245,6 +278,28 @@ async fn reply_keeps_the_selected_library_pdf_in_the_worker_mail(db: PgPool) {
         "{mail}"
     );
     assert!(!mail.contains(NEW) && !mail.contains(&STANDARD.encode(NEW)));
+
+    let (status, detail) = call(&app, ADMIN, Method::POST, &endpoint, Some(reply)).await;
+    assert_eq!(status, StatusCode::CREATED, "{detail}");
+    assert_eq!(
+        call(
+            &app,
+            ADMIN,
+            Method::PUT,
+            &sharing,
+            Some(json!({"customer_shareable": false})),
+        )
+        .await
+        .0,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        process_outbox(&db, &blobs, &Mailer::Files(dir.path().to_path_buf()), 10)
+            .await
+            .unwrap(),
+        0,
+        "revoking sharing prevents a queued attachment from being delivered"
+    );
 }
 
 #[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]

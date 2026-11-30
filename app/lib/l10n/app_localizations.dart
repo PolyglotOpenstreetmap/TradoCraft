@@ -20028,6 +20028,12 @@ abstract class AppLocalizations {
   /// **'Publish revision'**
   String get documentPublish;
 
+  /// No description provided for @documentShareInHelpdesk.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow in customer replies'**
+  String get documentShareInHelpdesk;
+
   /// No description provided for @documentRevision.
   ///
   /// In en, this message translates to:

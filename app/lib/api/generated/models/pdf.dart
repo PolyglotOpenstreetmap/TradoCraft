@@ -9,6 +9,7 @@ part 'pdf.g.dart';
 @JsonSerializable()
 class Pdf {
   const Pdf({
+    required this.customerShareable,
     required this.filename,
     required this.language,
     required this.published,
@@ -17,6 +18,8 @@ class Pdf {
   
   factory Pdf.fromJson(Map<String, Object?> json) => _$PdfFromJson(json);
   
+  @JsonKey(name: 'customer_shareable')
+  final bool customerShareable;
   final String filename;
   final String language;
   final bool published;

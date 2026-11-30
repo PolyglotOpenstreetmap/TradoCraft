@@ -164,6 +164,7 @@ export 'models/customer_input.dart';
 export 'models/customer_match.dart';
 export 'models/customer_page.dart';
 export 'models/customer_rebate.dart';
+export 'models/customer_sharing_input.dart';
 export 'models/declined_input.dart';
 export 'models/definition_error.dart';
 export 'models/definition_kind.dart';

@@ -3900,6 +3900,7 @@
   "documentProductCodes": "Produktcodes (durch Kommas getrennt)",
   "documentUpload": "PDF hochladen",
   "documentPublish": "Revision veröffentlichen",
+  "documentShareInHelpdesk": "In Antworten an Kunden zulassen",
   "documentRevision": "Revision {revision}",
   "documentDraft": "Entwurf",
   "documentDownload": "PDF herunterladen",

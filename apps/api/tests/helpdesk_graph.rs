@@ -499,6 +499,24 @@ async fn one_message_that_cannot_be_fetched_does_not_stop_the_others(db: PgPool)
 }
 
 #[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
+async fn graph_scan_with_pages_remaining_does_not_record_success(db: PgPool) {
+    let w = world(db, None).await;
+    {
+        let mut s = w.standin.state();
+        s.page_size = 1;
+        for n in 0..101 {
+            let key = format!("mail{n}");
+            s.add_unread(&key, Vec::new());
+            s.faults.insert(key, Fault::Gone);
+        }
+    }
+
+    assert_eq!(w.pass().await, 0);
+    assert_eq!(w.status().await["last_ok_at"], Value::Null);
+    assert!(w.error().await.contains("scan reached its limit"));
+}
+
+#[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
 async fn answers_from_graph_are_not_trusted(db: PgPool) {
     let w = world(db, None).await;
     let evil = Evil::start().await;

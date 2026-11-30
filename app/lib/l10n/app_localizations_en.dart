@@ -11372,6 +11372,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get documentPublish => 'Publish revision';
 
   @override
+  String get documentShareInHelpdesk => 'Allow in customer replies';
+
+  @override
   String documentRevision(int revision) {
     return 'Revision $revision';
   }

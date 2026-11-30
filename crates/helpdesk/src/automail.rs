@@ -327,7 +327,7 @@ pub async fn send(
         )
     };
     for address in &to {
-        mail::enqueue(conn, company_id, address, &subject, &body).await?;
+        mail::enqueue_automatic(conn, company_id, address, &subject, &body).await?;
     }
     audit::record_system(
         conn,

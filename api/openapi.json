@@ -15740,6 +15740,17 @@
                 "null"
               ]
             }
+          },
+          {
+            "name": "customer_shareable",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
           }
         ],
         "responses": {
@@ -15887,6 +15898,52 @@
         "responses": {
           "204": {
             "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/v1/kb/documents/{id}/revisions/{revision}/customer-sharing": {
+      "put": {
+        "tags": [
+          "kb"
+        ],
+        "operationId": "set_kb_document_customer_sharing",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomerSharingInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found"
           }
         }
       }
@@ -42593,6 +42650,17 @@
           }
         }
       },
+      "CustomerSharingInput": {
+        "type": "object",
+        "required": [
+          "customer_shareable"
+        ],
+        "properties": {
+          "customer_shareable": {
+            "type": "boolean"
+          }
+        }
+      },
       "DeclinedInput": {
         "type": "object",
         "required": [
@@ -51326,10 +51394,14 @@
         "required": [
           "revision",
           "published",
+          "customer_shareable",
           "language",
           "filename"
         ],
         "properties": {
+          "customer_shareable": {
+            "type": "boolean"
+          },
           "filename": {
             "type": "string"
           },

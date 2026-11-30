@@ -11429,6 +11429,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get documentPublish => 'Publicar revisión';
 
   @override
+  String get documentShareInHelpdesk => 'Permitir en las respuestas a clientes';
+
+  @override
   String documentRevision(int revision) {
     return 'Revisión $revision';
   }

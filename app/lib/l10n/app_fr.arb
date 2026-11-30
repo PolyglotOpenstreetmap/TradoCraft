@@ -3900,6 +3900,7 @@
   "documentProductCodes": "Codes produit (séparés par des virgules)",
   "documentUpload": "Importer un PDF",
   "documentPublish": "Publier la révision",
+  "documentShareInHelpdesk": "Autoriser dans les réponses aux clients",
   "documentRevision": "Révision {revision}",
   "documentDraft": "Brouillon",
   "documentDownload": "Télécharger le PDF",

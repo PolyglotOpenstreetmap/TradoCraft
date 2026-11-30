@@ -433,7 +433,8 @@ impl GraphClient {
     }
 
     /// The ids of the unread messages of the inbox, what went wrong on the way that did not stop
-    /// the list, and whether the list is whole (false when a next page was refused).
+    /// the list, and whether the list is whole (false when a next page was refused or the scan
+    /// reached a limit with pages remaining).
     async fn list_unread(
         &self,
         m: &GraphMailbox,
@@ -476,7 +477,15 @@ impl GraphClient {
                     }
                     url = next;
                 }
-                _ => break,
+                Some(_) => {
+                    notes.push(
+                        "Microsoft Graph unread mail scan reached its limit before the last page"
+                            .into(),
+                    );
+                    whole = false;
+                    break;
+                }
+                None => break,
             }
         }
         if too_long > 0 {

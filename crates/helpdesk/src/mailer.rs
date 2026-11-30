@@ -234,31 +234,40 @@ pub async fn process_outbox_with(
         .fetch_optional(&mut *tx)
         .await?;
         let Some(q) = next else { break };
-        let file_rows: Vec<(String, String, String)> = sqlx::query_as(
-            "SELECT f.filename, f.content_type, f.storage_key
+        let file_rows: Vec<(String, String, String, bool)> = sqlx::query_as(
+            "SELECT f.filename, f.content_type, f.storage_key,
+                    ta.document_id IS NULL OR coalesce(r.customer_shareable AND r.published_at IS NOT NULL, false)
              FROM helpdesk.ticket_attachments ta JOIN core.files f ON f.id = ta.file_id
+             LEFT JOIN kb.document_revisions r ON r.document_id = ta.document_id
+                                              AND r.revision = ta.document_revision
              WHERE ta.article_id = $1 ORDER BY ta.created_at, f.id",
         )
         .bind(q.id)
         .fetch_all(&mut *tx)
         .await?;
-        let mut files = Vec::with_capacity(file_rows.len());
-        for (filename, content_type, key) in file_rows {
-            let data = blobs.get(&key).await?;
-            files.push(FileToSend {
-                filename,
-                content_type,
-                data,
-            });
-        }
-        let result = match (build(&q, &files), transports.pick(q.mailbox_id)) {
+        let result = async {
+            let mut files = Vec::with_capacity(file_rows.len());
+            for (filename, content_type, key, shareable) in file_rows {
+                anyhow::ensure!(
+                    shareable,
+                    "Library PDF {filename} is unavailable for customer sharing"
+                );
+                let data = blobs.get(&key).await?;
+                files.push(FileToSend {
+                    filename,
+                    content_type,
+                    data,
+                });
+            }
+            let message = build(&q, &files)?;
+            let mailer = transports.pick(q.mailbox_id)?;
             // Outside live the fallback writes files whatever the address.
-            (Ok(m), Ok(mailer)) => match (transports.mailboxes, q.check_sender()) {
-                (Some(_), Err(e)) => Err(e),
-                _ => mailer.send(m, q.id).await,
-            },
-            (Err(e), _) | (_, Err(e)) => Err(e),
-        };
+            if transports.mailboxes.is_some() {
+                q.check_sender()?;
+            }
+            mailer.send(message, q.id).await
+        }
+        .await;
         match result {
             Ok(assigned) => {
                 // The Message-ID the customer's reply will refer to: the one the server gave.
@@ -305,6 +314,7 @@ struct QueuedSystem {
     to_address: String,
     subject: String,
     body: String,
+    auto_generated: bool,
     attempts: i32,
     attachment_name: Option<String>,
     attachment_type: Option<String>,
@@ -355,6 +365,17 @@ fn build_system(q: &QueuedSystem, attachment_data: Option<&[u8]>) -> anyhow::Res
         HeaderName::new_from_ascii_str("X-Tradocraft-Mail"),
         q.id.to_string(),
     ));
+    if q.auto_generated {
+        for (name, value) in [
+            ("Auto-Submitted", "auto-generated"),
+            ("X-Auto-Response-Suppress", "All"),
+        ] {
+            m.headers_mut().insert_raw(HeaderValue::new(
+                HeaderName::new_from_ascii_str(name),
+                value.to_string(),
+            ));
+        }
+    }
     Ok(m)
 }
 
@@ -384,7 +405,7 @@ pub async fn process_system_mail_with(
     for _ in 0..batch {
         let mut tx = db.begin().await?;
         let next: Option<QueuedSystem> = sqlx::query_as(
-            "SELECT m.id, m.to_address, m.subject, m.body, m.attempts,
+            "SELECT m.id, m.to_address, m.subject, m.body, m.auto_generated, m.attempts,
                     m.attachment_name, m.attachment_type, m.attachment_storage_key, co.name AS company_name, co.email AS company_email,
                     d.id AS mailbox_id, d.address AS mailbox_address
              FROM core.mail_outbox m JOIN core.companies co ON co.id = m.company_id

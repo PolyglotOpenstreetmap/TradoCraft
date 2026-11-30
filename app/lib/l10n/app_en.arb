@@ -6466,6 +6466,7 @@
   "documentProductCodes": "Product codes (comma separated)",
   "documentUpload": "Upload PDF",
   "documentPublish": "Publish revision",
+  "documentShareInHelpdesk": "Allow in customer replies",
   "documentRevision": "Revision {revision}",
   "documentDraft": "Draft",
   "documentDownload": "Download PDF",

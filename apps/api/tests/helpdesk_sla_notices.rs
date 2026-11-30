@@ -85,6 +85,71 @@ async fn nothing_is_sent_until_the_notices_are_switched_on(db: PgPool) {
 }
 
 #[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
+async fn automated_inbound_is_kept_without_automated_replies(db: PgPool) {
+    let app = setup(db.clone()).await;
+    all_priorities(&app, true, true).await;
+    let (status, rule) = post(
+        &app,
+        ADMIN,
+        "/helpdesk/automation/rules",
+        json!({ "name": "Notify on creation", "trigger": "created", "conditions": {},
+            "actions": [{ "kind": "set_priority", "value": "urgent" },
+                { "kind": "send_email", "recipient": "customer", "subject": "Rule notice", "body": "Hello" }] }),
+    ).await;
+    assert_eq!(status, StatusCode::CREATED, "{rule}");
+
+    let (status, inbound) = call_raw(
+        &app,
+        SUPPORT,
+        "/api/v1/helpdesk/inbound",
+        "message/rfc822",
+        b"From: anna@alpha.example\r\nSubject: Away\r\nAuto-Submitted: auto-replied\r\n\r\nOut of office".to_vec(),
+    ).await;
+    assert_eq!(status, StatusCode::OK, "{inbound}");
+    let id = inbound["ticket_id"].as_str().unwrap();
+    let (priority, auto_submitted): (String, bool) = sqlx::query_as(
+        "SELECT t.priority::text, a.auto_submitted
+         FROM helpdesk.tickets t JOIN helpdesk.articles a ON a.ticket_id = t.id
+         WHERE t.id = $1::uuid",
+    )
+    .bind(id)
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert_eq!(priority, "urgent");
+    assert!(auto_submitted);
+    assert!(outbox(&db).await.is_empty());
+    sqlx::query(
+        "UPDATE helpdesk.tickets SET first_response_due_at = now() - interval '1 hour' WHERE id = $1::uuid",
+    )
+    .bind(id)
+    .execute(&db)
+    .await
+    .unwrap();
+    assert_eq!(breach_run(&db).await, 0);
+
+    receive(&app, "anna@alpha.example", "Pump noise").await;
+    let dir = tempfile::tempdir().unwrap();
+    use tradocraft_helpdesk::mailer::{process_system_mail, Mailer};
+    assert_eq!(
+        process_system_mail(
+            &db,
+            &tradocraft_core::BlobStore::temp_for_tests(),
+            &Mailer::Files(dir.path().to_path_buf()),
+            10,
+        )
+        .await
+        .unwrap(),
+        2
+    );
+    for file in std::fs::read_dir(dir.path()).unwrap() {
+        let eml = std::fs::read_to_string(file.unwrap().path()).unwrap();
+        assert!(eml.contains("Auto-Submitted: auto-generated"), "{eml}");
+        assert!(eml.contains("X-Auto-Response-Suppress: All"), "{eml}");
+    }
+}
+
+#[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
 async fn a_new_ticket_is_acknowledged_with_number_and_target_in_the_customers_language(db: PgPool) {
     let app = setup(db.clone()).await;
     all_priorities(&app, true, false).await;

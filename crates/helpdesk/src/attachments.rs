@@ -43,13 +43,18 @@ struct Linked {
 pub async fn for_articles(
     conn: &mut PgConnection,
     article_ids: &[Uuid],
+    customer_view: bool,
 ) -> AppResult<HashMap<Uuid, Vec<FileInfo>>> {
     let rows: Vec<Linked> = sqlx::query_as(
         "SELECT ta.article_id, f.id, f.filename, f.content_type, f.size_bytes, f.uploader_name, f.created_at
          FROM helpdesk.ticket_attachments ta JOIN core.files f ON f.id = ta.file_id
-         WHERE ta.article_id = ANY($1) ORDER BY ta.created_at, f.id",
+         LEFT JOIN kb.document_revisions r ON (r.document_id, r.revision) = (ta.document_id, ta.document_revision)
+         WHERE ta.article_id = ANY($1)
+           AND (NOT $2 OR ta.document_id IS NULL OR (r.customer_shareable AND r.published_at IS NOT NULL))
+         ORDER BY ta.created_at, f.id",
     )
     .bind(article_ids)
+    .bind(customer_view)
     .fetch_all(conn)
     .await?;
     let mut map: HashMap<Uuid, Vec<FileInfo>> = HashMap::new();
@@ -170,7 +175,9 @@ pub async fn data(
         "SELECT EXISTS (
             SELECT 1 FROM helpdesk.ticket_attachments ta
             LEFT JOIN helpdesk.articles a ON a.id = ta.article_id
+            LEFT JOIN kb.document_revisions r ON (r.document_id, r.revision) = (ta.document_id, ta.document_revision)
             WHERE ta.file_id = $1 AND ta.ticket_id = $2
+              AND ($3::text[] IS NULL OR ta.document_id IS NULL OR (r.customer_shareable AND r.published_at IS NOT NULL))
               AND ($3::text[] IS NULL OR a.kind = ANY($3)
                    OR (ta.article_id IS NULL AND ta.contact_id IS NOT DISTINCT FROM $4 AND $4 IS NOT NULL)))",
     )
@@ -306,7 +313,8 @@ pub(crate) async fn link_library_pdfs(
                 JOIN kb.documents d ON d.id = p.document_id
                 JOIN core.files f ON f.id = p.file_id AND f.company_id = d.company_id
                 WHERE d.company_id = $2 AND p.document_id = $3 AND p.revision = $4
-                  AND p.language = $5 AND r.published_at IS NOT NULL AND f.content_type = 'application/pdf'
+                  AND p.language = $5 AND r.published_at IS NOT NULL AND r.customer_shareable
+                  AND f.content_type = 'application/pdf'
                 RETURNING id
             )
             INSERT INTO helpdesk.ticket_attachments
@@ -325,7 +333,7 @@ pub(crate) async fn link_library_pdfs(
         .execute(&mut *conn)
         .await?;
         if result.rows_affected() == 0 {
-            return Err(AppError::NotFound("published document PDF"));
+            return Err(AppError::NotFound("customer-shareable document PDF"));
         }
     }
     Ok(())

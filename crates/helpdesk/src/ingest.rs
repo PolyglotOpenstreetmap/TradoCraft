@@ -258,15 +258,17 @@ pub async fn ingest_from(
             .execute(&mut *tx)
             .await?;
             crate::sla::sync(&mut tx, t.id).await?;
-            crate::collab::notify_watchers(
-                &mut tx,
-                company_id,
-                t.id,
-                None,
-                &[],
-                crate::collab::Change::CustomerReply,
-            )
-            .await?;
+            if !mail.auto_submitted {
+                crate::collab::notify_watchers(
+                    &mut tx,
+                    company_id,
+                    t.id,
+                    None,
+                    &[],
+                    crate::collab::Change::CustomerReply,
+                )
+                .await?;
+            }
             (t.id, t.number)
         }
         None => {
@@ -344,8 +346,9 @@ pub async fn ingest_from(
     let article_id = tradocraft_core::new_id();
     let insert_article = sqlx::query(
         "INSERT INTO helpdesk.articles (id, ticket_id, kind, from_address, from_name, to_addresses, cc_addresses,
-                                        subject, body, raw_message_storage_key, language, message_id, in_reply_to, contact_id, mailbox_id)
-         VALUES ($1, $2, 'email_in', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)",
+                                        subject, body, raw_message_storage_key, language, message_id, in_reply_to,
+                                        contact_id, mailbox_id, auto_submitted)
+         VALUES ($1, $2, 'email_in', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)",
     )
     .bind(article_id)
     .bind(ticket_id)
@@ -361,6 +364,7 @@ pub async fn ingest_from(
     .bind(mail.references.last())
     .bind(contact.as_ref().map(|c| c.id))
     .bind(source.map(|s| s.mailbox_id))
+    .bind(mail.auto_submitted)
     .execute(&mut *tx)
     .await;
     if let Err(e) = insert_article {
@@ -368,7 +372,7 @@ pub async fn ingest_from(
         return Err(e.into());
     }
     store_attachments(&mut tx, blobs, company_id, ticket_id, article_id, &mail).await?;
-    crate::automation::run(
+    crate::automation::run_with_mail_policy(
         &mut tx,
         company_id,
         ticket_id,
@@ -377,6 +381,7 @@ pub async fn ingest_from(
         } else {
             "customer_replied"
         },
+        !mail.auto_submitted,
     )
     .await?;
     tx.commit().await?;

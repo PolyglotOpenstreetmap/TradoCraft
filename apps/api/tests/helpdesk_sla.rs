@@ -734,6 +734,60 @@ async fn teams_assignment_and_list_filters(db: PgPool) {
 }
 
 #[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
+async fn unreadable_attachment_does_not_block_other_replies(db: PgPool) {
+    let (app, blobs) = common::setup_with_blobs(db.clone()).await;
+    let id = new_ticket(&app, "With a missing file").await;
+    let (status, file) = upload(
+        &app,
+        Who::Staff(SUPPORT),
+        &format!("/api/v1/tickets/{id}/attachments?filename=missing.pdf"),
+        PDF.to_vec(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{file}");
+    let file_id = uuid::Uuid::parse_str(file["id"].as_str().unwrap()).unwrap();
+    let key: String = sqlx::query_scalar("SELECT storage_key FROM core.files WHERE id = $1")
+        .bind(file_id)
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    for body in [
+        json!({"body": "Broken reply", "attachment_ids": [file_id]}),
+        json!({"body": "Healthy reply"}),
+    ] {
+        let (status, response) = call(
+            &app,
+            SUPPORT,
+            Method::POST,
+            &format!("/api/v1/tickets/{id}/replies"),
+            Some(body),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{response}");
+    }
+    blobs.delete(&key).await.unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let mailer = Mailer::Files(dir.path().to_path_buf());
+    assert_eq!(process_outbox(&db, &blobs, &mailer, 10).await.unwrap(), 0);
+    assert_eq!(process_outbox(&db, &blobs, &mailer, 1).await.unwrap(), 1);
+    for _ in 0..5 {
+        assert_eq!(process_outbox(&db, &blobs, &mailer, 10).await.unwrap(), 0);
+    }
+    let rows: Vec<(String, i32, bool)> = sqlx::query_as(
+        "SELECT delivery, attempts, delivery_error IS NOT NULL FROM helpdesk.articles
+         WHERE ticket_id = $1 AND kind = 'email_out' ORDER BY created_at",
+    )
+    .bind(uuid::Uuid::parse_str(&id).unwrap())
+    .fetch_all(&db)
+    .await
+    .unwrap();
+    assert_eq!(
+        rows,
+        [("failed".into(), 5, true), ("sent".into(), 1, false)]
+    );
+}
+
+#[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
 async fn attachments_are_checked_linked_downloaded_and_hidden_on_internal_notes(db: PgPool) {
     let (app, blobs) = common::setup_with_blobs(db.clone()).await;
     let id = new_ticket(&app, "With files").await;
