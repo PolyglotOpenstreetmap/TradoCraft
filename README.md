@@ -299,6 +299,13 @@ containers, use the LanguageTool service hostname on the private network. The AP
 only submits text when an agent clicks **Check spelling and grammar**. The
 LanguageTool installation supplies the language resources once per deployment.
 
+For French, you can instead run a separate [Grammalecte server](https://www.grammalecte.net/)
+and set `GRAMMALECTE_CHECK_URL` to its full `/gc_text/fr` URL. With both
+services configured, French and its regional variants use Grammalecte and other
+languages use LanguageTool. Grammalecte returns grammar and typography suggestions
+and marks spelling issues. Its text analysis endpoint does not return spelling
+replacements. Both Compose files pass the proofreading settings to the API.
+
 Set `WRITING_TOOLS_JSON` to a JSON array of objects with `label` and HTTPS `url`
 fields to configure external sites. The default is DeepL Write. Use `[]` to
 disable the menu. Agents can select text in a Helpdesk composer and use its context

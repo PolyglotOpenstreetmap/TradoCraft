@@ -40,6 +40,9 @@ services:
       ALLOW_INSECURE_DEV_AUTH: "true"
       SEED_DEV_DATA: "true"
       APP_ENV_KIND: tutorial
+      GRAMMALECTE_CHECK_URL: ${GRAMMALECTE_CHECK_URL:-}
+      LANGUAGETOOL_CHECK_URL: ${LANGUAGETOOL_CHECK_URL:-}
+      WRITING_TOOLS_JSON: ${WRITING_TOOLS_JSON:-}
       FILE_STORAGE_DIR: /var/lib/tradocraft/files
       RUST_LOG: info
     volumes:

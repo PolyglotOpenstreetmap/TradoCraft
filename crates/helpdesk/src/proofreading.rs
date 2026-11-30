@@ -54,8 +54,8 @@ struct Replacement {
     value: String,
 }
 
-fn endpoint() -> Option<Url> {
-    let url = Url::parse(&std::env::var("LANGUAGETOOL_CHECK_URL").ok()?).ok()?;
+fn endpoint(variable: &str) -> Option<Url> {
+    let url = Url::parse(&std::env::var(variable).ok()?).ok()?;
     (matches!(url.scheme(), "http" | "https")
         && url.host().is_some()
         && url.username().is_empty()
@@ -92,7 +92,8 @@ fn external_tools() -> Vec<WritingTool> {
 async fn settings(user: CurrentUser) -> AppResult<Json<WritingSettings>> {
     user.require(Permission::HelpdeskWrite)?;
     Ok(Json(WritingSettings {
-        proofreading: endpoint().is_some(),
+        proofreading: endpoint("LANGUAGETOOL_CHECK_URL").is_some()
+            || endpoint("GRAMMALECTE_CHECK_URL").is_some(),
         tools: external_tools(),
     }))
 }
@@ -135,12 +136,22 @@ async fn check(
                 .into(),
         )
     };
-    let Some(url) = endpoint() else {
-        return Err(unavailable());
-    };
+    let french = language
+        .split('-')
+        .next()
+        .is_some_and(|code| code.eq_ignore_ascii_case("fr"));
+    let grammalecte = french.then(|| endpoint("GRAMMALECTE_CHECK_URL")).flatten();
+    let use_grammalecte = grammalecte.is_some();
+    let url = grammalecte
+        .or_else(|| endpoint("LANGUAGETOOL_CHECK_URL"))
+        .ok_or_else(unavailable)?;
+    let mut form = vec![("text", input.text.as_str())];
+    if !use_grammalecte {
+        form.push(("language", language));
+    }
     let mut response = HTTP
         .post(url)
-        .form(&[("text", input.text.as_str()), ("language", language)])
+        .form(&form)
         .send()
         .await
         .and_then(reqwest::Response::error_for_status)
@@ -152,8 +163,11 @@ async fn check(
         }
         bytes.extend_from_slice(&chunk);
     }
-    let mut result: ProofreadingResult =
-        serde_json::from_slice(&bytes).map_err(|_| unavailable())?;
+    let mut result: ProofreadingResult = if use_grammalecte {
+        grammalecte_result(&input.text, &bytes).ok_or_else(unavailable)?
+    } else {
+        serde_json::from_slice(&bytes).map_err(|_| unavailable())?
+    };
     result.matches.truncate(100);
     for suggestion in &mut result.matches {
         suggestion.replacements.truncate(5);
@@ -161,8 +175,112 @@ async fn check(
     Ok(Json(result))
 }
 
+#[derive(Deserialize)]
+struct GrammalecteResponse {
+    error: String,
+    data: Vec<GrammalecteParagraph>,
+}
+
+#[derive(Deserialize)]
+struct GrammalecteParagraph {
+    #[serde(rename = "iParagraph")]
+    number: usize,
+    #[serde(rename = "lGrammarErrors")]
+    grammar: Vec<GrammalecteIssue>,
+    #[serde(rename = "lSpellingErrors")]
+    spelling: Vec<GrammalecteIssue>,
+}
+
+#[derive(Deserialize)]
+struct GrammalecteIssue {
+    #[serde(rename = "nStart")]
+    start: usize,
+    #[serde(rename = "nEnd")]
+    end: usize,
+    #[serde(rename = "sMessage")]
+    message: Option<String>,
+    #[serde(rename = "aSuggestions", default)]
+    suggestions: Vec<String>,
+}
+
+fn grammalecte_result(text: &str, bytes: &[u8]) -> Option<ProofreadingResult> {
+    let response: GrammalecteResponse = serde_json::from_slice(bytes).ok()?;
+    if !response.error.is_empty() {
+        return None;
+    }
+
+    // Grammalecte counts paragraphs after normalizing CRLF and CR to LF.
+    // Its offsets count Python characters. Both clients expect document-wide UTF-16 offsets.
+    let mut paragraphs = Vec::new();
+    let mut rest = text;
+    let mut offset = 0;
+    loop {
+        let end = rest.find(['\r', '\n']).unwrap_or(rest.len());
+        let (paragraph, tail) = rest.split_at(end);
+        paragraphs.push((offset, paragraph));
+        if tail.is_empty() {
+            break;
+        }
+        let separator = if tail.starts_with("\r\n") { 2 } else { 1 };
+        offset += paragraph.encode_utf16().count() + separator;
+        rest = &tail[separator..];
+    }
+
+    let mut matches = Vec::new();
+    for paragraph in response.data {
+        let (base, original) = paragraphs.get(paragraph.number.checked_sub(1)?)?;
+        let mut offsets = vec![0];
+        let mut units = 0;
+        for character in original.chars() {
+            units += character.len_utf16();
+            offsets.push(units);
+        }
+        for issue in paragraph.grammar.into_iter().chain(paragraph.spelling) {
+            let (Some(start), Some(end)) = (offsets.get(issue.start), offsets.get(issue.end))
+            else {
+                continue;
+            };
+            if start > end {
+                continue;
+            }
+            matches.push(ProofreadingMatch {
+                message: issue.message.unwrap_or_else(|| "Mot inconnu".into()),
+                offset: base + start,
+                length: end - start,
+                replacements: issue
+                    .suggestions
+                    .into_iter()
+                    .map(|value| Replacement { value })
+                    .collect(),
+            });
+        }
+    }
+    matches.sort_by_key(|issue| issue.offset);
+    Some(ProofreadingResult { matches })
+}
+
 pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(settings))
         .routes(routes!(check))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn converts_sparse_paragraphs_and_unicode_offsets() {
+        let result = grammalecte_result(
+            "Sans faute\r\n\r🛠 Il es là.",
+            br#"{"error":"","data":[{"iParagraph":3,"lGrammarErrors":[
+                {"nStart":5,"nEnd":7,"sMessage":"Accord","aSuggestions":["est"]}
+            ],"lSpellingErrors":[{"nStart":99,"nEnd":100}]}]}"#,
+        )
+        .unwrap();
+        assert_eq!(result.matches.len(), 1);
+        let issue = &result.matches[0];
+        assert_eq!((issue.offset, issue.length), (19, 2));
+        assert_eq!(issue.replacements[0].value, "est");
+    }
 }
