@@ -996,9 +996,11 @@ async fn write_zones(
     lock_list(&mut tx, user.company_id, id).await?;
     if require_empty {
         let has_zones: bool = sqlx::query_scalar(
-            "SELECT EXISTS(SELECT 1 FROM pricing.price_list_zones WHERE price_list_id = $1)",
+            "SELECT EXISTS(SELECT 1 FROM pricing.price_list_zones
+                           WHERE price_list_id = $1 AND company_id = $2)",
         )
         .bind(id)
+        .bind(user.company_id)
         .fetch_one(&mut *tx)
         .await?;
         if has_zones {
