@@ -75,6 +75,7 @@ pub fn ProofreadingEditor(
             lang = language.get_untracked();
         }
         let submitted = text.clone();
+        let submitted_language = lang.clone();
         busy.set(true);
         result.set(None);
         status.set(String::new());
@@ -86,13 +87,22 @@ pub fn ProofreadingEditor(
                     return;
                 }
                 match response {
-                    Ok(response) if value.get_untracked() == submitted => {
+                    Ok(response)
+                        if value.get_untracked() == submitted
+                            && override_language.with_untracked(|selected| {
+                                if selected.is_empty() {
+                                    language.get_untracked() == submitted_language
+                                } else {
+                                    *selected == submitted_language
+                                }
+                            }) =>
+                    {
                         if response.matches.is_empty() {
                             status.set("No spelling or grammar suggestions.".into());
                         }
                         result.set(Some((submitted, response.matches)));
                     }
-                    Ok(_) => status.set("Text changed. Run the check again.".into()),
+                    Ok(_) => status.set("Text or language changed. Run the check again.".into()),
                     Err(err) => status.set(err.user_message()),
                 }
             },
@@ -109,7 +119,8 @@ pub fn ProofreadingEditor(
 
     view! {
         <textarea id=id data-target=id node_ref=input class="tc-input"
-            spellcheck="false" lang=effective_language
+            spellcheck=move || settings.with(|s| s.as_ref().is_some_and(|s| s.proofreading).then_some("false"))
+            lang=effective_language
             style="min-height: 76px; resize: vertical; font-family: inherit; font-size: 13px;"
             placeholder=placeholder prop:value=move || value.get()
             on:input=move |ev| {
@@ -130,7 +141,7 @@ pub fn ProofreadingEditor(
         />
         <div class="tc-header-actions" style="flex-wrap: wrap;">
             <Show when=move || settings.with(|s| s.as_ref().is_some_and(|s| s.proofreading))>
-                <select class="tc-select" aria-label="Proofreading language"
+                <select class="tc-select" aria-label="Proofreading language" disabled=move || busy.get()
                     on:change=move |ev| {
                         override_language.set(event_target_value(&ev));
                         result.set(None);

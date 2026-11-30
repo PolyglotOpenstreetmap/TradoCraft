@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
@@ -32,7 +34,23 @@ class _ProofreadingEditorState extends ConsumerState<ProofreadingEditor> {
   bool _busy = false;
   String? _language;
   final _focus = FocusNode();
-  bool _ownsBrowserMenu = false;
+  static Future<void> _browserMenuRequest = Future.value();
+  bool _requestedFlutterMenu = false;
+
+  void _requestBrowserMenu(bool useFlutterMenu) {
+    if (_requestedFlutterMenu == useFlutterMenu) return;
+    _requestedFlutterMenu = useFlutterMenu;
+    _browserMenuRequest = _browserMenuRequest
+        .then(
+          (_) => useFlutterMenu
+              ? BrowserContextMenu.disableContextMenu()
+              : BrowserContextMenu.enableContextMenu(),
+        )
+        .catchError((Object error) {
+          debugPrint('Could not update the browser context menu: $error');
+        });
+    unawaited(_browserMenuRequest);
+  }
 
   @override
   void initState() {
@@ -43,23 +61,15 @@ class _ProofreadingEditorState extends ConsumerState<ProofreadingEditor> {
   void _updateBrowserMenu() {
     if (!kIsWeb) return;
     final configuredTools = ref.read(_writingSettings).asData?.value.tools;
-    final useFlutterMenu =
-        _focus.hasFocus &&
-        configuredTools is List &&
-        configuredTools.isNotEmpty;
-    if (useFlutterMenu && BrowserContextMenu.enabled && !_ownsBrowserMenu) {
-      _ownsBrowserMenu = true;
-      BrowserContextMenu.disableContextMenu();
-    } else if (!useFlutterMenu && _ownsBrowserMenu) {
-      _ownsBrowserMenu = false;
-      BrowserContextMenu.enableContextMenu();
-    }
+    _requestBrowserMenu(
+      _focus.hasFocus && (configuredTools?.isNotEmpty ?? false),
+    );
   }
 
   @override
   void dispose() {
     _focus.dispose();
-    if (_ownsBrowserMenu) BrowserContextMenu.enableContextMenu();
+    if (kIsWeb) _requestBrowserMenu(false);
     super.dispose();
   }
 
@@ -276,10 +286,7 @@ class _ProofreadingEditorState extends ConsumerState<ProofreadingEditor> {
                       'Editor language (${languageName(widget.language)})',
                     ),
                   ),
-                  for (final code in {
-                    ...languageCodes,
-                    if (_language != null) _language!,
-                  })
+                  for (final code in {...languageCodes, ?_language})
                     DropdownMenuItem(
                       value: code,
                       child: Text(languageName(code)),
