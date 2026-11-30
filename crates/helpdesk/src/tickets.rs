@@ -508,16 +508,6 @@ pub async fn add_linked_note(
     Ok(())
 }
 
-#[allow(dead_code)]
-pub(crate) fn should_block_close(
-    target_status: &str,
-    was_closed: bool,
-    team_requires_checklist_done: bool,
-    open_items: i64,
-) -> bool {
-    target_status == "closed" && !was_closed && team_requires_checklist_done && open_items > 0
-}
-
 async fn check_close_gate(
     conn: &mut PgConnection,
     ticket_id: Uuid,
@@ -1799,36 +1789,4 @@ pub fn router() -> OpenApiRouter<AppState> {
         .merge(crate::extras::router())
         .merge(crate::csat::router())
         .merge(crate::collab::router())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_should_block_close() {
-        // open items + team requires -> true
-        assert!(should_block_close("closed", false, true, 2));
-        assert!(should_block_close("closed", false, true, 1));
-
-        // all done -> false
-        assert!(!should_block_close("closed", false, true, 0));
-
-        // no items -> false
-        assert!(!should_block_close("closed", false, true, 0));
-
-        // team doesn't require -> false
-        assert!(!should_block_close("closed", false, false, 2));
-        assert!(!should_block_close("closed", false, false, 0));
-
-        // already closed -> false
-        assert!(!should_block_close("closed", true, true, 2));
-        assert!(!should_block_close("closed", true, false, 2));
-
-        // non-closed target -> false
-        assert!(!should_block_close("open", false, true, 2));
-        assert!(!should_block_close("pending_customer", false, true, 2));
-        assert!(!should_block_close("pending_internal", false, true, 2));
-        assert!(!should_block_close("new", false, true, 2));
-    }
 }
