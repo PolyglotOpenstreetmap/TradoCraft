@@ -14,6 +14,7 @@ use crate::components::async_ops::{live_client, set_alive, RequestGuard};
 use crate::components::chatter::ChatterPanel;
 use crate::components::files::format_file_size;
 use crate::components::shell::app_href;
+use crate::components::ticket_checklist::TicketChecklist;
 use crate::components::todo_widgets::ObjectTodosButton;
 use crate::state::AppContext;
 use crate::state::WorkspaceTab;
@@ -490,6 +491,7 @@ pub fn RecordDetailView(
                                             {kv_row("Customer", t.ticket.customer_name.unwrap_or_default())}
                                             {kv_row("Owner", t.ticket.owner_name.unwrap_or_default())}
                                         </div>
+                                        <TicketChecklist ticket_id=t.ticket.id />
                                         {t.articles.into_iter().map(|a| view! {
                                             <div class="tc-chatter-item">
                                                 <div class="tc-chatter-item-head">

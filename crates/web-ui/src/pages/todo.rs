@@ -8,11 +8,12 @@ use leptos::ev::SubmitEvent;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use leptos_router::components::A;
-use tradocraft_api_client::todo::{ListTodosParams, TodoCreate, TodoItem, TodoPatch};
+use tradocraft_api_client::auth::CompanyUser;
+use tradocraft_api_client::todo::{ListTodosParams, TodoCreate, TodoItem, TodoPatch, TodoScope};
 use tradocraft_api_client::{ApiError, Client};
 use uuid::Uuid;
 
-use crate::components::async_ops::live_client;
+use crate::components::async_ops::{live_client, spawn_api};
 use crate::pages::{opt_trimmed, set_alive};
 use crate::state::AppContext;
 
@@ -153,6 +154,9 @@ struct TodoUi {
     edit_title: RwSignal<String>,
     edit_notes: RwSignal<String>,
     edit_due: RwSignal<String>,
+    edit_assignee: RwSignal<String>,
+    original_assignee: RwSignal<Option<Uuid>>,
+    colleagues: RwSignal<Option<Vec<CompanyUser>>>,
     child_parent: RwSignal<Option<Uuid>>,
     child_title: RwSignal<String>,
     child_due: RwSignal<String>,
@@ -280,10 +284,37 @@ impl TodoUi {
         self.edit_notes.set(item.notes.clone());
         self.edit_due
             .set(item.due_date.map(|d| d.to_string()).unwrap_or_default());
+        self.original_assignee.set(item.assignee_id);
+        self.edit_assignee.set(
+            item.assignee_id
+                .map(|id| id.to_string())
+                .unwrap_or_default(),
+        );
+        self.colleagues.set(None);
         self.editing.set(Some(item.id));
+        if item.mine && item.parent_id.is_none() {
+            let id = item.id;
+            spawn_api(
+                self.ctx,
+                |client| async move { client.list_company_users().await },
+                move |result| {
+                    if self.editing.try_get_untracked().flatten() != Some(id) {
+                        return;
+                    }
+                    match result {
+                        Ok(users) => {
+                            set_alive(self.colleagues, Some(users));
+                        }
+                        Err(err) => {
+                            set_alive(self.error, Some(err.user_message()));
+                        }
+                    }
+                },
+            );
+        }
     }
 
-    fn save_edit(self, id: Uuid) {
+    fn save_edit(self, id: Uuid, can_assign: bool) {
         let Some(title) = opt_trimmed(&self.edit_title.get_untracked()) else {
             self.error.set(Some("Title is required.".to_string()));
             return;
@@ -295,7 +326,20 @@ impl TodoUi {
                 return;
             }
         };
+        let (assignee_id, clear_assignee) =
+            if can_assign && self.colleagues.with_untracked(Option::is_some) {
+                let selected = self.edit_assignee.get_untracked().parse::<Uuid>().ok();
+                if selected == self.original_assignee.get_untracked() {
+                    (None, false)
+                } else {
+                    (selected, selected.is_none())
+                }
+            } else {
+                (None, false)
+            };
         let patch = TodoPatch {
+            assignee_id,
+            clear_assignee,
             title: Some(title),
             notes: Some(self.edit_notes.get_untracked().trim().to_string()),
             due_date: due,
@@ -318,10 +362,11 @@ impl TodoUi {
 pub fn TodoPage() -> impl IntoView {
     let ctx = expect_context::<AppContext>();
 
+    let assigned = RwSignal::new(false);
     let filter = RwSignal::new(TodoFilter::Open);
     let items = RwSignal::new(Vec::<TodoItem>::new());
     // The filter the rows in `items` were loaded for.
-    let shown_filter = RwSignal::new(TodoFilter::Open);
+    let shown_filter = RwSignal::new((TodoFilter::Open, false));
     let today_sig = RwSignal::new(today());
     let loading = RwSignal::new(false);
     let error = RwSignal::new(Option::<String>::None);
@@ -339,6 +384,9 @@ pub fn TodoPage() -> impl IntoView {
         edit_title: RwSignal::new(String::new()),
         edit_notes: RwSignal::new(String::new()),
         edit_due: RwSignal::new(String::new()),
+        edit_assignee: RwSignal::new(String::new()),
+        original_assignee: RwSignal::new(None),
+        colleagues: RwSignal::new(None),
         child_parent: RwSignal::new(None),
         child_title: RwSignal::new(String::new()),
         child_due: RwSignal::new(String::new()),
@@ -348,6 +396,7 @@ pub fn TodoPage() -> impl IntoView {
     Effect::new(move |_| {
         let _ = reload.get();
         let current = filter.get();
+        let handed_over = assigned.get();
         let session = ctx.session.get();
         today_sig.set(today());
 
@@ -367,7 +416,7 @@ pub fn TodoPage() -> impl IntoView {
         loading.set(true);
         spawn_local(async move {
             let params = ListTodosParams {
-                scope: None,
+                scope: handed_over.then_some(TodoScope::Assigned),
                 done: current.done_param(),
                 ..ListTodosParams::default()
             };
@@ -384,11 +433,11 @@ pub fn TodoPage() -> impl IntoView {
             match res {
                 Ok(list) => {
                     items.set(list);
-                    shown_filter.set(current);
+                    shown_filter.set((current, handed_over));
                 }
                 Err(err) => {
                     // Rows of another filter must not stay on screen under this filter's tab.
-                    if shown_filter.get_untracked() != current {
+                    if shown_filter.get_untracked() != (current, handed_over) {
                         items.set(Vec::new());
                     }
                     error.set(Some(err.user_message()));
@@ -470,7 +519,24 @@ pub fn TodoPage() -> impl IntoView {
                     </div>
                 }
             >
-                <form class="tc-toolbar" data-target="todo-add-form" on:submit=on_add>
+                <div class="tc-toolbar">
+                    <label>
+                        "Task list "
+                        <select class="tc-select" data-target="todo-scope"
+                            on:change=move |ev| {
+                                items.set(Vec::new());
+                                ui.editing.set(None);
+                                ui.child_parent.set(None);
+                                ui.confirm.set(None);
+                                assigned.set(event_target_value(&ev) == "assigned");
+                            }>
+                            <option value="mine" selected=move || !assigned.get()>"On my plate"</option>
+                            <option value="assigned" selected=move || assigned.get()>"Handed over"</option>
+                        </select>
+                    </label>
+                </div>
+                <form class="tc-toolbar" data-target="todo-add-form"
+                    style:display=move || assigned.get().then_some("none") on:submit=on_add>
                     <input
                         data-target="todo-add-title"
                         class="tc-input"
@@ -505,6 +571,8 @@ pub fn TodoPage() -> impl IntoView {
                         <p data-target="todo-empty" style="color: var(--on-surface-variant); padding: var(--space-xl) 0;">
                             {move || if loading.get() {
                                 "Loading to-dos..."
+                            } else if assigned.get() {
+                                "No handed-over tasks match this filter."
                             } else if filter.get() == TodoFilter::Done {
                                 "Nothing finished yet."
                             } else {
@@ -565,6 +633,14 @@ fn ItemRow(
     let overdue = is_overdue(&item, today);
     let is_root = item.parent_id.is_none();
     let owner_can_delete = item.mine;
+    let can_assign = item.mine && is_root;
+    let previous_assignee = item.assignee_id;
+    let assignee_label = StoredValue::new(
+        item.assignee_name
+            .clone()
+            .unwrap_or_else(|| "Current assignee".into()),
+    );
+    let owner_id = item.owner_id;
     let title = item.title.clone();
     let notes = item.notes.clone();
     let due_label = item.due_date.map(|d| d.to_string());
@@ -590,7 +666,7 @@ fn ItemRow(
 
     let on_save = move |ev: SubmitEvent| {
         ev.prevent_default();
-        ui.save_edit(id);
+        ui.save_edit(id, can_assign);
     };
     let on_add_child = move |ev: SubmitEvent| {
         ev.prevent_default();
@@ -721,6 +797,40 @@ fn ItemRow(
                         prop:value=move || ui.edit_notes.get()
                         on:input=move |ev| ui.edit_notes.set(event_target_value(&ev))
                     />
+                    {can_assign.then(|| view! {
+                        <label>
+                            "Assignee "
+                            <select
+                                class="tc-select"
+                                data-target=format!("todo-edit-assignee-{id}")
+                                disabled=move || ui.colleagues.with(Option::is_none)
+                                on:change=move |ev| ui.edit_assignee.set(event_target_value(&ev))
+                            >
+                                <option value="" selected=move || ui.edit_assignee.with(String::is_empty)>"Keep on my plate"</option>
+                                {move || {
+                                    let users = ui.colleagues.get().unwrap_or_default();
+                                    let mut options: Vec<_> = users.into_iter()
+                                        .filter(|user| user.id != owner_id)
+                                        .map(|user| (user.id, format!("{} ({})", user.display_name, user.email)))
+                                        .collect();
+                                    if let Some(id) = previous_assignee {
+                                        if !options.iter().any(|(user_id, _)| *user_id == id) {
+                                            options.push((id, assignee_label.get_value()));
+                                        }
+                                    }
+                                    options.into_iter().map(|(id, name)| {
+                                        let value = id.to_string();
+                                        let selected = value.clone();
+                                        view! {
+                                            <option value=value selected=move || ui.edit_assignee.with(|current| *current == selected)>
+                                                {name}
+                                            </option>
+                                        }
+                                    }).collect_view()
+                                }}
+                            </select>
+                        </label>
+                    })}
                     <button type="submit" data-target=format!("todo-edit-save-{id}") class="tc-btn tc-btn-primary tc-btn-sm">
                         "Save"
                     </button>

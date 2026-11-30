@@ -11,6 +11,7 @@ pub mod portal_shell;
 pub mod shell;
 pub mod table;
 pub mod tabs;
+pub mod ticket_checklist;
 pub mod todo_widgets;
 pub mod tutorial_overlay;
 

@@ -1,14 +1,12 @@
 //! Helpdesk Kanban board and deep-parity ticket detail panel:
-//! checklists, merge/split/links/bundle, delegate/watchers/presence (with polling),
+//! merge/split/links/bundle, delegate/watchers/presence (with polling),
 //! events timeline, call log, KB suggestions + render, and prepared-answer suggestions.
 
-use leptos::ev::SubmitEvent;
 use leptos::prelude::*;
 use tradocraft_api_client::helpdesk::{TicketDetail, TicketStatusInput, TicketSummary};
 use tradocraft_api_client::helpdesk_admin::{
-    AddChecklistItemInput, CallInput, ChecklistItem, ChecklistTemplate, DelegateInput, LeadInput,
-    LinkInput, MassUpdateInput, PresenceEntry, SplitInput, SuggestedAnswer, TicketLinks,
-    TimelineItem, UpdateChecklistItemInput,
+    CallInput, DelegateInput, LeadInput, LinkInput, MassUpdateInput, PresenceEntry, SplitInput,
+    SuggestedAnswer, TicketLinks, TimelineItem,
 };
 use tradocraft_api_client::kb::KbEntrySummary;
 use uuid::Uuid;
@@ -16,6 +14,7 @@ use uuid::Uuid;
 use crate::components::async_ops::{set_alive, spawn_api, RequestGuard};
 use crate::components::chatter::format_timestamp;
 use crate::components::feedback::{Feedback, FeedbackView};
+use crate::components::ticket_checklist::ChecklistProgress;
 use crate::pages::opt_trimmed;
 use crate::state::AppContext;
 
@@ -68,6 +67,7 @@ pub fn HelpdeskBoard(
                                                 <span class="tc-badge">{t.priority.clone()}</span>
                                             </div>
                                             <div style="margin: 4px 0; font-weight: 500;">{t.subject.clone()}</div>
+                                            <ChecklistProgress done=t.checklist_done total=t.checklist_total />
                                             <select
                                                 class="tc-select"
                                                 aria-label="Move ticket status"
@@ -132,27 +132,21 @@ pub fn TicketDeepExtras(
 ) -> impl IntoView {
     let ctx = expect_context::<AppContext>();
     let fb = Feedback::new();
-    let busy = RwSignal::new(0_u32);
     let nonce = RwSignal::new(0_u64);
     let live_nonce = RwSignal::new(0_u64);
     let guard = RequestGuard::new();
     let live_guard = RequestGuard::new();
-    let pending_checks = RwSignal::new(Vec::<Uuid>::new());
     let alive = RwSignal::new(true);
     on_cleanup(move || {
         let _ = alive.try_set(false);
     });
 
-    let checklist = RwSignal::new(Vec::<ChecklistItem>::new());
-    let templates = RwSignal::new(Vec::<ChecklistTemplate>::new());
     let links = RwSignal::new(Option::<TicketLinks>::None);
     let presence = RwSignal::new(Vec::<PresenceEntry>::new());
     let events = RwSignal::new(Vec::<TimelineItem>::new());
     let kb_suggestions = RwSignal::new(Vec::<KbEntrySummary>::new());
     let answer_suggestions = RwSignal::new(Vec::<SuggestedAnswer>::new());
 
-    let new_check_item = RwSignal::new(String::new());
-    let selected_template = RwSignal::new(String::new());
     let link_target_id = RwSignal::new(String::new());
     let link_relation = RwSignal::new("related".to_string());
     let merge_target_id = RwSignal::new(String::new());
@@ -172,15 +166,13 @@ pub fn TicketDeepExtras(
         );
     });
 
-    // Full load (checklist, templates, links, presence, events, suggestions) on mount & mutations.
+    // Full load (links, presence, events, suggestions) on mount & mutations.
     Effect::new(move |_| {
         nonce.get();
         let token = guard.bump();
         spawn_api(
             ctx,
             move |c| async move {
-                let cl = c.list_ticket_checklist(ticket_id).await.unwrap_or_default();
-                let tpls = c.list_checklist_templates().await.unwrap_or_default();
                 let lnk = c.list_ticket_links(ticket_id).await.ok();
                 let prs = c.get_ticket_presence(ticket_id).await.unwrap_or_default();
                 let evs = c.list_ticket_events(ticket_id).await.unwrap_or_default();
@@ -192,20 +184,13 @@ pub fn TicketDeepExtras(
                     .suggest_ticket_prepared_answers(ticket_id, None)
                     .await
                     .unwrap_or_default();
-                Ok::<_, tradocraft_api_client::ApiError>((cl, tpls, lnk, prs, evs, kbs, ans))
+                Ok::<_, tradocraft_api_client::ApiError>((lnk, prs, evs, kbs, ans))
             },
             move |res| {
                 if !guard.is_current(token) {
                     return;
                 }
-                if let Ok((cl, tpls, lnk, prs, evs, kbs, ans)) = res {
-                    set_alive(checklist, cl);
-                    if selected_template.get_untracked().is_empty() {
-                        if let Some(first) = tpls.first() {
-                            set_alive(selected_template, first.id.to_string());
-                        }
-                    }
-                    set_alive(templates, tpls);
+                if let Ok((lnk, prs, evs, kbs, ans)) = res {
                     set_alive(links, lnk);
                     set_alive(presence, prs);
                     set_alive(events, evs);
@@ -254,38 +239,10 @@ pub fn TicketDeepExtras(
         });
     }
 
-    let on_add_check = move |ev: SubmitEvent| {
-        ev.prevent_default();
-        let desc = new_check_item.get_untracked().trim().to_string();
-        if desc.is_empty() {
-            return;
-        }
-        busy.update(|b| *b += 1);
-        spawn_api(
-            ctx,
-            move |c| async move {
-                c.add_ticket_checklist_item(ticket_id, &AddChecklistItemInput { description: desc })
-                    .await
-            },
-            move |res| {
-                busy.try_update(|b| *b = b.saturating_sub(1));
-                match res {
-                    Ok(_) => {
-                        set_alive(new_check_item, String::new());
-                        nonce.try_update(|n| *n = n.wrapping_add(1));
-                    }
-                    Err(e) => {
-                        fb.fail(e.user_message());
-                    }
-                }
-            },
-        );
-    };
-
     view! {
         <div class="tc-card" style="padding: var(--space-sm); display: flex; flex-direction: column; gap: var(--space-sm);" data-target="ticket-deep-extras">
             <div style="display: flex; justify-content: space-between; align-items: center;">
-                <strong>"Checklist, Links, Presence & Suggestions"</strong>
+                <strong>"Links, Presence & Suggestions"</strong>
                 <div style="display: flex; gap: 4px; align-items: center;">
                     <span class="tc-muted" style="font-size: 11px;">
                         {move || format!("Viewing: {}", presence.get().into_iter().map(|p| p.user_name).collect::<Vec<_>>().join(", "))}
@@ -295,97 +252,6 @@ pub fn TicketDeepExtras(
                 </div>
             </div>
             <FeedbackView fb prefix="ticket-extras" />
-
-            // Checklist
-            <div data-target="ticket-checklist">
-                <div class="tc-label">"Checklist"</div>
-                {move || checklist.get().into_iter().map(|it| {
-                    let iid = it.id;
-                    let done = it.done;
-                    view! {
-                        <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 2px 0;">
-                            <label style="display: flex; gap: 6px; align-items: center;">
-                                <input type="checkbox" prop:checked=done
-                                    disabled=move || pending_checks.with(|p| p.contains(&iid))
-                                    on:change=move |_| {
-                                        pending_checks.update(|p| {
-                                            if !p.contains(&iid) { p.push(iid); }
-                                        });
-                                        spawn_api(ctx, move |c| async move {
-                                            c.update_ticket_checklist_item(ticket_id, iid, &UpdateChecklistItemInput {
-                                                done: Some(!done), description: None, position: None
-                                            }).await
-                                        }, move |res| {
-                                            pending_checks.try_update(|p| p.retain(|x| *x != iid));
-                                            match res {
-                                                Ok(updated) => {
-                                                    guard.bump();
-                                                    checklist.try_update(|list| {
-                                                        if let Some(row) = list.iter_mut().find(|r| r.id == iid) {
-                                                            *row = updated;
-                                                        }
-                                                    });
-                                                }
-                                                Err(e) => {
-                                                    fb.fail(e.user_message());
-                                                    nonce.try_update(|n| *n = n.wrapping_add(1));
-                                                }
-                                            }
-                                        });
-                                    } />
-                                <span>{it.description}</span>
-                            </label>
-                            <button type="button" class="tc-btn tc-btn-sm tc-btn-danger"
-                                disabled=move || pending_checks.with(|p| p.contains(&iid))
-                                on:click=move |_| {
-                                    pending_checks.update(|p| {
-                                        if !p.contains(&iid) { p.push(iid); }
-                                    });
-                                    spawn_api(ctx, move |c| async move { c.delete_ticket_checklist_item(ticket_id, iid).await },
-                                        move |res| {
-                                            pending_checks.try_update(|p| p.retain(|x| *x != iid));
-                                            match res {
-                                                Ok(()) => {
-                                                    guard.bump();
-                                                    checklist.try_update(|list| list.retain(|r| r.id != iid));
-                                                }
-                                                Err(e) => {
-                                                    fb.fail(e.user_message());
-                                                    nonce.try_update(|n| *n = n.wrapping_add(1));
-                                                }
-                                            }
-                                        });
-                                }>"×"</button>
-                        </div>
-                    }
-                }).collect_view()}
-                <form class="tc-toolbar" on:submit=on_add_check>
-                    <input class="tc-input" data-target="checklist-new-item" placeholder="New checklist item…"
-                        prop:value=move || new_check_item.get()
-                        on:input=move |ev| new_check_item.set(event_target_value(&ev)) />
-                    <button type="submit" class="tc-btn tc-btn-sm" data-target="checklist-add-btn">"Add"</button>
-                    <select class="tc-select" on:change=move |ev| selected_template.set(event_target_value(&ev))>
-                        {move || templates.get().into_iter().map(|t| {
-                            let id = t.id.to_string();
-                            view! { <option value=id.clone() selected=move || selected_template.get() == id>{t.name}</option> }
-                        }).collect_view()}
-                    </select>
-                    <button type="button" class="tc-btn tc-btn-sm" data-target="checklist-apply-tpl"
-                        on:click=move |_| {
-                            if let Ok(tid) = Uuid::parse_str(selected_template.get_untracked().trim()) {
-                                spawn_api(ctx, move |c| async move { c.apply_ticket_checklist_template(ticket_id, tid).await },
-                                    move |res| match res {
-                                        Ok(items) => {
-                                            guard.bump();
-                                            set_alive(checklist, items);
-                                            fb.ok("Template applied.");
-                                        }
-                                        Err(e) => { fb.fail(e.user_message()); }
-                                    });
-                            }
-                        }>"Apply template"</button>
-                </form>
-            </div>
 
             // KB & Prepared-Answer suggestions
             {move || (!kb_suggestions.get().is_empty()).then(|| view! {

@@ -233,7 +233,19 @@ pub struct UserPreferences {
     pub autosave_minutes: Option<i32>,
 }
 
+/// An active colleague in the current company.
+#[derive(Debug, Clone, Deserialize)]
+pub struct CompanyUser {
+    pub id: Uuid,
+    pub display_name: String,
+    pub email: String,
+}
+
 impl Client {
+    pub async fn list_company_users(&self) -> Result<Vec<CompanyUser>, ApiError> {
+        self.get_json("/api/v1/users", &()).await
+    }
+
     /// Lists enabled OIDC identity providers for the sign-in page (`GET /api/v1/auth/providers`).
     ///
     /// Returns an empty list when the server runs in dev mode. Does not require authentication.
