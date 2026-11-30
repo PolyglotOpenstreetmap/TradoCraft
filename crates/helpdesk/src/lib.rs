@@ -22,6 +22,7 @@ pub mod links;
 pub mod mailboxes;
 pub mod mailer;
 pub mod portal;
+mod proofreading;
 pub mod render;
 pub mod reports;
 pub mod sla;
@@ -43,4 +44,5 @@ pub fn router() -> OpenApiRouter<AppState> {
         .merge(split::router())
         .merge(links::router())
         .merge(reports::router())
+        .merge(proofreading::router())
 }

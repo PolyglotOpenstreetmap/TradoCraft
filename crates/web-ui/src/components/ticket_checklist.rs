@@ -29,14 +29,26 @@ enum Change {
     Apply(Uuid),
 }
 
+/// Form state owned by the ticket tab so switching views does not discard it.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ChecklistDraft {
+    new_item: ArcRwSignal<String>,
+    adding: ArcRwSignal<bool>,
+    editing: ArcRwSignal<Option<Uuid>>,
+    description: ArcRwSignal<String>,
+    template: ArcRwSignal<String>,
+}
+
 #[derive(Clone, Copy)]
 struct ChecklistUi {
     ctx: AppContext,
     ticket_id: Uuid,
     rows: RwSignal<Option<Vec<ChecklistItem>>>,
     busy: RwSignal<bool>,
+    adding: RwSignal<bool>,
     error: RwSignal<Option<String>>,
     draft: RwSignal<String>,
+    draft_state: StoredValue<ChecklistDraft>,
     editing: RwSignal<Option<Uuid>>,
     edit_description: RwSignal<String>,
     template: RwSignal<String>,
@@ -44,8 +56,12 @@ struct ChecklistUi {
 }
 
 impl ChecklistUi {
+    fn is_busy(self) -> bool {
+        self.busy.get() || self.adding.get()
+    }
+
     fn refresh(self) {
-        if self.busy.get_untracked() {
+        if self.busy.get_untracked() || self.adding.get_untracked() {
             return;
         }
         self.busy.set(true);
@@ -75,7 +91,7 @@ impl ChecklistUi {
     }
 
     fn change(self, change: Change) {
-        if self.busy.get_untracked() {
+        if self.busy.get_untracked() || self.adding.get_untracked() {
             return;
         }
         self.busy.set(true);
@@ -83,6 +99,16 @@ impl ChecklistUi {
         let ticket_id = self.ticket_id;
         let added = matches!(&change, Change::Add(_));
         let applied = matches!(&change, Change::Apply(_));
+        let draft = self.draft_state.get_value();
+        let submitted_item = added.then(|| {
+            draft.adding.set(true);
+            draft.new_item.get_untracked()
+        });
+        let submitted_template = applied.then(|| draft.template.get_untracked());
+        let submitted_edit = (
+            draft.editing.get_untracked(),
+            draft.description.get_untracked(),
+        );
         spawn_api(
             self.ctx,
             move |client| async move {
@@ -107,26 +133,43 @@ impl ChecklistUi {
                 // Keep a successful write distinct from a failed refresh so an add is not retried.
                 Ok(client.list_ticket_checklist(ticket_id).await)
             },
-            move |result| match result {
-                Ok(rows) => {
-                    if let Some(reload) = self.ticket_list_reload {
-                        reload.try_update(|value| *value = value.wrapping_add(1));
+            move |result| {
+                if added {
+                    if result.is_ok()
+                        && submitted_item.as_ref().is_some_and(|item| {
+                            draft.new_item.with_untracked(|current| current == item)
+                        })
+                    {
+                        draft.new_item.set(String::new());
                     }
-                    if !set_alive(self.busy, false) {
-                        return;
-                    }
-                    if added {
-                        self.draft.set(String::new());
-                    }
-                    if applied {
-                        self.template.set(String::new());
-                    }
-                    self.editing.set(None);
-                    self.store_rows(rows);
+                    draft.adding.set(false);
                 }
-                Err(err) => {
-                    if set_alive(self.busy, false) {
-                        self.error.set(Some(err.user_message()));
+                match result {
+                    Ok(rows) => {
+                        if let Some(reload) = self.ticket_list_reload {
+                            reload.try_update(|value| *value = value.wrapping_add(1));
+                        }
+                        if submitted_template.as_ref().is_some_and(|template| {
+                            draft.template.with_untracked(|current| current == template)
+                        }) {
+                            draft.template.set(String::new());
+                        }
+                        if (
+                            draft.editing.get_untracked(),
+                            draft.description.get_untracked(),
+                        ) == submitted_edit
+                        {
+                            draft.editing.set(None);
+                        }
+                        if !set_alive(self.busy, false) {
+                            return;
+                        }
+                        self.store_rows(rows);
+                    }
+                    Err(err) => {
+                        if set_alive(self.busy, false) {
+                            self.error.set(Some(err.user_message()));
+                        }
                     }
                 }
             },
@@ -165,7 +208,7 @@ fn checklist_row(
             <div class="tc-toolbar">
                 <label>
                     <input type="checkbox" node_ref=checkbox prop:checked=done
-                        disabled=move || !can_write.get() || ui.busy.get()
+                        disabled=move || !can_write.get() || ui.is_busy()
                         on:change=move |_| {
                             if let Some(el) = checkbox.get_untracked() {
                                 el.set_checked(done);
@@ -178,35 +221,35 @@ fn checklist_row(
                     " " {description}
                 </label>
                 <Show when=move || can_write.get()>
-                    <button type="button" class="tc-btn tc-btn-sm" disabled=move || ui.busy.get()
+                    <button type="button" class="tc-btn tc-btn-sm" disabled=move || ui.is_busy()
                         on:click=move |_| {
                             ui.edit_description.set(edit_value.get_value());
                             ui.editing.set(Some(id));
                         }>"Edit"</button>
                     {[(up, "Move up"), (down, "Move down")].into_iter().map(|(position, label)| view! {
                         <button type="button" class="tc-btn tc-btn-sm"
-                            disabled=move || position.is_none() || ui.busy.get()
+                            disabled=move || position.is_none() || ui.is_busy()
                             on:click=move |_| ui.change(Change::Update(id, UpdateChecklistItemInput {
                                 position, ..Default::default()
                             }))>{label}</button>
                     }).collect_view()}
-                    <button type="button" class="tc-btn tc-btn-sm" disabled=move || ui.busy.get()
+                    <button type="button" class="tc-btn tc-btn-sm" disabled=move || ui.is_busy()
                         on:click=move |_| confirming.set(true)>"Delete"</button>
                 </Show>
             </div>
             <Show when=move || can_write.get() && ui.editing.get() == Some(id)>
                 <form class="tc-toolbar" on:submit=on_edit>
                     <input class="tc-input" required aria-label="Checklist item"
-                        disabled=move || ui.busy.get() prop:value=move || ui.edit_description.get()
+                        disabled=move || ui.is_busy() prop:value=move || ui.edit_description.get()
                         on:input=move |ev| ui.edit_description.set(event_target_value(&ev)) />
-                    <button type="submit" class="tc-btn tc-btn-sm" disabled=move || ui.busy.get()>"Save"</button>
+                    <button type="submit" class="tc-btn tc-btn-sm" disabled=move || ui.is_busy()>"Save"</button>
                     <button type="button" class="tc-btn tc-btn-sm" on:click=move |_| ui.editing.set(None)>"Cancel"</button>
                 </form>
             </Show>
             <Show when=move || can_write.get() && confirming.get()>
                 <div class="tc-toolbar">
                     <span>"Delete this checklist item?"</span>
-                    <button type="button" class="tc-btn tc-btn-sm" disabled=move || ui.busy.get()
+                    <button type="button" class="tc-btn tc-btn-sm" disabled=move || ui.is_busy()
                         on:click=move |_| {
                             confirming.set(false);
                             ui.change(Change::Delete(id));
@@ -221,6 +264,7 @@ fn checklist_row(
 #[component]
 pub fn TicketChecklist(
     ticket_id: Uuid,
+    #[prop(optional)] draft: ChecklistDraft,
     #[prop(optional)] ticket_list_reload: Option<RwSignal<u64>>,
 ) -> impl IntoView {
     let ctx = expect_context::<AppContext>();
@@ -236,17 +280,20 @@ pub fn TicketChecklist(
         ticket_id,
         rows: RwSignal::new(None),
         busy: RwSignal::new(false),
+        adding: draft.adding.clone().into(),
         error: RwSignal::new(None),
-        draft: RwSignal::new(String::new()),
-        editing: RwSignal::new(None),
-        edit_description: RwSignal::new(String::new()),
-        template: RwSignal::new(String::new()),
+        draft: draft.new_item.clone().into(),
+        editing: draft.editing.clone().into(),
+        edit_description: draft.description.clone().into(),
+        template: draft.template.clone().into(),
+        draft_state: StoredValue::new(draft),
         ticket_list_reload,
     };
     let templates = RwSignal::new(Vec::<ChecklistTemplate>::new());
     let template_error = RwSignal::new(None::<String>);
+    let waiting_for_add = ui.adding.get_untracked();
     Effect::new(move |_| {
-        if ctx.session.with(Option::is_some) {
+        if ctx.session.with(Option::is_some) && (!waiting_for_add || !ui.adding.get()) {
             ui.refresh();
         }
     });
@@ -279,7 +326,7 @@ pub fn TicketChecklist(
             ui.change(Change::Apply(id));
         }
     };
-    let disabled = move || ui.busy.get() || ui.rows.with(Option::is_none);
+    let disabled = move || ui.is_busy() || ui.rows.with(Option::is_none);
     view! {
         <section class="tc-card" data-target="ticket-checklist">
             <div class="tc-toolbar">
@@ -288,11 +335,11 @@ pub fn TicketChecklist(
                     let done = rows.iter().filter(|item| item.done).count() as i64;
                     view! { <ChecklistProgress done=done total=rows.len() as i64 /> }
                 }))}
-                <button type="button" class="tc-btn tc-btn-sm" disabled=move || ui.busy.get()
+                <button type="button" class="tc-btn tc-btn-sm" disabled=move || ui.is_busy()
                     on:click=move |_| ui.refresh()>"Refresh checklist"</button>
             </div>
             {move || ui.error.get().map(|error| view! { <p class="tc-alert-error" role="alert">{error}</p> })}
-            {move || (ui.busy.get() && ui.rows.with(Option::is_none)).then(|| view! {
+            {move || (ui.is_busy() && ui.rows.with(Option::is_none)).then(|| view! {
                 <p role="status">"Loading checklist…"</p>
             })}
             {move || ui.rows.get().map(|rows| {

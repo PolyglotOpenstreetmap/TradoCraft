@@ -11,6 +11,13 @@ test('Helpdesk ticket checklist progress and linked To-do handover', async ({ pa
     subject,
     'Please follow up.',
   );
+  const otherSubject = unique('Separate checklist');
+  const otherTicket = await receiveMail(
+    request,
+    { name: 'E2E Customer', address: 'ticket-parity@example.test' },
+    otherSubject,
+    'This is a separate request.',
+  );
   const row = page.locator(`[data-target="ticket-row-${ticket.ticket_number}"]`);
   const progress = '[data-target="ticket-checklist-progress"]';
   const task = (view: typeof page) => view.locator('[data-target^="todo-item-"]').filter({ hasText: taskTitle });
@@ -30,6 +37,11 @@ test('Helpdesk ticket checklist progress and linked To-do handover', async ({ pa
   await checklist.getByRole('checkbox', { name: 'Confirm serial number' }).click();
   await expect(checklist.locator(progress)).toHaveText('Checklist: 1/1');
   await expect(row.locator(progress)).toHaveText('Checklist: 1/1');
+  const newItem = checklist.getByRole('textbox', { name: 'New checklist item' });
+  const editor = checklist.getByRole('textbox', { name: 'Checklist item', exact: true });
+  await newItem.fill('Unsubmitted checklist item');
+  await checklist.getByRole('button', { name: 'Edit', exact: true }).click();
+  await editor.fill('Unsubmitted description edit');
   await page.locator('[data-target="helpdesk-back-to-queue"]').click();
   await expect(drawer).toBeHidden();
   await expect(page.locator('[data-target="helpdesk-search"]')).toHaveValue(subject);
@@ -38,7 +50,14 @@ test('Helpdesk ticket checklist progress and linked To-do handover', async ({ pa
   await expect(page.locator(`[data-target="kanban-card-${ticket.ticket_number}"]`).locator(progress))
     .toHaveText('Checklist: 1/1');
   await boardToggle.click();
+  await page.locator('[data-target="helpdesk-search"]').fill(otherSubject);
+  await page.locator(`[data-target="ticket-row-${otherTicket.ticket_number}"]`).click();
+  await expect(newItem).toHaveValue('');
+  await expect(editor).toHaveCount(0);
   await page.locator('[data-target="ticket-detail-tabs"]').getByRole('button', { name: new RegExp(ticket.ticket_number) }).click();
+
+  await expect(newItem).toHaveValue('Unsubmitted checklist item');
+  await expect(editor).toHaveValue('Unsubmitted description edit');
 
   await drawer.locator('[data-target="object-todos-button"]').click();
   const modal = page.locator('[data-target="object-todos-modal"]');

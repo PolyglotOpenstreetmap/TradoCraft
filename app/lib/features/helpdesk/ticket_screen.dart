@@ -24,6 +24,7 @@ import '../kb/kb_suggestions.dart';
 import '../repairs/repairs_page.dart' show showNewRepairDialog;
 import 'call_dialogs.dart';
 import 'library_pdf_picker.dart';
+import 'proofreading_editor.dart';
 import 'ticket_collab.dart';
 import 'ticket_merge.dart';
 import 'ticket_extras.dart';
@@ -603,10 +604,7 @@ class _TicketScreenState extends ConsumerState<TicketScreen> {
             named((t) => t.ownerUserId, (t) => t.ownerName),
       TicketField.customer => named((t) => t.customerId, (t) => t.customerName),
       TicketField.contactId =>
-        _contacts
-                .where((c) => c.id == v)
-                .map((c) => c.fullName)
-                .firstOrNull ??
+        _contacts.where((c) => c.id == v).map((c) => c.fullName).firstOrNull ??
             named(
               (t) => t.contactId,
               (t) => t.contactName.isEmpty ? null : t.contactName,
@@ -892,10 +890,12 @@ class _TicketScreenState extends ConsumerState<TicketScreen> {
       builder: (_) => LibraryPdfPicker(language: _language),
     );
     if (!mounted || selection == null) return;
-    final duplicate = _libraryPdfs.any((item) =>
-        item.documentId == selection.documentId &&
-        item.pdf.revision == selection.pdf.revision &&
-        item.pdf.language == selection.pdf.language);
+    final duplicate = _libraryPdfs.any(
+      (item) =>
+          item.documentId == selection.documentId &&
+          item.pdf.revision == selection.pdf.revision &&
+          item.pdf.language == selection.pdf.language,
+    );
     if (!duplicate) setState(() => _libraryPdfs.add(selection));
   }
 
@@ -1424,10 +1424,12 @@ class _TicketScreenState extends ConsumerState<TicketScreen> {
                 ],
               ),
             const SizedBox(height: 8),
-            TextField(
+            ProofreadingEditor(
+              key: ValueKey('proofreading-$_reply'),
               controller: _body,
-              minLines: 4,
-              maxLines: 12,
+              language: _reply
+                  ? (_d?.ticket.language ?? 'en')
+                  : Localizations.localeOf(context).languageCode,
               decoration: InputDecoration(
                 labelText: _reply ? l.message : l.internalNote,
                 filled: !_reply,
@@ -1455,8 +1457,12 @@ class _TicketScreenState extends ConsumerState<TicketScreen> {
                 children: [
                   for (final item in _libraryPdfs)
                     InputChip(
-                      label: Text('${item.pdf.filename} · ${l.documentRevision(item.pdf.revision)}'),
-                      onDeleted: _busy ? null : () => setState(() => _libraryPdfs.remove(item)),
+                      label: Text(
+                        '${item.pdf.filename} · ${l.documentRevision(item.pdf.revision)}',
+                      ),
+                      onDeleted: _busy
+                          ? null
+                          : () => setState(() => _libraryPdfs.remove(item)),
                     ),
                 ],
               ),

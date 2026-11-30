@@ -40,6 +40,8 @@ import '../models/prepared_answer_input.dart';
 import '../models/presence_entry.dart';
 import '../models/presence_input.dart';
 import '../models/production_question_input.dart';
+import '../models/proofreading_input.dart';
+import '../models/proofreading_result.dart';
 import '../models/rendered_answer.dart';
 import '../models/reply_input.dart';
 import '../models/report.dart';
@@ -67,6 +69,7 @@ import '../models/timeline_item.dart';
 import '../models/update_checklist_item_input.dart';
 import '../models/watcher.dart';
 import '../models/watcher_input.dart';
+import '../models/writing_settings.dart';
 
 part 'helpdesk_client.g.dart';
 
@@ -214,6 +217,11 @@ abstract class HelpdeskClient {
     @Path('id') required String id,
   });
 
+  @POST('/api/v1/helpdesk/proofreading')
+  Future<ProofreadingResult> check({
+    @Body() required ProofreadingInput body,
+  });
+
   /// The helpdesk report for a period. Response and resolution times are in business time when the.
   /// ticket's own calendar (its team's, else the company's) is on (see `basis`). Days are the.
   /// company's local days.
@@ -322,6 +330,9 @@ abstract class HelpdeskClient {
     @Path('item_id') required String itemId,
     @Body() required UpdateChecklistItemInput body,
   });
+
+  @GET('/api/v1/helpdesk/writing-settings')
+  Future<WritingSettings> settings();
 
   /// [q] - Searches code, name and texts.
   ///
