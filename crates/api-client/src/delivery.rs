@@ -129,6 +129,14 @@ pub struct DeliveryNoteLine {
     pub serial_number: Option<String>,
     #[serde(default)]
     pub stock_move_id: Option<Uuid>,
+    /// Quantity of the order line, in [`Self::order_unit`].
+    pub order_quantity: Decimal,
+    /// The unit the order line was sold in.
+    pub order_unit: String,
+    /// The order line's quantity is known in this line's stock unit. A shipped line without it
+    /// cannot be invoiced until the conversion is recorded
+    /// ([`Client::record_shipment_conversion`]).
+    pub shipment_conversion_verified: bool,
 }
 
 /// Detailed delivery note returned by `GET/PUT /api/v1/deliveries/{id}`
@@ -247,6 +255,27 @@ pub struct DeliveryPdfParams {
     pub lang: Option<String>,
 }
 
+/// Request payload for `PUT /api/v1/delivery/order-lines/{id}/shipment-conversion`
+/// (OpenAPI schema `ShipmentConversionInput`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ShipmentConversionInput {
+    /// The stock unit of the shipped delivery lines of the order line.
+    pub stock_unit: String,
+    /// The whole ordered quantity of the order line, in `stock_unit`.
+    pub ordered_stock_quantity: Decimal,
+    /// How the conversion was verified.
+    pub note: String,
+}
+
+/// A recorded shipment conversion of an order line (OpenAPI schema `ShipmentConversion`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ShipmentConversion {
+    pub order_line_id: Uuid,
+    pub stock_unit: String,
+    pub ordered_stock_quantity: Decimal,
+    pub shipped_stock_quantity: Decimal,
+}
+
 /// Company delivery closure policy setting (OpenAPI schema `DeliverySettings`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DeliverySettings {
@@ -322,6 +351,20 @@ impl Client {
     ) -> Result<Vec<u8>, ApiError> {
         self.get_bytes_with_query(&format!("/api/v1/deliveries/{id}/pdf"), params)
             .await
+    }
+
+    /// Records the verified conversion of an order line that shipped before conversions were
+    /// frozen at shipment (`PUT /api/v1/delivery/order-lines/{id}/shipment-conversion`).
+    pub async fn record_shipment_conversion(
+        &self,
+        order_line_id: Uuid,
+        req: &ShipmentConversionInput,
+    ) -> Result<ShipmentConversion, ApiError> {
+        self.put_json(
+            &format!("/api/v1/delivery/order-lines/{order_line_id}/shipment-conversion"),
+            req,
+        )
+        .await
     }
 
     /// Fetches delivery closure policy settings (`GET /api/v1/delivery/settings`).
@@ -407,13 +450,17 @@ mod tests {
                     "lot_number": null,
                     "serial_unit_id": null,
                     "serial_number": null,
-                    "stock_move_id": null
+                    "stock_move_id": null,
+                    "order_quantity": "1",
+                    "order_unit": "pcs",
+                    "shipment_conversion_verified": false
                 }
             ]
         }"#;
         let note: DeliveryNote = serde_json::from_str(note_json).unwrap();
         assert_eq!(note.number, "DN-2026-0001");
         assert_eq!(note.lines[0].tracking, "serial");
+        assert!(!note.lines[0].shipment_conversion_verified);
 
         let settings: DeliverySettings =
             serde_json::from_str(r#"{"closure_policy": "override"}"#).unwrap();

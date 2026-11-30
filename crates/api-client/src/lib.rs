@@ -87,7 +87,8 @@ pub use delivery::{
     CancelDeliveryInput, Closure, ClosureWarning, CreateDeliveryInput, DeliveryLineInput,
     DeliveryNote, DeliveryNoteLine, DeliveryPage, DeliveryPdfParams, DeliverySettings,
     DeliveryShipTo, DeliveryShipToInput, DeliverySummary, ListDeliveriesParams, SerialChoice,
-    SerialUnitParams, ShipDeliveryInput, UpdateDeliveryInput,
+    SerialUnitParams, ShipDeliveryInput, ShipmentConversion, ShipmentConversionInput,
+    UpdateDeliveryInput,
 };
 pub use error::{ApiError, ErrorBody};
 pub use favorites::{

@@ -10626,6 +10626,16 @@ class RuntimeAppLocalizations extends AppLocalizations {
   String get cbAssignedSchedule => _m('cbAssignedSchedule', const {}) ?? this.base.cbAssignedSchedule;
 
   @override
+  String get cbConversionBlocked => _m('cbConversionBlocked', const {}) ?? this.base.cbConversionBlocked;
+
+  @override
+  String cbConversionIntro(String product, String ordered, String orderUnit, String shipped, String stockUnit) =>
+      _m('cbConversionIntro', {'product': product, 'ordered': ordered, 'orderUnit': orderUnit, 'shipped': shipped, 'stockUnit': stockUnit}) ?? this.base.cbConversionIntro(product, ordered, orderUnit, shipped, stockUnit);
+
+  @override
+  String get cbConversionNote => _m('cbConversionNote', const {}) ?? this.base.cbConversionNote;
+
+  @override
   String get cbCredit => _m('cbCredit', const {}) ?? this.base.cbCredit;
 
   @override
@@ -10707,6 +10717,9 @@ class RuntimeAppLocalizations extends AppLocalizations {
   String get cbOpeningBalances => _m('cbOpeningBalances', const {}) ?? this.base.cbOpeningBalances;
 
   @override
+  String get cbOrderedStockQuantity => _m('cbOrderedStockQuantity', const {}) ?? this.base.cbOrderedStockQuantity;
+
+  @override
   String get cbOriginal => _m('cbOriginal', const {}) ?? this.base.cbOriginal;
 
   @override
@@ -10729,6 +10742,9 @@ class RuntimeAppLocalizations extends AppLocalizations {
 
   @override
   String get cbRateYear => _m('cbRateYear', const {}) ?? this.base.cbRateYear;
+
+  @override
+  String get cbRecordConversion => _m('cbRecordConversion', const {}) ?? this.base.cbRecordConversion;
 
   @override
   String get cbRegisterLegacy => _m('cbRegisterLegacy', const {}) ?? this.base.cbRegisterLegacy;
@@ -10762,6 +10778,9 @@ class RuntimeAppLocalizations extends AppLocalizations {
 
   @override
   String get cbShowProgress => _m('cbShowProgress', const {}) ?? this.base.cbShowProgress;
+
+  @override
+  String get cbStockUnit => _m('cbStockUnit', const {}) ?? this.base.cbStockUnit;
 
   @override
   String get cbThreshold => _m('cbThreshold', const {}) ?? this.base.cbThreshold;
@@ -14659,6 +14678,9 @@ const runtimeMessageKeys = <String>[
   'cbApproveRate',
   'cbApprovedRate',
   'cbAssignedSchedule',
+  'cbConversionBlocked',
+  'cbConversionIntro',
+  'cbConversionNote',
   'cbCredit',
   'cbCreditReason',
   'cbCurrency',
@@ -14686,6 +14708,7 @@ const runtimeMessageKeys = <String>[
   'cbNoDocuments',
   'cbNoSchedule',
   'cbOpeningBalances',
+  'cbOrderedStockQuantity',
   'cbOriginal',
   'cbOutsideEu',
   'cbPost',
@@ -14694,6 +14717,7 @@ const runtimeMessageKeys = <String>[
   'cbRate',
   'cbRateUnavailable',
   'cbRateYear',
+  'cbRecordConversion',
   'cbRegisterLegacy',
   'cbRemoveLine',
   'cbReverseCharge',
@@ -14705,6 +14729,7 @@ const runtimeMessageKeys = <String>[
   'cbSchedules',
   'cbShippedDelivery',
   'cbShowProgress',
+  'cbStockUnit',
   'cbThreshold',
   'cbTotal',
   'cbUnit',

@@ -6571,6 +6571,18 @@
   "cbApproveRate": "Approve rate",
   "cbApprovedRate": "Approved rate",
   "cbAssignedSchedule": "Assigned schedule",
+  "cbConversionBlocked": "Shipped before unit conversions were recorded: cannot be invoiced until the ordered quantity is recorded in the stock unit.",
+  "cbConversionIntro": "{product}: ordered {ordered} {orderUnit}, shipped {shipped} {stockUnit}. Enter the whole ordered quantity in {stockUnit}, as verified in a source document. It cannot be changed afterwards.",
+  "@cbConversionIntro": {
+    "placeholders": {
+      "product": {"type": "String"},
+      "ordered": {"type": "String"},
+      "orderUnit": {"type": "String"},
+      "shipped": {"type": "String"},
+      "stockUnit": {"type": "String"}
+    }
+  },
+  "cbConversionNote": "Note: how the conversion was verified",
   "cbCredit": "Credit note",
   "cbCreditReason": "Credit reason",
   "cbCurrency": "Currency",
@@ -6598,6 +6610,7 @@
   "cbNoDocuments": "No customer invoices or credit notes",
   "cbNoSchedule": "No schedule",
   "cbOpeningBalances": "Verified opening balances",
+  "cbOrderedStockQuantity": "Ordered quantity in stock unit",
   "cbOriginal": "Original invoice number",
   "cbOutsideEu": "Outside EU",
   "cbPost": "Post document",
@@ -6606,6 +6619,7 @@
   "cbRate": "Rebate (%)",
   "cbRateUnavailable": "Earned rate unavailable",
   "cbRateYear": "Rate year",
+  "cbRecordConversion": "Record verified conversion",
   "cbRegisterLegacy": "Register historical invoice",
   "cbRemoveLine": "Remove",
   "cbReverseCharge": "Domestic reverse charge",
@@ -6617,6 +6631,7 @@
   "cbSchedules": "Rebate schedules",
   "cbShippedDelivery": "Shipped delivery",
   "cbShowProgress": "Show rebate progress on invoices",
+  "cbStockUnit": "Stock unit",
   "cbThreshold": "Eligible sales threshold",
   "cbTotal": "Total",
   "cbUnit": "Unit",

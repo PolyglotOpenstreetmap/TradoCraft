@@ -8094,6 +8094,89 @@
         }
       }
     },
+    "/api/v1/delivery/order-lines/{id}/shipment-conversion": {
+      "put": {
+        "tags": [
+          "delivery"
+        ],
+        "summary": "Records the verified conversion of an order line that shipped before conversions were frozen\nat shipment. Such a line cannot be invoiced until its ordered quantity is known in the stock\nunit it shipped in; the operator states it, with a note on how it was verified. Once recorded\n(or frozen by a shipment) the conversion cannot be changed.",
+        "operationId": "record_shipment_conversion",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The order line",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShipmentConversionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShipmentConversion"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/delivery/settings": {
       "get": {
         "tags": [
@@ -42790,7 +42873,10 @@
           "quantity",
           "unit",
           "location_id",
-          "location"
+          "location",
+          "order_quantity",
+          "order_unit",
+          "shipment_conversion_verified"
         ],
         "properties": {
           "id": {
@@ -42826,6 +42912,15 @@
             "format": "int32",
             "description": "Position of the order line on the order."
           },
+          "order_quantity": {
+            "type": "string",
+            "description": "Quantity of the order line, in the order unit.",
+            "example": "1"
+          },
+          "order_unit": {
+            "type": "string",
+            "description": "The unit the order line was sold in."
+          },
           "position": {
             "type": "integer",
             "format": "int32"
@@ -42857,6 +42952,10 @@
               "null"
             ],
             "format": "uuid"
+          },
+          "shipment_conversion_verified": {
+            "type": "boolean",
+            "description": "The order line's quantity is known in this line's stock unit: frozen when the order line\nfirst shipped, or recorded afterwards by an operator. A shipped line without it cannot be\ninvoiced until the conversion is recorded (`PUT /delivery/order-lines/{id}/shipment-conversion`)."
           },
           "stock_move_id": {
             "type": [
@@ -60433,6 +60532,58 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "ShipmentConversion": {
+        "type": "object",
+        "description": "The conversion of an order line's quantity to the stock unit it shipped in.",
+        "required": [
+          "order_line_id",
+          "stock_unit",
+          "ordered_stock_quantity",
+          "shipped_stock_quantity"
+        ],
+        "properties": {
+          "order_line_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ordered_stock_quantity": {
+            "type": "string",
+            "example": "10"
+          },
+          "shipped_stock_quantity": {
+            "type": "string",
+            "description": "What has shipped for the order line so far, in `stock_unit`.",
+            "example": "10"
+          },
+          "stock_unit": {
+            "type": "string"
+          }
+        }
+      },
+      "ShipmentConversionInput": {
+        "type": "object",
+        "description": "A verified conversion of an order line's quantity to the stock unit it shipped in.",
+        "required": [
+          "stock_unit",
+          "ordered_stock_quantity",
+          "note"
+        ],
+        "properties": {
+          "note": {
+            "type": "string",
+            "description": "Why the conversion is right: where it was verified (packing slip, supplier data sheet, …)."
+          },
+          "ordered_stock_quantity": {
+            "type": "string",
+            "description": "The whole ordered quantity of the order line, expressed in `stock_unit`; at least what has\nshipped, at most four decimals.",
+            "example": "10"
+          },
+          "stock_unit": {
+            "type": "string",
+            "description": "The stock unit of the shipped delivery lines of the order line."
           }
         }
       },

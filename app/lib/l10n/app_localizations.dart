@@ -20472,6 +20472,30 @@ abstract class AppLocalizations {
   /// **'Assigned schedule'**
   String get cbAssignedSchedule;
 
+  /// No description provided for @cbConversionBlocked.
+  ///
+  /// In en, this message translates to:
+  /// **'Shipped before unit conversions were recorded: cannot be invoiced until the ordered quantity is recorded in the stock unit.'**
+  String get cbConversionBlocked;
+
+  /// No description provided for @cbConversionIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'{product}: ordered {ordered} {orderUnit}, shipped {shipped} {stockUnit}. Enter the whole ordered quantity in {stockUnit}, as verified in a source document. It cannot be changed afterwards.'**
+  String cbConversionIntro(
+    String product,
+    String ordered,
+    String orderUnit,
+    String shipped,
+    String stockUnit,
+  );
+
+  /// No description provided for @cbConversionNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Note: how the conversion was verified'**
+  String get cbConversionNote;
+
   /// No description provided for @cbCredit.
   ///
   /// In en, this message translates to:
@@ -20634,6 +20658,12 @@ abstract class AppLocalizations {
   /// **'Verified opening balances'**
   String get cbOpeningBalances;
 
+  /// No description provided for @cbOrderedStockQuantity.
+  ///
+  /// In en, this message translates to:
+  /// **'Ordered quantity in stock unit'**
+  String get cbOrderedStockQuantity;
+
   /// No description provided for @cbOriginal.
   ///
   /// In en, this message translates to:
@@ -20681,6 +20711,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Rate year'**
   String get cbRateYear;
+
+  /// No description provided for @cbRecordConversion.
+  ///
+  /// In en, this message translates to:
+  /// **'Record verified conversion'**
+  String get cbRecordConversion;
 
   /// No description provided for @cbRegisterLegacy.
   ///
@@ -20747,6 +20783,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Show rebate progress on invoices'**
   String get cbShowProgress;
+
+  /// No description provided for @cbStockUnit.
+  ///
+  /// In en, this message translates to:
+  /// **'Stock unit'**
+  String get cbStockUnit;
 
   /// No description provided for @cbThreshold.
   ///

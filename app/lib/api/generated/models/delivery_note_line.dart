@@ -14,11 +14,14 @@ class DeliveryNoteLine {
     required this.locationId,
     required this.orderLineId,
     required this.orderPosition,
+    required this.orderQuantity,
+    required this.orderUnit,
     required this.position,
     required this.productCode,
     required this.productId,
     required this.productName,
     required this.quantity,
+    required this.shipmentConversionVerified,
     required this.tracking,
     required this.unit,
     this.lotId,
@@ -44,6 +47,14 @@ class DeliveryNoteLine {
   /// Position of the order line on the order.
   @JsonKey(name: 'order_position')
   final int orderPosition;
+
+  /// Quantity of the order line, in the order unit.
+  @JsonKey(name: 'order_quantity')
+  final String orderQuantity;
+
+  /// The unit the order line was sold in.
+  @JsonKey(name: 'order_unit')
+  final String orderUnit;
   final int position;
   @JsonKey(name: 'product_code')
   final String productCode;
@@ -58,6 +69,12 @@ class DeliveryNoteLine {
   final String? serialNumber;
   @JsonKey(includeIfNull: false,name: 'serial_unit_id')
   final String? serialUnitId;
+
+  /// The order line's quantity is known in this line's stock unit: frozen when the order line.
+  /// first shipped, or recorded afterwards by an operator. A shipped line without it cannot be.
+  /// invoiced until the conversion is recorded (`PUT /delivery/order-lines/{id}/shipment-conversion`).
+  @JsonKey(name: 'shipment_conversion_verified')
+  final bool shipmentConversionVerified;
 
   /// The stock move that took the goods out, once shipped.
   @JsonKey(includeIfNull: false,name: 'stock_move_id')

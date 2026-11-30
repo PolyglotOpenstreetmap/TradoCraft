@@ -10,6 +10,7 @@ import '../../l10n/l10n.dart';
 import '../../shared/file_export.dart';
 import '../../shared/search_picker.dart';
 import 'invoice_form.dart';
+import 'shipment_conversion_dialog.dart';
 
 const customerBillingPath = '/api/v1/customer-invoices';
 
@@ -220,82 +221,87 @@ class _BillingDetailState extends ConsumerState<_BillingDetail> {
     return PopScope(
       canPop: !_busy,
       child: AlertDialog(
-      title: Text(
-        summary == null
-            ? l.cbCustomerInvoices
-            : '${_kind(l, summary)} · ${summary['number'] ?? l.cbDraft}',
-      ),
-      content: SizedBox(
-        width: 600,
-        child: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (_busy) const LinearProgressIndicator(),
-              if (_error != null) Text(_error!),
-              if (summary != null) ...[
-                Text(
-                  '${summary['customer_name']} · ${summary['document_date']}',
-                ),
-                if (summary['source_invoice_number'] != null)
-                  Text('${l.cbOriginal}: ${summary['source_invoice_number']}'),
-                if ((summary['reason'] as String).isNotEmpty)
-                  Text(summary['reason'] as String),
-                for (final line
-                    in (detail!['lines'] as List).cast<BillingJson>())
-                  ListTile(
-                    title: Text(
-                      '${line['product_code']} · ${line['description']}',
-                    ),
-                    subtitle: Text('${line['quantity']} ${line['unit']}'),
-                    trailing: Text(
-                      '${line['gross_total']} ${summary['currency']}',
-                    ),
+        title: Text(
+          summary == null
+              ? l.cbCustomerInvoices
+              : '${_kind(l, summary)} · ${summary['number'] ?? l.cbDraft}',
+        ),
+        content: SizedBox(
+          width: 600,
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (_busy) const LinearProgressIndicator(),
+                if (_error != null) Text(_error!),
+                if (summary != null) ...[
+                  Text(
+                    '${summary['customer_name']} · ${summary['document_date']}',
                   ),
-                Text(
-                  '${l.cbTotal}: ${summary['gross_total']} ${summary['currency']}',
-                ),
-                if (detail['rebate_progress'] case {
-                  'message': final String message,
-                })
-                  Padding(
-                    padding: const EdgeInsets.only(top: 12),
-                    child: Text(message),
+                  if (summary['source_invoice_number'] != null)
+                    Text(
+                      '${l.cbOriginal}: ${summary['source_invoice_number']}',
+                    ),
+                  if ((summary['reason'] as String).isNotEmpty)
+                    Text(summary['reason'] as String),
+                  for (final line
+                      in (detail!['lines'] as List).cast<BillingJson>())
+                    ListTile(
+                      title: Text(
+                        '${line['product_code']} · ${line['description']}',
+                      ),
+                      subtitle: Text('${line['quantity']} ${line['unit']}'),
+                      trailing: Text(
+                        '${line['gross_total']} ${summary['currency']}',
+                      ),
+                    ),
+                  Text(
+                    '${l.cbTotal}: ${summary['gross_total']} ${summary['currency']}',
                   ),
+                  if (detail['rebate_progress'] case {
+                    'message': final String message,
+                  })
+                    Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: Text(message),
+                    ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: _busy ? null : () => Navigator.of(context).pop(),
-          child: Text(MaterialLocalizations.of(context).closeButtonLabel),
-        ),
-        if (summary == null && !_busy)
-          OutlinedButton(onPressed: _load, child: Text(l.retry)),
-        if (summary != null && !posted && can(ref, 'billing.write'))
+        actions: [
           TextButton(
-            onPressed: _busy ? null : _discard,
-            child: Text(l.cbDiscard),
+            onPressed: _busy ? null : () => Navigator.of(context).pop(),
+            child: Text(MaterialLocalizations.of(context).closeButtonLabel),
           ),
-        if (summary != null && !posted && can(ref, 'billing.post'))
-          FilledButton(onPressed: _busy ? null : _post, child: Text(l.cbPost)),
-        if (summary != null && posted && summary['is_legacy'] != true)
-          OutlinedButton(
-            onPressed: _busy ? null : () => _pdf(summary['number'] as String),
-            child: const Text('PDF'),
-          ),
-        if (summary != null &&
-            posted &&
-            summary['kind'] == 'invoice' &&
-            can(ref, 'billing.write'))
-          FilledButton(
-            onPressed: _busy ? null : _credit,
-            child: Text(l.cbNewCredit),
-          ),
-      ],
+          if (summary == null && !_busy)
+            OutlinedButton(onPressed: _load, child: Text(l.retry)),
+          if (summary != null && !posted && can(ref, 'billing.write'))
+            TextButton(
+              onPressed: _busy ? null : _discard,
+              child: Text(l.cbDiscard),
+            ),
+          if (summary != null && !posted && can(ref, 'billing.post'))
+            FilledButton(
+              onPressed: _busy ? null : _post,
+              child: Text(l.cbPost),
+            ),
+          if (summary != null && posted && summary['is_legacy'] != true)
+            OutlinedButton(
+              onPressed: _busy ? null : () => _pdf(summary['number'] as String),
+              child: const Text('PDF'),
+            ),
+          if (summary != null &&
+              posted &&
+              summary['kind'] == 'invoice' &&
+              can(ref, 'billing.write'))
+            FilledButton(
+              onPressed: _busy ? null : _credit,
+              child: Text(l.cbNewCredit),
+            ),
+        ],
       ),
     );
   }
@@ -355,10 +361,13 @@ class _NewBillingDraftState extends ConsumerState<_NewBillingDraft> {
     try {
       final note = await ref.read(apiProvider).delivery.getNote(id: summary.id);
       if (!mounted || generation != _lookupGeneration) return;
+      // A line without a verified conversion cannot be invoiced: leave it out of the draft.
       _amounts
         ..clear()
         ..addEntries(
-          note.lines.map((line) => MapEntry(line.id, line.quantity)),
+          note.lines
+              .where((line) => line.shipmentConversionVerified)
+              .map((line) => MapEntry(line.id, line.quantity)),
         );
       _delivery = note;
       _selectedDelivery = summary;
@@ -424,6 +433,35 @@ class _NewBillingDraftState extends ConsumerState<_NewBillingDraft> {
     }
   }
 
+  Future<void> _recordConversion(DeliveryNoteLine line) async {
+    final recorded = await showDialog<bool>(
+      context: context,
+      builder: (_) => ShipmentConversionDialog(line: line),
+    );
+    if (recorded == true && mounted) {
+      if (_selectedDelivery case final selected?) {
+        await _selectDelivery(selected);
+      }
+    }
+  }
+
+  Widget _blockedLine(DeliveryNoteLine line) {
+    final l = context.l10n;
+    return ListTile(
+      key: ValueKey(('blocked', line.id)),
+      contentPadding: EdgeInsets.zero,
+      title: Text('${line.productName} (${line.quantity} ${line.unit})'),
+      subtitle: Text(l.cbConversionBlocked),
+      trailing: can(ref, 'billing.post')
+          ? TextButton(
+              key: ValueKey(('record-conversion', line.id)),
+              onPressed: _busy ? null : () => _recordConversion(line),
+              child: Text(l.cbRecordConversion),
+            )
+          : null,
+    );
+  }
+
   Widget _quantity(String id, String title, String unit) => TextFormField(
     key: ValueKey((id, _deliveryVersion)),
     initialValue: _amounts[id],
@@ -480,56 +518,61 @@ class _NewBillingDraftState extends ConsumerState<_NewBillingDraft> {
                   enabled: !_busy,
                   onChanged: (date) => setState(() => _date = date ?? _date),
                 ),
-              if (_credit)
-                TextField(
-                  controller: _reason,
-                  enabled: !_busy,
-                  decoration: InputDecoration(labelText: l.cbCreditReason),
-                ),
-              if (_credit)
-                for (final line
-                    in (widget.invoice!['lines'] as List).cast<BillingJson>())
-                  Column(
-                    key: ValueKey(line['id']),
-                    children: [
-                      _quantity(
-                        line['id'] as String,
-                        line['description'] as String,
-                        line['unit'] as String,
-                      ),
-                      TextFormField(
-                        enabled: !_busy,
-                        decoration: InputDecoration(
-                          labelText: l.cbNet,
-                          hintText: line['creditable_net_total']?.toString(),
+                if (_credit)
+                  TextField(
+                    controller: _reason,
+                    enabled: !_busy,
+                    decoration: InputDecoration(labelText: l.cbCreditReason),
+                  ),
+                if (_credit)
+                  for (final line
+                      in (widget.invoice!['lines'] as List).cast<BillingJson>())
+                    Column(
+                      key: ValueKey(line['id']),
+                      children: [
+                        _quantity(
+                          line['id'] as String,
+                          line['description'] as String,
+                          line['unit'] as String,
                         ),
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
+                        TextFormField(
+                          enabled: !_busy,
+                          decoration: InputDecoration(
+                            labelText: l.cbNet,
+                            hintText: line['creditable_net_total']?.toString(),
+                          ),
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          onChanged: (value) =>
+                              _creditNet[line['id'] as String] = value
+                                  .trim()
+                                  .replaceAll(',', '.'),
                         ),
-                        onChanged: (value) => _creditNet[line['id'] as String] =
-                            value.trim().replaceAll(',', '.'),
-                      ),
-                    ],
-                  )
-              else if (_delivery case final delivery?)
-                for (final line in delivery.lines)
-                  _quantity(line.id, line.productName, line.unit),
-              if (_error != null) Text(_error!),
-              if (_busy) const LinearProgressIndicator(),
-            ],
+                      ],
+                    )
+                else if (_delivery case final delivery?)
+                  for (final line in delivery.lines)
+                    if (line.shipmentConversionVerified)
+                      _quantity(line.id, line.productName, line.unit)
+                    else
+                      _blockedLine(line),
+                if (_error != null) Text(_error!),
+                if (_busy) const LinearProgressIndicator(),
+              ],
+            ),
           ),
         ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: _busy ? null : () => Navigator.of(context).pop(),
-          child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
-        ),
-        FilledButton(
-          onPressed: _busy || (!_credit && _delivery == null) ? null : _save,
-          child: Text(l.cbSaveDraft),
-        ),
-      ],
+        actions: [
+          TextButton(
+            onPressed: _busy ? null : () => Navigator.of(context).pop(),
+            child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
+          ),
+          FilledButton(
+            onPressed: _busy || (!_credit && _delivery == null) ? null : _save,
+            child: Text(l.cbSaveDraft),
+          ),
+        ],
       ),
     );
   }
@@ -639,92 +682,97 @@ class _LegacyInvoiceDialogState extends ConsumerState<_LegacyInvoiceDialog> {
                   firstDate: DateTime(2000),
                   onChanged: (date) => setState(() => _date = date ?? _date),
                 ),
-              _field(_header, 'number', l.cbOriginal),
-              _field(_header, 'evidence_reference', l.cbEvidence),
-              _field(_header, 'currency', l.cbCurrency),
-              DropdownButtonFormField<String>(
-                initialValue: _header['vat_regime'],
-                decoration: InputDecoration(labelText: l.cbVatRegime),
-                items: [
-                  DropdownMenuItem(
-                    value: 'domestic',
-                    child: Text(l.cbDomestic),
-                  ),
-                  DropdownMenuItem(
-                    value: 'domestic_reverse_charge',
-                    child: Text(l.cbReverseCharge),
-                  ),
-                  DropdownMenuItem(value: 'intra_eu', child: Text(l.cbIntraEu)),
-                  DropdownMenuItem(
-                    value: 'outside_eu',
-                    child: Text(l.cbOutsideEu),
-                  ),
-                ],
-                onChanged: _busy
-                    ? null
-                    : (value) => _header['vat_regime'] = value!,
-              ),
-              for (final line in _lines)
-                KeyedSubtree(
-                  key: ObjectKey(line),
-                  child: Column(
-                    children: [
-                      const Divider(),
-                      _field(line, 'product_code', l.cbProductCode),
-                      _field(line, 'description', l.cbDescription),
-                      _field(line, 'unit', l.cbUnit),
-                      _field(line, 'quantity', l.cbQuantity, decimal: true),
-                      _field(line, 'net_total', l.cbNet, decimal: true),
-                      _field(line, 'vat_rate', l.cbVatRate, decimal: true),
-                      _field(line, 'vat_total', l.cbVatTotal, decimal: true),
-                      DropdownButtonFormField<bool>(
-                        initialValue: line['included_in_turnover'] as bool?,
-                        decoration: InputDecoration(labelText: l.cbEligible),
-                        items: [
-                          DropdownMenuItem(value: true, child: Text(l.yes)),
-                          DropdownMenuItem(value: false, child: Text(l.no)),
-                        ],
-                        onChanged: _busy
-                            ? null
-                            : (value) => setState(
-                                () => line['included_in_turnover'] = value,
-                              ),
-                      ),
-                      if (_lines.length > 1)
-                        TextButton(
-                          onPressed: _busy
-                              ? null
-                              : () => setState(() => _lines.remove(line)),
-                          child: Text(l.cbRemoveLine),
-                        ),
-                    ],
-                  ),
+                _field(_header, 'number', l.cbOriginal),
+                _field(_header, 'evidence_reference', l.cbEvidence),
+                _field(_header, 'currency', l.cbCurrency),
+                DropdownButtonFormField<String>(
+                  initialValue: _header['vat_regime'],
+                  decoration: InputDecoration(labelText: l.cbVatRegime),
+                  items: [
+                    DropdownMenuItem(
+                      value: 'domestic',
+                      child: Text(l.cbDomestic),
+                    ),
+                    DropdownMenuItem(
+                      value: 'domestic_reverse_charge',
+                      child: Text(l.cbReverseCharge),
+                    ),
+                    DropdownMenuItem(
+                      value: 'intra_eu',
+                      child: Text(l.cbIntraEu),
+                    ),
+                    DropdownMenuItem(
+                      value: 'outside_eu',
+                      child: Text(l.cbOutsideEu),
+                    ),
+                  ],
+                  onChanged: _busy
+                      ? null
+                      : (value) => _header['vat_regime'] = value!,
                 ),
-              TextButton(
-                onPressed: _busy ? null : () => setState(() => _lines.add({})),
-                child: Text(l.cbAddLine),
-              ),
-              if (_error != null) Text(_error!),
-              if (_busy) const LinearProgressIndicator(),
-            ],
+                for (final line in _lines)
+                  KeyedSubtree(
+                    key: ObjectKey(line),
+                    child: Column(
+                      children: [
+                        const Divider(),
+                        _field(line, 'product_code', l.cbProductCode),
+                        _field(line, 'description', l.cbDescription),
+                        _field(line, 'unit', l.cbUnit),
+                        _field(line, 'quantity', l.cbQuantity, decimal: true),
+                        _field(line, 'net_total', l.cbNet, decimal: true),
+                        _field(line, 'vat_rate', l.cbVatRate, decimal: true),
+                        _field(line, 'vat_total', l.cbVatTotal, decimal: true),
+                        DropdownButtonFormField<bool>(
+                          initialValue: line['included_in_turnover'] as bool?,
+                          decoration: InputDecoration(labelText: l.cbEligible),
+                          items: [
+                            DropdownMenuItem(value: true, child: Text(l.yes)),
+                            DropdownMenuItem(value: false, child: Text(l.no)),
+                          ],
+                          onChanged: _busy
+                              ? null
+                              : (value) => setState(
+                                  () => line['included_in_turnover'] = value,
+                                ),
+                        ),
+                        if (_lines.length > 1)
+                          TextButton(
+                            onPressed: _busy
+                                ? null
+                                : () => setState(() => _lines.remove(line)),
+                            child: Text(l.cbRemoveLine),
+                          ),
+                      ],
+                    ),
+                  ),
+                TextButton(
+                  onPressed: _busy
+                      ? null
+                      : () => setState(() => _lines.add({})),
+                  child: Text(l.cbAddLine),
+                ),
+                if (_error != null) Text(_error!),
+                if (_busy) const LinearProgressIndicator(),
+              ],
+            ),
           ),
         ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: _busy ? null : () => Navigator.of(context).pop(),
-          child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
-        ),
-        FilledButton(
-          onPressed:
-              _busy ||
-                  _customer == null ||
-                  _lines.any((line) => line['included_in_turnover'] == null)
-              ? null
-              : _save,
-          child: Text(l.cbRegisterLegacy),
-        ),
-      ],
+        actions: [
+          TextButton(
+            onPressed: _busy ? null : () => Navigator.of(context).pop(),
+            child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
+          ),
+          FilledButton(
+            onPressed:
+                _busy ||
+                    _customer == null ||
+                    _lines.any((line) => line['included_in_turnover'] == null)
+                ? null
+                : _save,
+            child: Text(l.cbRegisterLegacy),
+          ),
+        ],
       ),
     );
   }

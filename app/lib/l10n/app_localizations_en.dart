@@ -11622,6 +11622,24 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cbAssignedSchedule => 'Assigned schedule';
 
   @override
+  String get cbConversionBlocked =>
+      'Shipped before unit conversions were recorded: cannot be invoiced until the ordered quantity is recorded in the stock unit.';
+
+  @override
+  String cbConversionIntro(
+    String product,
+    String ordered,
+    String orderUnit,
+    String shipped,
+    String stockUnit,
+  ) {
+    return '$product: ordered $ordered $orderUnit, shipped $shipped $stockUnit. Enter the whole ordered quantity in $stockUnit, as verified in a source document. It cannot be changed afterwards.';
+  }
+
+  @override
+  String get cbConversionNote => 'Note: how the conversion was verified';
+
+  @override
   String get cbCredit => 'Credit note';
 
   @override
@@ -11703,6 +11721,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cbOpeningBalances => 'Verified opening balances';
 
   @override
+  String get cbOrderedStockQuantity => 'Ordered quantity in stock unit';
+
+  @override
   String get cbOriginal => 'Original invoice number';
 
   @override
@@ -11725,6 +11746,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cbRateYear => 'Rate year';
+
+  @override
+  String get cbRecordConversion => 'Record verified conversion';
 
   @override
   String get cbRegisterLegacy => 'Register historical invoice';
@@ -11758,6 +11782,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cbShowProgress => 'Show rebate progress on invoices';
+
+  @override
+  String get cbStockUnit => 'Stock unit';
 
   @override
   String get cbThreshold => 'Eligible sales threshold';

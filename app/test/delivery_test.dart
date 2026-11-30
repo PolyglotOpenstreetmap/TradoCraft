@@ -35,6 +35,9 @@ Map<String, Object?> _line({
   'serial_unit_id': serialUnitId,
   'serial_number': serialNumber,
   'stock_move_id': null,
+  'order_quantity': quantity,
+  'order_unit': 'pcs',
+  'shipment_conversion_verified': true,
 };
 
 Map<String, Object?> _note({
@@ -144,7 +147,10 @@ Future<void> _pump(WidgetTester tester, FakeHttp http, Widget home) async {
       overrides: [dioProvider.overrideWithValue(fakeDio(http))],
       child: MaterialApp.router(
         locale: const Locale('en'),
-        localizationsDelegates: [AppLocalizations.delegate, ...GlobalMaterialLocalizations.delegates],
+        localizationsDelegates: [
+          AppLocalizations.delegate,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
         supportedLocales: AppLocalizations.supportedLocales,
         routerConfig: router,
       ),

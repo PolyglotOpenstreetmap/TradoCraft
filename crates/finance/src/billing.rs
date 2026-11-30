@@ -583,7 +583,10 @@ async fn draft_invoice_line(
         .ok_or_else(|| {
             AppError::ConflictCode(
                 "shipment_unit_conversion_unknown",
-                "the shipped stock quantity has no verified conversion to the order unit".into(),
+                "the order line shipped before its unit conversion was recorded; record the \
+                 verified conversion of the order line (ordered quantity in the stock unit) before \
+                 invoicing it"
+                    .into(),
             )
         })?;
     if ordered_stock < source.stock_quantity || ordered_stock <= Decimal::ZERO {
