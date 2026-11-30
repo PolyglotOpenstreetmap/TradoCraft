@@ -213,7 +213,7 @@ pub fn ProofreadingEditor(
             on:scroll=move |_| {
                 #[cfg(target_arch = "wasm32")]
                 if let Some(el) = input.get_untracked() {
-                    scroll.set((el.scroll_left(), el.scroll_top()));
+                    scroll.set((f64::from(el.scroll_left()), f64::from(el.scroll_top())));
                 }
             }
             placeholder=placeholder prop:value=move || value.get()
