@@ -12,6 +12,24 @@ changes, not every commit. Items in the roadmap are linked to their ADRs in [doc
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-11-30
+
+### Added
+- Leptos workflows for purchasing, inventory, finance, CRM, production, repairs, field service,
+  planning, the product configurator, and custom reports with schedules.
+- Expanded Leptos customer, quotation, order, Helpdesk, and Knowledge Base tools, plus standalone
+  customer portal workflows.
+- Ticket-linked To-dos, colleague handover, and shared ticket checklists with progress counts.
+- Optional self-hosted LanguageTool proofreading in Leptos and Flutter Helpdesk composers, plus
+  administrator-configured external writing tools.
+- Generic import entities, script-driven import previews, a Dart editor under Administration,
+  and expanded web import workflows.
+- Leptos draft autosave and configurable company content languages.
+
+### Changed
+- Open Helpdesk tickets use the main Leptos workspace. Returning to the queue preserves the current
+  filters and view. Switching tickets preserves unfinished checklist drafts.
+
 ## [0.4.0] - 2026-11-27
 
 ### Added
@@ -124,7 +142,8 @@ described in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and the roadmap status
 - Safer defaults ([ADR 0070](docs/adr/0070-safer-defaults.md)): loopback-only CORS and dev
   authentication, non-root Docker user, `.env*` excluded from the Docker build context.
 
-[Unreleased]: https://github.com/TradoCraft/TradoCraft/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/TradoCraft/TradoCraft/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/TradoCraft/TradoCraft/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/TradoCraft/TradoCraft/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/TradoCraft/TradoCraft/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/TradoCraft/TradoCraft/releases/tag/v0.2.0
