@@ -3900,6 +3900,7 @@
   "documentProductCodes": "Códigos de producto (separados por comas)",
   "documentUpload": "Subir PDF",
   "documentPublish": "Publicar revisión",
+  "documentShareInHelpdesk": "Permitir en las respuestas a clientes",
   "documentRevision": "Revisión {revision}",
   "documentDraft": "Borrador",
   "documentDownload": "Descargar PDF",

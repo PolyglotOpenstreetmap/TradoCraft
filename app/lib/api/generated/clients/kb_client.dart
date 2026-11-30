@@ -7,6 +7,7 @@ import 'package:retrofit/retrofit.dart';
 
 import '../models/category.dart';
 import '../models/category_input.dart';
+import '../models/customer_sharing_input.dart';
 import '../models/document.dart';
 import '../models/document_detail.dart';
 import '../models/document_input.dart';
@@ -49,6 +50,7 @@ abstract class KbClient {
   @GET('/api/v1/kb/documents')
   Future<List<Document>> listKbDocuments({
     @Query('q') String? q,
+    @Query('customer_shareable') bool? customerShareable,
   });
 
   @POST('/api/v1/kb/documents')
@@ -72,6 +74,13 @@ abstract class KbClient {
   @POST('/api/v1/kb/documents/{id}/publish')
   Future<void> publishKbDocument({
     @Path('id') required String id,
+  });
+
+  @PUT('/api/v1/kb/documents/{id}/revisions/{revision}/customer-sharing')
+  Future<void> setKbDocumentCustomerSharing({
+    @Path('id') required String id,
+    @Path('revision') required int revision,
+    @Body() required CustomerSharingInput body,
   });
 
   @GET('/api/v1/kb/documents/{id}/revisions/{revision}/{language}')

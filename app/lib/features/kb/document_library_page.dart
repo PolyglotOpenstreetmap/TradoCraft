@@ -169,6 +169,19 @@ class _DocumentLibraryPageState extends ConsumerState<DocumentLibraryPage> {
     if (mounted && _documentId == id) _open(id);
   });
 
+  Future<void> _setCustomerSharing(String id, int revision, bool shareable) =>
+      _run(() async {
+        await ref
+            .read(apiProvider)
+            .kb
+            .setKbDocumentCustomerSharing(
+              id: id,
+              revision: revision,
+              body: CustomerSharingInput(customerShareable: shareable),
+            );
+        if (mounted && _documentId == id) _open(id);
+      });
+
   Future<void> _download(String id, Map<String, dynamic> pdf) => _run(() async {
     final bytes = await downloadBytes(
       _dio,
@@ -303,6 +316,12 @@ class _DocumentLibraryPageState extends ConsumerState<DocumentLibraryPage> {
                       final data = snapshot.data!;
                       final pdfs = (data['pdfs'] as List)
                           .cast<Map<String, dynamic>>();
+                      final publishedRevisions = <int, bool>{
+                        for (final pdf in pdfs)
+                          if (pdf['published'] == true)
+                            pdf['revision'] as int:
+                                pdf['customer_shareable'] == true,
+                      };
                       return ListView(
                         padding: const EdgeInsets.all(16),
                         children: [
@@ -350,6 +369,22 @@ class _DocumentLibraryPageState extends ConsumerState<DocumentLibraryPage> {
                                 ),
                               ],
                             ),
+                          if (publisher)
+                            for (final revision in publishedRevisions.entries)
+                              SwitchListTile(
+                                title: Text(l.documentShareInHelpdesk),
+                                subtitle: Text(
+                                  l.documentRevision(revision.key),
+                                ),
+                                value: revision.value,
+                                onChanged: _busy
+                                    ? null
+                                    : (value) => _setCustomerSharing(
+                                        id,
+                                        revision.key,
+                                        value,
+                                      ),
+                              ),
                           for (final pdf in pdfs)
                             ListTile(
                               title: Text(pdf['filename'] as String),

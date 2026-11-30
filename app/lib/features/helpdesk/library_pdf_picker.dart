@@ -31,8 +31,10 @@ class _LibraryPdfPickerState extends ConsumerState<LibraryPdfPicker> {
   late Future<List<Document>> _results = _search();
   Future<DocumentDetail>? _selected;
 
-  Future<List<Document>> _search() =>
-      ref.read(apiProvider).kb.listKbDocuments(q: _query.text.trim());
+  Future<List<Document>> _search() => ref
+      .read(apiProvider)
+      .kb
+      .listKbDocuments(q: _query.text.trim(), customerShareable: true);
 
   @override
   void dispose() {
@@ -108,7 +110,9 @@ class _LibraryPdfPickerState extends ConsumerState<LibraryPdfPicker> {
                   if (document == null) {
                     return const Center(child: CircularProgressIndicator());
                   }
-                  final published = document.pdfs.where((p) => p.published);
+                  final published = document.pdfs.where(
+                    (p) => p.published && p.customerShareable,
+                  );
                   if (published.isEmpty) {
                     return Center(child: Text(l.noLibraryPdfs));
                   }

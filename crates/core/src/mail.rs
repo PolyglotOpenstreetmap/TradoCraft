@@ -14,14 +14,38 @@ pub async fn enqueue(
     subject: &str,
     body: &str,
 ) -> Result<(), sqlx::Error> {
+    enqueue_text(conn, company_id, to_address, subject, body, false).await
+}
+
+/// Queues a helpdesk notice or rule-generated e-mail with automatic-response suppression.
+pub async fn enqueue_automatic(
+    conn: &mut PgConnection,
+    company_id: Uuid,
+    to_address: &str,
+    subject: &str,
+    body: &str,
+) -> Result<(), sqlx::Error> {
+    enqueue_text(conn, company_id, to_address, subject, body, true).await
+}
+
+async fn enqueue_text(
+    conn: &mut PgConnection,
+    company_id: Uuid,
+    to_address: &str,
+    subject: &str,
+    body: &str,
+    auto_generated: bool,
+) -> Result<(), sqlx::Error> {
     sqlx::query(
-        "INSERT INTO core.mail_outbox (id, company_id, to_address, subject, body) VALUES ($1, $2, $3, $4, $5)",
+        "INSERT INTO core.mail_outbox (id, company_id, to_address, subject, body, auto_generated)
+         VALUES ($1, $2, $3, $4, $5, $6)",
     )
     .bind(crate::new_id())
     .bind(company_id)
     .bind(to_address)
     .bind(subject)
     .bind(body)
+    .bind(auto_generated)
     .execute(conn)
     .await?;
     Ok(())

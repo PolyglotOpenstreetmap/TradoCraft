@@ -194,14 +194,47 @@ async fn reply_keeps_the_selected_library_pdf_in_the_worker_mail(db: PgPool) {
     assert_eq!(status, StatusCode::OK, "{inbound}");
     let ticket = inbound["ticket_id"].as_str().unwrap();
     let endpoint = format!("/api/v1/tickets/{ticket}/replies");
+    let sharing = format!("{path}/revisions/1/customer-sharing");
+    let shareable_documents = format!("{DOCUMENTS}?customer_shareable=true");
+    let allow_sharing = json!({"customer_shareable": true});
     let reply = json!({"body":"Voici la note technique.", "library_pdfs":[{"document_id":id,"revision":1,"language":"fr"}]});
     let (status, _) = call(&app, ADMIN, Method::POST, &endpoint, Some(reply.clone())).await;
     assert_eq!(status, StatusCode::NOT_FOUND, "a draft must stay private");
     assert_eq!(
+        call(
+            &app,
+            ADMIN,
+            Method::PUT,
+            &sharing,
+            Some(allow_sharing.clone())
+        )
+        .await
+        .0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
         call(&app, ADMIN, Method::POST, &publish, None).await.0,
         StatusCode::NO_CONTENT
     );
-    let (status, detail) = call(&app, ADMIN, Method::POST, &endpoint, Some(reply)).await;
+    let (status, _) = call(&app, ADMIN, Method::POST, &endpoint, Some(reply.clone())).await;
+    assert_eq!(
+        status,
+        StatusCode::NOT_FOUND,
+        "publishing alone keeps replies private"
+    );
+    let (status, documents) = call(&app, ADMIN, Method::GET, &shareable_documents, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(documents, json!([]));
+    assert_eq!(
+        call(&app, ADMIN, Method::PUT, &sharing, Some(allow_sharing))
+            .await
+            .0,
+        StatusCode::NO_CONTENT
+    );
+    let (status, documents) = call(&app, ADMIN, Method::GET, &shareable_documents, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(documents[0]["id"], id);
+    let (status, detail) = call(&app, ADMIN, Method::POST, &endpoint, Some(reply.clone())).await;
     assert_eq!(status, StatusCode::CREATED, "{detail}");
     let attachment = &detail["articles"][1]["attachments"][0];
     assert_eq!(attachment["filename"], "memo-fr.pdf");
@@ -245,6 +278,49 @@ async fn reply_keeps_the_selected_library_pdf_in_the_worker_mail(db: PgPool) {
         "{mail}"
     );
     assert!(!mail.contains(NEW) && !mail.contains(&STANDARD.encode(NEW)));
+
+    let (status, detail) = call(&app, ADMIN, Method::POST, &endpoint, Some(reply)).await;
+    assert_eq!(status, StatusCode::CREATED, "{detail}");
+    let mut revoking = db.begin().await.unwrap();
+    let revoker_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(&mut *revoking)
+        .await
+        .unwrap();
+    sqlx::query(
+        "UPDATE kb.document_revisions SET customer_shareable = false
+         WHERE document_id = $1 AND revision = 1",
+    )
+    .bind(uuid::Uuid::parse_str(id).unwrap())
+    .execute(&mut *revoking)
+    .await
+    .unwrap();
+    let mailer = Mailer::Files(dir.path().to_path_buf());
+    let (sent, ()) = tokio::join!(process_outbox(&db, &blobs, &mailer, 10), async {
+        tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            loop {
+                let blocked: bool = sqlx::query_scalar(
+                    "SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+                     WHERE datname = current_database() AND $1 = ANY(pg_blocking_pids(pid)))",
+                )
+                .bind(revoker_pid)
+                .fetch_one(&db)
+                .await
+                .unwrap();
+                if blocked {
+                    break;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("queued delivery must wait for the in-flight revocation");
+        revoking.commit().await.unwrap();
+    });
+    assert_eq!(
+        sent.unwrap(),
+        0,
+        "revoking sharing prevents a queued attachment from being delivered"
+    );
 }
 
 #[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]

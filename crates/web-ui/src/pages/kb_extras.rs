@@ -27,6 +27,13 @@ pub fn KbDocumentsPage() -> impl IntoView {
     let busy = RwSignal::new(0_u32);
     let nonce = RwSignal::new(0_u64);
     let guard = RequestGuard::new();
+    let can_share = Memo::new(move |_| {
+        ctx.session.with(|session| {
+            session
+                .as_ref()
+                .is_some_and(|s| s.me.has_permission("kb.admin"))
+        })
+    });
 
     let search = RwSignal::new(String::new());
     let docs = RwSignal::new(Vec::<KbDocument>::new());
@@ -118,6 +125,30 @@ pub fn KbDocumentsPage() -> impl IntoView {
         );
     };
 
+    let _set_customer_sharing = move |id: Uuid, revision: i32, shareable: bool| {
+        busy.update(|b| *b += 1);
+        spawn_api(
+            ctx,
+            move |c| async move {
+                c.set_kb_document_customer_sharing(id, revision, shareable)
+                    .await
+            },
+            move |res| {
+                busy.try_update(|b| *b = b.saturating_sub(1));
+                match res {
+                    Ok(()) => {
+                        if requested_doc_id.try_get_untracked().flatten() == Some(id) {
+                            open_doc(id);
+                        }
+                    }
+                    Err(e) => {
+                        fb.fail(e.user_message());
+                    }
+                }
+            },
+        );
+    };
+
     view! {
         <div data-target="kb-documents-page" style="display: flex; flex-direction: column; gap: var(--space-md);">
             <div class="tc-page-header">
@@ -159,6 +190,10 @@ pub fn KbDocumentsPage() -> impl IntoView {
             {move || selected.get().map(|det| {
                 let doc_id = det.document.id;
                 let doc_title = det.document.title.clone();
+                let published_revisions = det.pdfs.iter()
+                    .filter(|pdf| pdf.published)
+                    .map(|pdf| (pdf.revision, pdf.customer_shareable))
+                    .collect::<std::collections::BTreeMap<_, _>>();
                 view! {
                     <div class="tc-card" data-target="kb-doc-detail">
                         <h2>{doc_title.clone()}</h2>
@@ -216,6 +251,19 @@ pub fn KbDocumentsPage() -> impl IntoView {
                                     }>"Publish"</button>
                             </div>
                         </div>
+                        {published_revisions.into_iter().rev().map(|(revision, shareable)| view! {
+                            <Show when=move || can_share.get()>
+                                <button type="button" class="tc-btn tc-btn-sm"
+                                    disabled=move || busy.get() > 0
+                                    on:click=move |_| _set_customer_sharing(doc_id, revision, !shareable)>
+                                    {if shareable {
+                                        format!("Remove revision {revision} from customer replies")
+                                    } else {
+                                        format!("Allow revision {revision} in customer replies")
+                                    }}
+                                </button>
+                            </Show>
+                        }).collect_view()}
                         <table class="tc-table">
                             <thead><tr><th>"Language"</th><th>"Revision"</th><th>"Filename"</th><th>"Status"</th><th>"Download"</th></tr></thead>
                             <tbody>
@@ -228,7 +276,7 @@ pub fn KbDocumentsPage() -> impl IntoView {
                                             <td>{lang.clone()}</td>
                                             <td>{rev}</td>
                                             <td>{p.filename.unwrap_or_default()}</td>
-                                            <td>{if p.is_draft.unwrap_or(false) { "Draft" } else { "Published" }}</td>
+                                            <td>{if p.published { "Published" } else { "Draft" }}</td>
                                             <td>
                                                 <button type="button" class="tc-btn tc-btn-sm"
                                                     on:click=move |_| {

@@ -444,7 +444,7 @@ pub async fn load_detail(
     .fetch_all(&mut *conn)
     .await?;
     let ids: Vec<Uuid> = articles.iter().map(|a| a.id).collect();
-    let mut files = crate::attachments::for_articles(conn, &ids).await?;
+    let mut files = crate::attachments::for_articles(conn, &ids, false).await?;
     for a in &mut articles {
         a.attachments = files.remove(&a.id).unwrap_or_default();
     }

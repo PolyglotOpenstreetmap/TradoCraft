@@ -73,6 +73,36 @@ fn eml_files(dir: &std::path::Path) -> Vec<String> {
 }
 
 #[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
+async fn worker_refuses_legacy_plaintext_remote_smtp(db: PgPool) {
+    let (app, _blobs) = common::setup_with_blobs(db.clone()).await;
+    let mailbox = create(
+        &app,
+        with(
+            imap_input("Local", "local@example.com"),
+            json!({ "smtp_host": "127.0.0.1", "smtp_security": "none" }),
+        ),
+    )
+    .await;
+    let id: Uuid = mailbox["id"].as_str().unwrap().parse().unwrap();
+    let graph = tradocraft_helpdesk::graph::GraphClient::new();
+
+    let active = load_active(&db).await.unwrap();
+    let local = mailboxes::transports(&active, &graph, &|_| Some("test password".into()));
+    assert!(matches!(local.get(&id), Some(Ok(_))));
+
+    sqlx::query("UPDATE helpdesk.mailboxes SET smtp_host = 'mail.example.com' WHERE id = $1")
+        .bind(id)
+        .execute(&db)
+        .await
+        .unwrap();
+    let active = load_active(&db).await.unwrap();
+    let remote = mailboxes::transports(&active, &graph, &|_| {
+        panic!("insecure configuration must be refused before looking up the secret")
+    });
+    assert!(matches!(remote.get(&id), Some(Err(e)) if e.contains("SMTP without TLS")));
+}
+
+#[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
 async fn settings_api_validates_and_keeps_one_default(db: PgPool) {
     let (app, _blobs) = common::setup_with_blobs(db.clone()).await;
 
@@ -155,6 +185,13 @@ async fn settings_api_validates_and_keeps_one_default(db: PgPool) {
                 json!({ "smtp_security": "ssl" }),
             ),
             "SMTP security",
+        ),
+        (
+            with(
+                imap_input("X", "x@contoso.example"),
+                json!({ "smtp_security": "none" }),
+            ),
+            "SMTP without TLS",
         ),
         (
             with(

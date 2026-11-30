@@ -13,6 +13,8 @@ pub struct InboundEmail {
     pub to: Vec<String>,
     pub cc: Vec<String>,
     pub subject: String,
+    /// A machine-generated message or one requesting no automated response.
+    pub auto_submitted: bool,
     /// Plain text body (HTML converted to text when there is no text part).
     pub body: String,
     /// Files attached to the message (name as sent, may be empty).
@@ -38,6 +40,71 @@ fn strip_brackets(s: &str) -> String {
         .trim_start_matches('<')
         .trim_end_matches('>')
         .to_string()
+}
+
+fn auto_submitted_kind(value: &str) -> String {
+    let mut kind = String::new();
+    let mut comment_depth = 0;
+    let mut chars = value.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '(' => {
+                if comment_depth == 0 {
+                    kind.push(' ');
+                }
+                comment_depth += 1;
+            }
+            ')' if comment_depth > 0 => comment_depth -= 1,
+            '\\' if comment_depth > 0 => {
+                chars.next();
+            }
+            ';' if comment_depth == 0 => break,
+            _ if comment_depth == 0 => kind.push(c),
+            _ => {}
+        }
+    }
+    kind
+}
+
+fn suppress_automatic_reply(name: &str, value: &str) -> bool {
+    if name.eq_ignore_ascii_case("Auto-Submitted") {
+        let kind = auto_submitted_kind(value);
+        let kind = kind.trim();
+        return !kind.is_empty() && !kind.eq_ignore_ascii_case("no");
+    }
+    if name.eq_ignore_ascii_case("Return-Path") {
+        return value.trim() == "<>";
+    }
+    if name.eq_ignore_ascii_case("X-Auto-Response-Suppress") {
+        return value.split(',').map(str::trim).any(|kind| {
+            ["all", "autoreply", "oof"]
+                .iter()
+                .any(|token| kind.eq_ignore_ascii_case(token))
+        });
+    }
+    if name.eq_ignore_ascii_case("Content-Type") {
+        let mut parts = value.split(';');
+        let mime_type = parts.next().unwrap_or_default().trim();
+        if mime_type.eq_ignore_ascii_case("message/delivery-status")
+            || mime_type.eq_ignore_ascii_case("message/global-delivery-status")
+        {
+            return true;
+        }
+        return mime_type.eq_ignore_ascii_case("multipart/report")
+            && parts
+                .filter_map(|part| part.split_once('='))
+                .any(|(key, value)| {
+                    key.trim().eq_ignore_ascii_case("report-type")
+                        && [
+                            "delivery-status",
+                            "global-delivery-status",
+                            "disposition-notification",
+                        ]
+                        .iter()
+                        .any(|kind| value.trim().trim_matches('"').eq_ignore_ascii_case(kind))
+                });
+    }
+    false
 }
 
 pub fn parse(raw: &[u8]) -> Option<InboundEmail> {
@@ -71,6 +138,10 @@ pub fn parse(raw: &[u8]) -> Option<InboundEmail> {
         to: addresses(m.to()),
         cc: addresses(m.cc()),
         subject: m.subject().unwrap_or_default().trim().to_string(),
+        auto_submitted: m.headers().iter().any(|header| {
+            std::str::from_utf8(header.raw_value())
+                .is_ok_and(|value| suppress_automatic_reply(header.raw_name(), value))
+        }),
         body: body
             .replace("\r\n", "\n")
             .replace('\u{a0}', " ")
@@ -141,6 +212,30 @@ Akkoord, u mag leveren.\r\n";
         assert_eq!(e.references, vec!["first@example.com", "out-1@example.com"]);
         assert_eq!(e.cc, vec!["boss@alpha.example"]);
         assert_eq!(e.body, "Akkoord, u mag leveren.");
+        assert!(!e.auto_submitted);
+    }
+
+    #[test]
+    fn detects_automatic_replies_and_bounces_from_mime_headers() {
+        for headers in [
+            "Auto-Submitted: Auto-Replied",
+            "Auto-Submitted:\r\n auto-generated; owner-email=\"office@example.com\"",
+            "Return-Path: <>",
+            "Content-Type: multipart/report;\r\n report-type=\"delivery-status\"; boundary=b",
+            "Content-Type: message/delivery-status",
+            "X-Auto-Response-Suppress: OOF, AutoReply",
+        ] {
+            let raw = format!("From: x@y.example\r\n{headers}\r\n\r\nMessage");
+            assert!(parse(raw.as_bytes()).unwrap().auto_submitted, "{headers}");
+        }
+        for value in [
+            "no; reason=manual",
+            "no (manual)",
+            r"(note; (nested \) comment)) NO (manual); reason=manual",
+        ] {
+            let raw = format!("From: x@y.example\r\nAuto-Submitted: {value}\r\n\r\nMessage");
+            assert!(!parse(raw.as_bytes()).unwrap().auto_submitted, "{value}");
+        }
     }
 
     #[test]

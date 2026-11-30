@@ -49,6 +49,10 @@ pub struct KbDocumentPdf {
     pub language: String,
     pub revision: i32,
     #[serde(default)]
+    pub published: bool,
+    #[serde(default)]
+    pub customer_shareable: bool,
+    #[serde(default)]
     pub published_at: Option<DateTime<Utc>>,
     #[serde(default)]
     pub filename: Option<String>,
@@ -133,6 +137,19 @@ impl Client {
     pub async fn publish_kb_document(&self, id: Uuid) -> Result<(), ApiError> {
         self.post_empty(&format!("/api/v1/kb/documents/{id}/publish"))
             .await
+    }
+
+    pub async fn set_kb_document_customer_sharing(
+        &self,
+        id: Uuid,
+        revision: i32,
+        customer_shareable: bool,
+    ) -> Result<(), ApiError> {
+        self.put_json_empty(
+            &format!("/api/v1/kb/documents/{id}/revisions/{revision}/customer-sharing"),
+            &serde_json::json!({ "customer_shareable": customer_shareable }),
+        )
+        .await
     }
 
     pub async fn download_kb_document_revision_pdf(

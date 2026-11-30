@@ -134,7 +134,7 @@ fn valid_host(h: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-')
 }
 
-/// A server on this machine, where plain IMAP (a local test server) sends nothing over a network.
+/// A server on this machine, where plaintext mail connections stay local.
 fn is_loopback(host: &str) -> bool {
     host.eq_ignore_ascii_case("localhost")
         || host
@@ -238,8 +238,11 @@ fn validate(input: &MailboxInput) -> AppResult<Clean> {
             if c.username.is_none() {
                 return bad("IMAP/SMTP needs a user name");
             }
-            if !c.smtp_host.as_deref().is_some_and(valid_host) {
+            let Some(smtp_host) = c.smtp_host.as_deref().filter(|h| valid_host(h)) else {
                 return bad("IMAP/SMTP needs the SMTP server");
+            };
+            if c.smtp_security == "none" && !is_loopback(smtp_host) {
+                return bad("SMTP without TLS is only allowed for a server on this machine");
             }
             match c.imap_host.as_deref() {
                 // A password must not cross a network in plain text.
@@ -673,25 +676,32 @@ impl ActiveMailbox {
     }
 
     fn mailer(&self, graph: &GraphClient, secrets: SecretLookup<'_>) -> anyhow::Result<Mailer> {
-        let host = (self.kind != "graph").then(|| self.smtp_host.as_deref().unwrap_or_default());
-        let secret = self.secret(secrets, host)?;
         match self.kind.as_str() {
-            "graph" => Ok(Mailer::Graph(graph.clone(), self.graph(secret)?)),
+            "graph" => Ok(Mailer::Graph(
+                graph.clone(),
+                self.graph(self.secret(secrets, None)?)?,
+            )),
             _ => {
+                let host = self
+                    .smtp_host
+                    .as_deref()
+                    .ok_or_else(|| anyhow::anyhow!("no SMTP server"))?;
                 let security = match self.smtp_security.as_str() {
                     "tls" => SmtpSecurity::Tls,
-                    "none" => SmtpSecurity::None,
+                    "none" if is_loopback(host) => SmtpSecurity::None,
+                    "none" => anyhow::bail!(
+                        "SMTP without TLS is only allowed for a server on this machine"
+                    ),
                     _ => SmtpSecurity::StartTls,
                 };
+                let secret = self.secret(secrets, Some(host))?;
                 let default_port = match security {
                     SmtpSecurity::Tls => 465,
                     SmtpSecurity::StartTls => 587,
                     SmtpSecurity::None => 25,
                 };
                 Mailer::smtp(
-                    self.smtp_host
-                        .as_deref()
-                        .ok_or_else(|| anyhow::anyhow!("no SMTP server"))?,
+                    host,
                     port(self.smtp_port, default_port),
                     self.username.clone(),
                     Some(secret),

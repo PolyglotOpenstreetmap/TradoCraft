@@ -29,8 +29,8 @@ modules `documents` and `mail_merge`); migrations `20270225000001_kb_documents.s
    file deletes the old `core.files` row when no
    other revision refers to it (the blob is left to the orphan sweep, which the upload holds off
    with the shared advisory lock it already uses for ingest). `POST /kb/documents/{id}/publish`
-   stamps `published_at` on the draft; without a draft it is a 422. Published revisions are never
-   changed, so a file reference taken from one stays valid.
+   stamps `published_at` on the draft. Publishing without a draft returns 422. Published revision
+   files are immutable, so references to them stay valid.
 3. **Visibility.** `kb.read` lists, opens and downloads documents that have a published revision,
    and sees only published revisions. `kb.admin` also sees documents without one and the draft
    revision, and is the only right that creates, uploads and publishes. Searching (`q`) matches
@@ -40,7 +40,13 @@ modules `documents` and `mail_merge`); migrations `20270225000001_kb_documents.s
    and uploads (shown to `kb.admin` only), downloads, and previews a revision in a dialog with the
    `printing` package's `PdfPreview` (actions off). Each PDF row shows language, revision and
    "draft" when unpublished.
-5. **Helpdesk replies** can attach published library PDFs without uploading them again: the reply
+5. **Helpdesk replies** can attach library PDFs from published revisions approved for customer
+   replies. Each revision starts with sharing disabled, including existing published revisions
+   when the policy is first applied. A library administrator can enable or disable sharing using
+   `PUT /kb/documents/{id}/revisions/{revision}/customer-sharing`. The reply composer requests
+   `customer_shareable=true` when listing documents. The worker rechecks approval
+   before delivering queued replies, and the customer portal hides an attachment when its
+   revision is no longer approved. The reply
    carries `library_pdfs` (document, revision, language). `link_library_pdfs` requires `kb.read`,
    creates a ticket attachment with its own `core.files` row that shares the immutable blob, and
    records the variant in `helpdesk.ticket_attachments` (`document_id`, `document_revision`,

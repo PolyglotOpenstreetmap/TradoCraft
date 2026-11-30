@@ -423,6 +423,18 @@ async fn queue(
     if !valid_address(&address) || automated(&address) {
         return Ok(false);
     }
+    let latest_inbound_is_automatic: Option<bool> = sqlx::query_scalar(
+        "SELECT auto_submitted FROM helpdesk.articles
+         WHERE ticket_id = $1 AND company_id = $2 AND kind = 'email_in'
+         ORDER BY created_at DESC, id DESC LIMIT 1",
+    )
+    .bind(t.id)
+    .bind(t.company_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    if latest_inbound_is_automatic == Some(true) {
+        return Ok(false);
+    }
     // Held until the transaction ends, so the count, the claim and the enqueue of concurrent
     // notices to the same address run one after another.
     sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
@@ -489,7 +501,7 @@ async fn queue(
     } else {
         breach_mail(&notice)
     };
-    mail::enqueue(conn, t.company_id, &address, &subject, &body).await?;
+    mail::enqueue_automatic(conn, t.company_id, &address, &subject, &body).await?;
     audit::record_system(
         conn,
         t.company_id,

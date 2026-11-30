@@ -466,8 +466,19 @@ pub async fn run(
     ticket_id: Uuid,
     trigger: &str,
 ) -> AppResult<Vec<RuleOutcome>> {
-    let outcomes = run_rules(conn, company_id, ticket_id, trigger).await?;
-    if trigger == "created" {
+    run_with_mail_policy(conn, company_id, ticket_id, trigger, true).await
+}
+
+/// Applies ticket rules to machine-generated inbound messages without mailing in response.
+pub(crate) async fn run_with_mail_policy(
+    conn: &mut PgConnection,
+    company_id: Uuid,
+    ticket_id: Uuid,
+    trigger: &str,
+    allow_mail: bool,
+) -> AppResult<Vec<RuleOutcome>> {
+    let outcomes = run_rules(conn, company_id, ticket_id, trigger, allow_mail).await?;
+    if allow_mail && trigger == "created" {
         crate::sla_notice::acknowledge(conn, company_id, ticket_id).await?;
     }
     Ok(outcomes)
@@ -478,6 +489,7 @@ async fn run_rules(
     company_id: Uuid,
     ticket_id: Uuid,
     trigger: &str,
+    allow_mail: bool,
 ) -> AppResult<Vec<RuleOutcome>> {
     let rules = load_rules(conn, company_id).await?;
     if !rules.iter().any(|r| r.active && r.trigger == trigger) {
@@ -513,6 +525,9 @@ async fn run_rules(
     }
     if sla_changed {
         crate::sla::sync(conn, ticket_id).await?;
+    }
+    if !allow_mail {
+        return Ok(outcomes);
     }
     // Mail last, so it describes the ticket as the rules left it. The loop guard keeps a rule from
     // mailing the same ticket again within its period (ADR 0063).

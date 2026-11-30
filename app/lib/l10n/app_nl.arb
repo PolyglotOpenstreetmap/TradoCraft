@@ -3900,6 +3900,7 @@
   "documentProductCodes": "Productcodes (gescheiden door komma’s)",
   "documentUpload": "Pdf uploaden",
   "documentPublish": "Revisie publiceren",
+  "documentShareInHelpdesk": "Toestaan in antwoorden aan klanten",
   "documentRevision": "Revisie {revision}",
   "documentDraft": "Concept",
   "documentDownload": "Pdf downloaden",

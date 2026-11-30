@@ -42,6 +42,7 @@ struct Document {
 struct Pdf {
     revision: i32,
     published: bool,
+    customer_shareable: bool,
     language: String,
     filename: String,
 }
@@ -55,6 +56,7 @@ struct DocumentDetail {
 #[derive(Deserialize, IntoParams)]
 struct Search {
     q: Option<String>,
+    customer_shareable: Option<bool>,
 }
 
 #[utoipa::path(get, path = "/kb/documents", tag = "kb", operation_id = "list_kb_documents", params(Search), responses((status = 200, body = Vec<Document>)))]
@@ -69,10 +71,15 @@ async fn list(
          FROM kb.documents d WHERE company_id = $1
            AND ($2 OR EXISTS (SELECT 1 FROM kb.document_revisions r WHERE r.document_id = d.id AND r.published_at IS NOT NULL))
            AND strpos(lower(concat_ws(' ', title, array_to_string(keywords, ' '), array_to_string(product_codes, ' '))), lower($3)) > 0
+           AND (NOT $4 OR EXISTS (
+               SELECT 1 FROM kb.document_revisions r
+               WHERE r.document_id = d.id AND r.customer_shareable
+           ))
          ORDER BY lower(title), id LIMIT 100",
     )
     .bind(user.company_id).bind(user.can(Permission::KbAdmin))
     .bind(search.q.as_deref().unwrap_or_default().trim())
+    .bind(search.customer_shareable.unwrap_or_default())
     .fetch_all(&state.db).await?))
 }
 
@@ -129,7 +136,7 @@ async fn detail(
     ).bind(user.company_id).bind(id).fetch_optional(&state.db).await?.ok_or(AppError::NotFound("document"))?;
     let publisher = user.can(Permission::KbAdmin);
     let pdfs: Vec<Pdf> = sqlx::query_as(
-        "SELECT p.revision, r.published_at IS NOT NULL AS published, p.language, f.filename
+        "SELECT p.revision, r.published_at IS NOT NULL AS published, r.customer_shareable, p.language, f.filename
          FROM kb.document_pdfs p JOIN kb.document_revisions r USING (document_id, revision)
          JOIN core.files f ON f.id = p.file_id AND f.company_id = $2
          WHERE p.document_id = $1 AND ($3 OR r.published_at IS NOT NULL)
@@ -255,6 +262,41 @@ async fn publish(
     Ok(StatusCode::NO_CONTENT)
 }
 
+#[derive(Deserialize, ToSchema)]
+struct CustomerSharingInput {
+    customer_shareable: bool,
+}
+
+#[utoipa::path(put, path = "/kb/documents/{id}/revisions/{revision}/customer-sharing", tag = "kb",
+    operation_id = "set_kb_document_customer_sharing",
+    params(("id" = Uuid, Path), ("revision" = i32, Path)),
+    request_body = CustomerSharingInput, responses((status = 204), (status = 404)))]
+async fn set_customer_sharing(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path((id, revision)): Path<(Uuid, i32)>,
+    Json(input): Json<CustomerSharingInput>,
+) -> AppResult<StatusCode> {
+    user.require(Permission::KbAdmin)?;
+    let result = sqlx::query(
+        "UPDATE kb.document_revisions r
+         SET customer_shareable = $4
+         FROM kb.documents d
+         WHERE d.id = r.document_id AND d.company_id = $1 AND d.id = $2
+           AND r.revision = $3 AND r.published_at IS NOT NULL",
+    )
+    .bind(user.company_id)
+    .bind(id)
+    .bind(revision)
+    .bind(input.customer_shareable)
+    .execute(&state.db)
+    .await?;
+    if result.rows_affected() == 0 {
+        return Err(AppError::NotFound("published document revision"));
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
 #[utoipa::path(get, path = "/kb/documents/{id}/revisions/{revision}/{language}", tag = "kb", operation_id = "download_kb_document_pdf",
     params(("id" = Uuid, Path), ("revision" = i32, Path), ("language" = String, Path)),
     responses((status = 200, content_type = "application/pdf")))]
@@ -297,5 +339,6 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(detail))
         .routes(routes!(upload).layer(DefaultBodyLimit::max(MAX_FILE_BYTES)))
         .routes(routes!(publish))
+        .routes(routes!(set_customer_sharing))
         .routes(routes!(download))
 }

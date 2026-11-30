@@ -128,9 +128,15 @@ class _KbClient implements KbClient {
   }
 
   @override
-  Future<List<Document>> listKbDocuments({String? q}) async {
+  Future<List<Document>> listKbDocuments({
+    String? q,
+    bool? customerShareable,
+  }) async {
     final _extra = <String, dynamic>{};
-    final queryParameters = <String, dynamic>{r'q': q};
+    final queryParameters = <String, dynamic>{
+      r'q': q,
+      r'customer_shareable': customerShareable,
+    };
     queryParameters.removeWhere((k, v) => v == null);
     final _headers = <String, dynamic>{};
     const Map<String, dynamic>? _data = null;
@@ -247,6 +253,30 @@ class _KbClient implements KbClient {
           .compose(
             _dio.options,
             '/api/v1/kb/documents/${id}/publish',
+            queryParameters: queryParameters,
+            data: _data,
+          )
+          .copyWith(baseUrl: _combineBaseUrls(_dio.options.baseUrl, baseUrl)),
+    );
+    await _dio.fetch<void>(_options);
+  }
+
+  @override
+  Future<void> setKbDocumentCustomerSharing({
+    required String id,
+    required int revision,
+    required CustomerSharingInput body,
+  }) async {
+    final _extra = <String, dynamic>{};
+    final queryParameters = <String, dynamic>{};
+    final _headers = <String, dynamic>{};
+    final _data = <String, dynamic>{};
+    _data.addAll(body.toJson());
+    final _options = _setStreamType<void>(
+      Options(method: 'PUT', headers: _headers, extra: _extra)
+          .compose(
+            _dio.options,
+            '/api/v1/kb/documents/${id}/revisions/${revision}/customer-sharing',
             queryParameters: queryParameters,
             data: _data,
           )

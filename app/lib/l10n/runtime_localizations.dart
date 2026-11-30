@@ -10400,6 +10400,9 @@ class RuntimeAppLocalizations extends AppLocalizations {
   String get documentPublish => _m('documentPublish', const {}) ?? this.base.documentPublish;
 
   @override
+  String get documentShareInHelpdesk => _m('documentShareInHelpdesk', const {}) ?? this.base.documentShareInHelpdesk;
+
+  @override
   String documentRevision(int revision) =>
       _m('documentRevision', {'revision': revision}) ?? this.base.documentRevision(revision);
 
@@ -14604,6 +14607,7 @@ const runtimeMessageKeys = <String>[
   'documentProductCodes',
   'documentUpload',
   'documentPublish',
+  'documentShareInHelpdesk',
   'documentRevision',
   'documentDraft',
   'documentDownload',
