@@ -898,10 +898,10 @@ async fn list_jobs(
 ) -> AppResult<Json<ImportJobPage>> {
     admin(&user)?;
     let status = p.status.as_deref().map(str::trim).filter(|s| !s.is_empty());
-    if let Some(s) = status {
-        if !STATUSES.contains(&s) {
-            return Err(AppError::Validation(format!("unknown status '{s}'")));
-        }
+    if let Some(s) = status
+        && !STATUSES.contains(&s)
+    {
+        return Err(AppError::Validation(format!("unknown status '{s}'")));
     }
     let items = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "{} WHERE j.company_id = $1 AND ($2::text IS NULL OR j.status = $2)

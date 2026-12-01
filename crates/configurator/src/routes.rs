@@ -584,10 +584,10 @@ fn check_env(
             }
             names.insert("group_name".into(), Type::Str);
             names.insert("groups".into(), Type::List(Box::new(Type::Record(None))));
-            if def.item_tables.len() == 1 {
-                if let Some(t) = names.get(&def.item_tables[0].name).cloned() {
-                    names.insert("items".into(), t);
-                }
+            if def.item_tables.len() == 1
+                && let Some(t) = names.get(&def.item_tables[0].name).cloned()
+            {
+                names.insert("items".into(), t);
             }
         }
     }

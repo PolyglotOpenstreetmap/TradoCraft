@@ -274,10 +274,10 @@ impl ProductInput {
             // The column keeps four decimals: more would be rounded, to nothing for 0.00004.
             out.push("order_multiple has at most 4 decimals".to_string());
         }
-        if let (Some(min), Some(max)) = (self.reorder_min, self.reorder_max) {
-            if max < min {
-                out.push("reorder_max must be at least reorder_min".to_string());
-            }
+        if let (Some(min), Some(max)) = (self.reorder_min, self.reorder_max)
+            && max < min
+        {
+            out.push("reorder_max must be at least reorder_min".to_string());
         }
         if self.lead_time_days.is_some_and(|d| d < 0) {
             out.push("lead_time_days cannot be negative".to_string());
@@ -1128,13 +1128,14 @@ impl PriceZoneInput {
         if self.name.is_empty() {
             return Err(AppError::Validation("name is required".into()));
         }
-        if let Some(m) = self.default_multiplier {
-            if m <= Decimal::ZERO || m.normalize().scale() > 4 || m > Decimal::new(9_999_999_999, 4)
-            {
-                return Err(AppError::Validation(
-                    "default_multiplier must be positive and fit NUMERIC(10, 4)".into(),
-                ));
-            }
+        if let Some(m) = self.default_multiplier
+            && (m <= Decimal::ZERO
+                || m.normalize().scale() > 4
+                || m > Decimal::new(9_999_999_999, 4))
+        {
+            return Err(AppError::Validation(
+                "default_multiplier must be positive and fit NUMERIC(10, 4)".into(),
+            ));
         }
         if let Some(ref r) = self.default_rounding {
             let trimmed = r.trim();

@@ -373,13 +373,13 @@ async fn list_entries(
 ) -> AppResult<Json<Vec<EntrySummary>>> {
     user.require(Permission::KbRead)?;
     for (v, allowed) in [(&p.visibility, &VISIBILITIES), (&p.status, &STATUSES)] {
-        if let Some(v) = v {
-            if !allowed.contains(&v.as_str()) {
-                return Err(AppError::Validation(format!(
-                    "filter value must be one of {}",
-                    allowed.join(", ")
-                )));
-            }
+        if let Some(v) = v
+            && !allowed.contains(&v.as_str())
+        {
+            return Err(AppError::Validation(format!(
+                "filter value must be one of {}",
+                allowed.join(", ")
+            )));
         }
     }
     let mut conn = state.db.acquire().await?;
@@ -637,10 +637,11 @@ async fn snapshot(
     .bind(entry_id)
     .fetch_optional(&mut *conn)
     .await?;
-    if let Some((v, t)) = &last {
-        if !force && *t == texts {
-            return Ok(*v);
-        }
+    if let Some((v, t)) = &last
+        && !force
+        && *t == texts
+    {
+        return Ok(*v);
     }
     let next = last.map(|(v, _)| v).unwrap_or(0) + 1;
     sqlx::query(

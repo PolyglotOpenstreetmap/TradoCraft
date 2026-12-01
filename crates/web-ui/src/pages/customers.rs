@@ -345,10 +345,10 @@ pub fn CustomersPage() -> impl IntoView {
                 ctx,
                 move |c| async move { c.customer_groups(&gparams).await },
                 move |res| {
-                    if groups_guard.is_current(gtoken) {
-                        if let Ok(page) = res {
-                            crate::components::async_ops::set_alive(groups, page.groups);
-                        }
+                    if groups_guard.is_current(gtoken)
+                        && let Ok(page) = res
+                    {
+                        crate::components::async_ops::set_alive(groups, page.groups);
                     }
                 },
             );
@@ -686,7 +686,7 @@ pub fn CustomersPage() -> impl IntoView {
                         </div>
                     </div>
 
-                    {move || active_tab_id.get().map(|current_tab_id| {
+                    {move || active_tab_id.get().map(move |current_tab_id| {
                         let tab_id_for_submit = current_tab_id.clone();
                         let tab_id_for_cancel = current_tab_id.clone();
                         let tab_id_for_header = current_tab_id.clone();
@@ -1069,7 +1069,7 @@ fn customer_select_field(
     options: &'static [(&'static str, &'static str)],
     get: fn(&CustomerTab) -> String,
     set: fn(&mut CustomerTab, String),
-) -> impl IntoView {
+) -> impl IntoView + use<> {
     let tabs = *tabs;
     let tid_read = tab_id.to_string();
     let tid_write = tab_id.to_string();
@@ -1107,7 +1107,7 @@ fn customer_text_field(
     span_two: bool,
     get: fn(&CustomerTab) -> String,
     set: fn(&mut CustomerTab, String),
-) -> impl IntoView {
+) -> impl IntoView + use<> {
     let tabs = *tabs;
     let tid_read = tab_id.to_string();
     let tid_write = tab_id.to_string();

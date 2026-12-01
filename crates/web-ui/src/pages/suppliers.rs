@@ -318,22 +318,22 @@ impl SupplierTab {
             return Err("Unit price cannot be negative.".to_string());
         }
         let moq = parse_opt_decimal("MOQ", &self.price_moq)?;
-        if let Some(m) = moq {
-            if m <= Decimal::ZERO {
-                return Err("MOQ must be greater than zero.".to_string());
-            }
+        if let Some(m) = moq
+            && m <= Decimal::ZERO
+        {
+            return Err("MOQ must be greater than zero.".to_string());
         }
         let lead_time_days = parse_opt_i32("Lead time (days)", &self.price_lead_time_days)?;
-        if let Some(days) = lead_time_days {
-            if days < 0 {
-                return Err("Lead time (days) cannot be negative.".to_string());
-            }
+        if let Some(days) = lead_time_days
+            && days < 0
+        {
+            return Err("Lead time (days) cannot be negative.".to_string());
         }
         let currency = opt_trimmed(&self.price_currency).map(|c| c.to_ascii_uppercase());
-        if let Some(ref curr) = currency {
-            if curr.len() != 3 || !curr.chars().all(|ch| ch.is_ascii_alphabetic()) {
-                return Err("Currency must be a 3-letter ISO code (e.g. EUR).".to_string());
-            }
+        if let Some(ref curr) = currency
+            && (curr.len() != 3 || !curr.chars().all(|ch| ch.is_ascii_alphabetic()))
+        {
+            return Err("Currency must be a 3-letter ISO code (e.g. EUR).".to_string());
         }
         Ok((
             product_id,
@@ -807,7 +807,7 @@ pub fn SuppliersPage() -> impl IntoView {
                         </div>
                     </div>
 
-                    {move || active_tab_id.get().map(|current_tab_id| {
+                    {move || active_tab_id.get().map(move |current_tab_id| {
                         let tab_id_sv = StoredValue::new(current_tab_id.clone());
 
                         let on_submit = move |ev: SubmitEvent| {
@@ -1099,14 +1099,12 @@ pub fn SuppliersPage() -> impl IntoView {
                                                             if sec == DrawerSection::Products
                                                                 && !t.products_loaded
                                                                 && !t.products_loading
-                                                            {
-                                                                if let Some(sid) = t.supplier_id {
+                                                                && let Some(sid) = t.supplier_id {
                                                                     should_load = Some((t.instance_id, sid));
                                                                 }
-                                                            }
                                                         });
-                                                        if let Some((inst_id, sid)) = should_load {
-                                                            if let Some(session) = ctx.session.get_untracked() {
+                                                        if let Some((inst_id, sid)) = should_load
+                                                            && let Some(session) = ctx.session.get_untracked() {
                                                                 load_supplier_products(
                                                                     session.connection,
                                                                     tid,
@@ -1114,7 +1112,6 @@ pub fn SuppliersPage() -> impl IntoView {
                                                                     sid,
                                                                 );
                                                             }
-                                                        }
                                                     }
                                                 >
                                                     {label}
@@ -1694,7 +1691,7 @@ fn supplier_text_field(
     mark_dirty: bool,
     get: fn(&SupplierTab) -> String,
     set: fn(&mut SupplierTab, String),
-) -> impl IntoView {
+) -> impl IntoView + use<> {
     let tabs = *tabs;
     let tid_read = tab_id.to_string();
     let tid_write = tab_id.to_string();

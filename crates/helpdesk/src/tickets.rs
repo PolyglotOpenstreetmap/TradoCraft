@@ -591,16 +591,15 @@ async fn customer_language(
     customer_id: Option<Uuid>,
     company_id: Uuid,
 ) -> AppResult<String> {
-    if let Some(c) = customer_id {
-        if let Some(l) = sqlx::query_scalar::<_, String>(
+    if let Some(c) = customer_id
+        && let Some(l) = sqlx::query_scalar::<_, String>(
             "SELECT language::text FROM crm.customers WHERE id = $1",
         )
         .bind(c)
         .fetch_optional(&mut *conn)
         .await?
-        {
-            return Ok(l);
-        }
+    {
+        return Ok(l);
     }
     Ok(
         sqlx::query_scalar("SELECT default_language::text FROM core.companies WHERE id = $1")
@@ -772,12 +771,12 @@ async fn create_ticket(
         Some(c) => Some(tradocraft_crm::contacts::get_contact(&mut tx, c).await?),
         None => None,
     };
-    if let (Some(c), Some(customer)) = (&contact, input.customer_id) {
-        if c.customer_id != customer {
-            return Err(AppError::Validation(
-                "the contact does not work for this customer".into(),
-            ));
-        }
+    if let (Some(c), Some(customer)) = (&contact, input.customer_id)
+        && c.customer_id != customer
+    {
+        return Err(AppError::Validation(
+            "the contact does not work for this customer".into(),
+        ));
     }
     let customer_id = contact
         .as_ref()
@@ -1638,12 +1637,12 @@ async fn log_call(
             t
         }
         None => {
-            if let (Some(c), Some(customer)) = (&contact, input.customer_id) {
-                if c.customer_id != customer {
-                    return Err(AppError::Validation(
-                        "the contact does not work for this customer".into(),
-                    ));
-                }
+            if let (Some(c), Some(customer)) = (&contact, input.customer_id)
+                && c.customer_id != customer
+            {
+                return Err(AppError::Validation(
+                    "the contact does not work for this customer".into(),
+                ));
             }
             let customer_id = contact
                 .as_ref()

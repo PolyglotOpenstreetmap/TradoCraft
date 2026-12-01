@@ -1313,15 +1313,15 @@ async fn list_orders(
     Query(p): Query<ListParams>,
 ) -> AppResult<Json<ProductionPage>> {
     user.require(Permission::ProductionRead)?;
-    if let Some(s) = &p.status {
-        if !matches!(
+    if let Some(s) = &p.status
+        && !matches!(
             s.as_str(),
             "released" | "in_progress" | "completed" | "cancelled"
-        ) {
-            return Err(AppError::Validation(
-                "status must be released, in_progress, completed or cancelled".into(),
-            ));
-        }
+        )
+    {
+        return Err(AppError::Validation(
+            "status must be released, in_progress, completed or cancelled".into(),
+        ));
     }
     let filter = "po.company_id = $1
          AND ($2::text IS NULL OR po.status = $2)

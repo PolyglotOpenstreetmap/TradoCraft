@@ -364,10 +364,10 @@ async fn plan_one<E: Importable>(
                             key: record_key,
                         },
                     )) => {
-                        if refs.by_ref {
-                            if let Some(k) = record_key {
-                                key = k.clone();
-                            }
+                        if refs.by_ref
+                            && let Some(k) = record_key
+                        {
+                            key = k.clone();
                         }
                         named = Some((rk, *id, record_key.clone()));
                     }
@@ -399,32 +399,32 @@ async fn plan_one<E: Importable>(
         return Ok(());
     }
     let current = stored.get(&key);
-    if let Some((rk, id, record_key)) = &named {
-        if current.map(E::stored_id) != Some(*id) {
-            if record_key.as_ref() == Some(&key) {
-                // Matched by the reference, but the record was renamed after it was looked up:
-                // plan again against the committed data.
-                return Err(AppError::Conflict(format!(
-                    "{} {} changed while it was imported",
-                    E::AUDIT_ENTITY,
-                    shown_key(&key, E::KEY_COLUMNS.len())
-                )));
-            }
-            let owner = record_key
-                .as_deref()
-                .map(|k| format!(" ({})", shown_key(k, E::KEY_COLUMNS.len())))
-                .unwrap_or_default();
-            cells.error(
-                Some(EXTERNAL_ID),
-                format!(
-                    "{EXTERNAL_ID} {} of {} already belongs to another {}{owner}",
-                    rk.1,
-                    rk.0,
-                    E::AUDIT_ENTITY
-                ),
-            );
-            return Ok(());
+    if let Some((rk, id, record_key)) = &named
+        && current.map(E::stored_id) != Some(*id)
+    {
+        if record_key.as_ref() == Some(&key) {
+            // Matched by the reference, but the record was renamed after it was looked up:
+            // plan again against the committed data.
+            return Err(AppError::Conflict(format!(
+                "{} {} changed while it was imported",
+                E::AUDIT_ENTITY,
+                shown_key(&key, E::KEY_COLUMNS.len())
+            )));
         }
+        let owner = record_key
+            .as_deref()
+            .map(|k| format!(" ({})", shown_key(k, E::KEY_COLUMNS.len())))
+            .unwrap_or_default();
+        cells.error(
+            Some(EXTERNAL_ID),
+            format!(
+                "{EXTERNAL_ID} {} of {} already belongs to another {}{owner}",
+                rk.1,
+                rk.0,
+                E::AUDIT_ENTITY
+            ),
+        );
+        return Ok(());
     }
     let change = E::plan_row(conn, user, context, &key, current, row, &mut cells).await?;
     if cells.error_count() > before {

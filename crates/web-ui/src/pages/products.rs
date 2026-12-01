@@ -631,7 +631,7 @@ pub fn ProductsPage() -> impl IntoView {
                         </div>
                     </div>
 
-                    {move || active_tab_id.get().map(|current_tab_id| {
+                    {move || active_tab_id.get().map(move |current_tab_id| {
                         let tab_id_for_submit = current_tab_id.clone();
                         let tab_id_for_cancel = current_tab_id.clone();
                         let tab_id_for_header = current_tab_id.clone();
@@ -920,7 +920,7 @@ fn product_select_field(
     options: &'static [(&'static str, &'static str)],
     get: fn(&ProductTab) -> String,
     set: fn(&mut ProductTab, String),
-) -> impl IntoView {
+) -> impl IntoView + use<> {
     let tabs = *tabs;
     let tid_read = tab_id.to_string();
     let tid_write = tab_id.to_string();
@@ -958,7 +958,7 @@ fn product_text_field(
     span_two: bool,
     get: fn(&ProductTab) -> String,
     set: fn(&mut ProductTab, String),
-) -> impl IntoView {
+) -> impl IntoView + use<> {
     let tabs = *tabs;
     let tid_read = tab_id.to_string();
     let tid_write = tab_id.to_string();
@@ -996,7 +996,7 @@ fn product_checkbox(
     target: &'static str,
     get: fn(&ProductTab) -> bool,
     set: fn(&mut ProductTab, bool),
-) -> impl IntoView {
+) -> impl IntoView + use<> {
     let tabs = *tabs;
     let tid_read = tab_id.to_string();
     let tid_write = tab_id.to_string();

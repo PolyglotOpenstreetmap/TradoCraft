@@ -92,12 +92,12 @@ impl WorkCentreInput {
                 "capacity must be between 1 and 1000".into(),
             ));
         }
-        if let Some(rate) = self.cost_per_hour {
-            if rate < Decimal::ZERO || rate.round_dp(4) != rate {
-                return Err(AppError::Validation(
-                    "the cost per hour must be 0 or more, with at most 4 decimals".into(),
-                ));
-            }
+        if let Some(rate) = self.cost_per_hour
+            && (rate < Decimal::ZERO || rate.round_dp(4) != rate)
+        {
+            return Err(AppError::Validation(
+                "the cost per hour must be 0 or more, with at most 4 decimals".into(),
+            ));
         }
         Ok(())
     }

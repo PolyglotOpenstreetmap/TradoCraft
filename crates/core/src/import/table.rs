@@ -167,10 +167,10 @@ pub fn bind_with_values(
         let mut rendered = HashMap::new();
         for (field, value) in fields.iter().zip(r.cells) {
             let Some(field) = field else { continue };
-            if !matches!(value, CellValue::Empty | CellValue::Text(_)) {
-                if let Some(text) = value.render() {
-                    rendered.insert(field.clone(), text);
-                }
+            if !matches!(value, CellValue::Empty | CellValue::Text(_))
+                && let Some(text) = value.render()
+            {
+                rendered.insert(field.clone(), text);
             }
             cells.insert(field.clone(), value);
         }

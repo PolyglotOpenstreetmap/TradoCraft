@@ -92,23 +92,24 @@ fn strip_inline(s: &str) -> String {
     let mut i = 0;
     while i < chars.len() {
         let c = chars[i];
-        if c == '!' && chars.get(i + 1) == Some(&'[') {
-            if let Some((_, _, end)) = link_at(&chars, i + 1) {
-                i = end;
-                continue;
-            }
+        if c == '!'
+            && chars.get(i + 1) == Some(&'[')
+            && let Some((_, _, end)) = link_at(&chars, i + 1)
+        {
+            i = end;
+            continue;
         }
-        if c == '[' {
-            if let Some((label, url, end)) = link_at(&chars, i) {
-                out.push_str(&strip_inline(&label));
-                if !url.starts_with("image:") && !label.trim().is_empty() && label.trim() != url {
-                    out.push_str(&format!(" ({url})"));
-                } else if label.trim().is_empty() {
-                    out.push_str(&url);
-                }
-                i = end;
-                continue;
+        if c == '['
+            && let Some((label, url, end)) = link_at(&chars, i)
+        {
+            out.push_str(&strip_inline(&label));
+            if !url.starts_with("image:") && !label.trim().is_empty() && label.trim() != url {
+                out.push_str(&format!(" ({url})"));
+            } else if label.trim().is_empty() {
+                out.push_str(&url);
             }
+            i = end;
+            continue;
         }
         if matches!(c, '*' | '`') || (c == '_' && is_marker(&chars, i)) {
             i += 1;

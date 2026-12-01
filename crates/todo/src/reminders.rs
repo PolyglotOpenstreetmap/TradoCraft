@@ -180,10 +180,10 @@ pub async fn send_due_reminders(db: &PgPool) -> AppResult<usize> {
             };
             body.push_str(&format!("- {} ({when})", d.title));
             let kind = d.link_kind.as_deref().and_then(TodoLinkKind::parse);
-            if link_readable(&user, kind, d.link_id, &jobs) {
-                if let Some(label) = d.link_label.as_deref().filter(|l| !l.is_empty()) {
-                    body.push_str(&format!(" - {}: {label}", t.about));
-                }
+            if link_readable(&user, kind, d.link_id, &jobs)
+                && let Some(label) = d.link_label.as_deref().filter(|l| !l.is_empty())
+            {
+                body.push_str(&format!(" - {}: {label}", t.about));
             }
             body.push('\n');
         }

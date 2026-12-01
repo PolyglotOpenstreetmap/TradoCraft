@@ -88,12 +88,12 @@ async fn put_preferences(
     user: CurrentUser,
     Json(input): Json<UserPreferences>,
 ) -> AppResult<Json<UserPreferences>> {
-    if let Some(m) = input.autosave_minutes {
-        if !(0..=120).contains(&m) {
-            return Err(AppError::Validation(
-                "autosave_minutes must be between 0 and 120".into(),
-            ));
-        }
+    if let Some(m) = input.autosave_minutes
+        && !(0..=120).contains(&m)
+    {
+        return Err(AppError::Validation(
+            "autosave_minutes must be between 0 and 120".into(),
+        ));
     }
     let mut cleaned = BTreeMap::new();
     for (action, mut binding) in input.shortcuts {

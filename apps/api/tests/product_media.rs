@@ -348,12 +348,12 @@ fn has_image(pdf: &[u8]) -> bool {
             .arg(&path)
             .output();
         let _ = std::fs::remove_file(&path);
-        if let Ok(out) = out {
-            if out.status.success() {
-                return String::from_utf8_lossy(&out.stdout)
-                    .lines()
-                    .any(|l| l.contains(" image "));
-            }
+        if let Ok(out) = out
+            && out.status.success()
+        {
+            return String::from_utf8_lossy(&out.stdout)
+                .lines()
+                .any(|l| l.contains(" image "));
         }
     }
     pdf.windows(15).any(|w| w == b"/Subtype /Image")

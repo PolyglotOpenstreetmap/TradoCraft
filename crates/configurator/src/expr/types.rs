@@ -493,15 +493,14 @@ impl Checker<'_> {
             let mapped = args
                 .get(1)
                 .map(|f| self.lambda(f, std::slice::from_ref(&el)));
-            if matches!(name, "count" | "any" | "all" | "filter" | "first") {
-                if let Some(t) = &mapped {
-                    if !t.boolish() {
-                        self.error(
-                            format!("the condition must be a yes/no value, found {t}"),
-                            &args[1],
-                        );
-                    }
-                }
+            if matches!(name, "count" | "any" | "all" | "filter" | "first")
+                && let Some(t) = &mapped
+                && !t.boolish()
+            {
+                self.error(
+                    format!("the condition must be a yes/no value, found {t}"),
+                    &args[1],
+                );
             }
             let m = mapped.clone().unwrap_or_else(|| el.clone());
             return match name {
@@ -606,10 +605,10 @@ impl Checker<'_> {
 
     /// A literal pattern is compiled once here, so a typo is reported while editing.
     fn check_pattern(&mut self, a: &Expr) {
-        if let ExprKind::Lit(Value::Str(p)) = &a.kind {
-            if let Err(e) = regex::RegexBuilder::new(p).size_limit(1 << 20).build() {
-                self.error(format!("invalid pattern: {e}"), a);
-            }
+        if let ExprKind::Lit(Value::Str(p)) = &a.kind
+            && let Err(e) = regex::RegexBuilder::new(p).size_limit(1 << 20).build()
+        {
+            self.error(format!("invalid pattern: {e}"), a);
         }
     }
 }

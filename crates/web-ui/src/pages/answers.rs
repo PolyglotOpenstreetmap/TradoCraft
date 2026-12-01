@@ -248,10 +248,10 @@ pub fn AnswersPage() -> impl IntoView {
         if let Ok(client) = client.as_ref().map(Clone::clone) {
             spawn_local(async move {
                 let ph = client.list_prepared_answer_placeholders().await;
-                if fetch_generation.try_get_value() == Some(req_gen) {
-                    if let Ok(ph) = ph {
-                        placeholders.set(ph);
-                    }
+                if fetch_generation.try_get_value() == Some(req_gen)
+                    && let Ok(ph) = ph
+                {
+                    placeholders.set(ph);
                 }
             });
         }

@@ -21,13 +21,13 @@ pub fn Modal(
     let dialog_ref = NodeRef::<leptos::html::Dialog>::new();
 
     Effect::new(move |_| {
-        if open.get() {
-            if let Some(el) = dialog_ref.get() {
-                #[cfg(target_arch = "wasm32")]
-                let _ = el.show_modal();
-                #[cfg(not(target_arch = "wasm32"))]
-                let _ = el;
-            }
+        if open.get()
+            && let Some(el) = dialog_ref.get()
+        {
+            #[cfg(target_arch = "wasm32")]
+            let _ = el.show_modal();
+            #[cfg(not(target_arch = "wasm32"))]
+            let _ = el;
         }
     });
 

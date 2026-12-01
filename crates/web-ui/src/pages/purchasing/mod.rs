@@ -256,11 +256,10 @@ pub fn PoLinesEditor(
                                         let qty = if sp.moq > Decimal::ZERO { sp.moq } else { Decimal::ONE };
                                         draft.quantity.set(qty.normalize().to_string());
                                     }
-                                } else if draft.unit_price.get_untracked().trim().is_empty() {
-                                    if let Some(cost) = prod.standard_cost {
+                                } else if draft.unit_price.get_untracked().trim().is_empty()
+                                    && let Some(cost) = prod.standard_cost {
                                         draft.unit_price.set(cost.normalize().to_string());
                                     }
-                                }
                             }
                         });
                         view! {

@@ -672,10 +672,10 @@ async fn list_product_relations(
     Query(p): Query<RelationParams>,
 ) -> AppResult<Json<Vec<ProductRelation>>> {
     user.require(Permission::ProductsRead)?;
-    if let Some(k) = &p.kind {
-        if !KINDS.contains(&k.as_str()) {
-            return Err(AppError::Validation(format!("unknown kind {k}")));
-        }
+    if let Some(k) = &p.kind
+        && !KINDS.contains(&k.as_str())
+    {
+        return Err(AppError::Validation(format!("unknown kind {k}")));
     }
     Ok(Json(
         sqlx::query_as(sqlx::AssertSqlSafe(format!(

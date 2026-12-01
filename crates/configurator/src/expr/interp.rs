@@ -359,10 +359,10 @@ impl<'a> Interp<'a> {
                 }))
             }
             BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::Rem => {
-                if op == BinOp::Add {
-                    if let (Value::Str(x), Value::Str(y)) = (&l, &r) {
-                        return Ok(Value::Str(format!("{x}{y}")));
-                    }
+                if op == BinOp::Add
+                    && let (Value::Str(x), Value::Str(y)) = (&l, &r)
+                {
+                    return Ok(Value::Str(format!("{x}{y}")));
                 }
                 if let (Value::Int(x), Value::Int(y)) = (&l, &r) {
                     let (x, y) = (*x, *y);
@@ -557,10 +557,10 @@ impl<'a> Interp<'a> {
                     _ => RoundingStrategy::MidpointAwayFromZero,
                 };
                 let r = x.round_dp_with_strategy(dp as u32, strategy);
-                if dp == 0 {
-                    if let Some(i) = r.to_i64() {
-                        return Ok(Value::Int(i));
-                    }
+                if dp == 0
+                    && let Some(i) = r.to_i64()
+                {
+                    return Ok(Value::Int(i));
                 }
                 Ok(Value::Dec(r))
             }

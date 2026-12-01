@@ -320,10 +320,10 @@ async fn list_repairs(
         None => None,
     };
     let status = p.status.as_deref().filter(|s| *s != "all");
-    if let Some(s) = status {
-        if s != "open" {
-            check_one_of("status", s, &workflow::STATUSES)?;
-        }
+    if let Some(s) = status
+        && s != "open"
+    {
+        check_one_of("status", s, &workflow::STATUSES)?;
     }
     let filter = "WHERE r.company_id = $1
         AND ($2::text IS NULL OR lower(r.number) LIKE $2 OR lower(c.name) LIKE $2 OR lower(r.serial_number) LIKE $2
@@ -806,12 +806,12 @@ async fn route_repair(
         Some(false) => return Err(AppError::Validation("this department is not active".into())),
         Some(true) => {}
     }
-    if let Some(u) = input.assigned_user_id {
-        if !departments::is_member(&mut tx, input.department_id, u).await? {
-            return Err(AppError::Validation(
-                "that colleague does not work in this department".into(),
-            ));
-        }
+    if let Some(u) = input.assigned_user_id
+        && !departments::is_member(&mut tx, input.department_id, u).await?
+    {
+        return Err(AppError::Validation(
+            "that colleague does not work in this department".into(),
+        ));
     }
     sqlx::query(
         "UPDATE repairs.repairs SET status = 'routed', department_id = $2, assigned_user_id = $3, updated_at = now() WHERE id = $1",

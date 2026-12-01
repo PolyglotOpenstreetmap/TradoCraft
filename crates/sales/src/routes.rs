@@ -54,11 +54,12 @@ async fn preview(
         input.building_construction_year,
         input.clear_building_construction_year,
     )?;
-    if building_year.is_none() && input.clear_building_construction_year != Some(true) {
-        if let Some(opp_id) = input.opportunity_id {
-            building_year =
-                service::opportunity_building_year(&mut conn, user.company_id, opp_id).await?;
-        }
+    if building_year.is_none()
+        && input.clear_building_construction_year != Some(true)
+        && let Some(opp_id) = input.opportunity_id
+    {
+        building_year =
+            service::opportunity_building_year(&mut conn, user.company_id, opp_id).await?;
     }
     let price_ctx = service::PriceContext {
         quote_date,

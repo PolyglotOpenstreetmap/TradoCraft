@@ -636,9 +636,8 @@ fn ItemTable(table: Value, editors: RunnerFields) -> impl IntoView {
                             <button type="button" class="tc-btn" disabled={move || count() <= minimum}
                                 on:click=move |_| editors.inputs.update(|inputs| {
                                     let table = key.get_value();
-                                    if let Some(rows) = inputs.items.get_mut(&table) {
-                                        if row < rows.len() { rows.remove(row); }
-                                    }
+                                    if let Some(rows) = inputs.items.get_mut(&table)
+                                        && row < rows.len() { rows.remove(row); }
                                     inputs.pins.retain_mut(|pin| {
                                         if pin.table.as_deref() != Some(&table) { return true; }
                                         match pin.row {

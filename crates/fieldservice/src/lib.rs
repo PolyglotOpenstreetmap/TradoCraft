@@ -613,10 +613,10 @@ impl JobInput {
                 "give both latitude and longitude".into(),
             ));
         }
-        if let (Some(a), Some(b)) = (self.scheduled_start, self.scheduled_end) {
-            if b < a {
-                return Err(AppError::Validation("the job ends before it starts".into()));
-            }
+        if let (Some(a), Some(b)) = (self.scheduled_start, self.scheduled_end)
+            && b < a
+        {
+            return Err(AppError::Validation("the job ends before it starts".into()));
         }
         Ok(())
     }

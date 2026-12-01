@@ -79,10 +79,10 @@ pub fn build_rebate_input(
     let target = Uuid::parse_str(target_id.trim())
         .map_err(|_| "A valid product or family ID is required.".to_string())?;
     let (valid_from, valid_to) = (parse_opt_date(from)?, parse_opt_date(to)?);
-    if let (Some(f), Some(t)) = (valid_from, valid_to) {
-        if t < f {
-            return Err("Valid-to must not be before valid-from.".into());
-        }
+    if let (Some(f), Some(t)) = (valid_from, valid_to)
+        && t < f
+    {
+        return Err("Valid-to must not be before valid-from.".into());
     }
     let is_family = scope == "family";
     Ok(RebateInput {
@@ -120,10 +120,10 @@ pub fn CustomerSubPanels(customer: Customer) -> impl IntoView {
             ctx,
             move |c| async move { c.get_customer_counts(cid).await },
             move |res| {
-                if counts_guard.is_current(token) {
-                    if let Ok(v) = res {
-                        set_alive(counts, Some(v));
-                    }
+                if counts_guard.is_current(token)
+                    && let Ok(v) = res
+                {
+                    set_alive(counts, Some(v));
                 }
             },
         );

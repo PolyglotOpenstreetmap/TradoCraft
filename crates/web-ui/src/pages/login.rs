@@ -82,10 +82,10 @@ pub fn LoginPage() -> impl IntoView {
         let active = Arc::clone(&active);
         if !resolved_probe.is_empty() {
             spawn_local(async move {
-                if let Ok(status) = Client::new(resolved_probe).setup_status().await {
-                    if active.load(Ordering::Acquire) {
-                        let _ = set_alive(needs_setup, status.needs_setup);
-                    }
+                if let Ok(status) = Client::new(resolved_probe).setup_status().await
+                    && active.load(Ordering::Acquire)
+                {
+                    let _ = set_alive(needs_setup, status.needs_setup);
                 }
             });
         }

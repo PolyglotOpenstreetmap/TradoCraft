@@ -128,10 +128,10 @@ pub fn RepairIntakePage() -> impl IntoView {
                         let cur = selected_id.get_untracked();
                         queue_total.set(page.total);
                         queue.set(page.items);
-                        if cur.is_none() {
-                            if let Some(id) = first_id {
-                                select_package.run(id);
-                            }
+                        if cur.is_none()
+                            && let Some(id) = first_id
+                        {
+                            select_package.run(id);
                         }
                     }
                     Err(err) => {

@@ -259,10 +259,10 @@ pub fn CompanySection() -> impl IntoView {
     let saved = Memo::new(move |_| pending.get().or(company.get()).unwrap_or((true, 5)));
     let settings = Memo::new(move |_| draft.get().unwrap_or_else(|| saved.get()));
     Effect::new(move |_| {
-        if let Some(p) = pending.get() {
-            if company.get() == Some(p) {
-                pending.set(None);
-            }
+        if let Some(p) = pending.get()
+            && company.get() == Some(p)
+        {
+            pending.set(None);
         }
     });
 

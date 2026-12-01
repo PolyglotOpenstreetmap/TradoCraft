@@ -216,17 +216,18 @@ impl Importable for ZonePrices {
             }
         };
         // A price in effect is history (ADR 0012): it is never changed, as in the product form.
-        if let (Some(c), Some(price), Some(from)) = (current, unit_price, valid_from) {
-            if c.unit_price != price && from <= context.today {
-                cells.error(
-                    Some("unit_price"),
-                    format!(
-                        "the price of {} in zone {zone} is in effect since {from}; \
+        if let (Some(c), Some(price), Some(from)) = (current, unit_price, valid_from)
+            && c.unit_price != price
+            && from <= context.today
+        {
+            cells.error(
+                Some("unit_price"),
+                format!(
+                    "the price of {} in zone {zone} is in effect since {from}; \
                          add a new dated price instead",
-                        c.unit_price.normalize()
-                    ),
-                );
-            }
+                    c.unit_price.normalize()
+                ),
+            );
         }
         Ok(ZonePriceChange {
             product_id: product_id.unwrap_or_default(),

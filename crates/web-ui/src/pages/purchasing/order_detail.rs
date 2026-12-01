@@ -734,10 +734,10 @@ fn ReceiveGoodsModal(
                     if active_locs.len() == 1 {
                         let (wid, lid) = active_locs[0];
                         let _ = set_alive(location_choice, format!("{wid}|{lid}"));
-                    } else if let Some((wid, lid)) = active_locs.first().copied() {
-                        if location_choice.try_get_untracked().as_deref() == Some("") {
-                            let _ = set_alive(location_choice, format!("{wid}|{lid}"));
-                        }
+                    } else if let Some((wid, lid)) = active_locs.first().copied()
+                        && location_choice.try_get_untracked().as_deref() == Some("")
+                    {
+                        let _ = set_alive(location_choice, format!("{wid}|{lid}"));
                     }
                     let _ = set_alive(warehouses, list);
                 }

@@ -1603,13 +1603,13 @@ fn RowRulesEditor(w: Wizard, headers: Vec<String>) -> impl IntoView {
                     .await
             },
             move |result| {
-                if let Ok(values) = result {
-                    if is_current(generation, request) {
-                        set_alive(
-                            suggestions,
-                            values.values.into_iter().map(|v| v.value).collect(),
-                        );
-                    }
+                if let Ok(values) = result
+                    && is_current(generation, request)
+                {
+                    set_alive(
+                        suggestions,
+                        values.values.into_iter().map(|v| v.value).collect(),
+                    );
                 }
             },
         );
@@ -2407,10 +2407,10 @@ fn JobDetail(id: Uuid, on_close: Callback<()>, on_changed: Callback<()>) -> impl
             move |c| async move { c.cancel_import_job(id).await },
             move |res| {
                 // A 409 means the worker took it meanwhile; either way show what the job is now.
-                if let Err(err) = &res {
-                    if !set_alive(error, Some(err.user_message())) {
-                        return;
-                    }
+                if let Err(err) = &res
+                    && !set_alive(error, Some(err.user_message()))
+                {
+                    return;
                 }
                 if seq.try_get_value().is_some() {
                     load(ctx, id, job, error, seq);

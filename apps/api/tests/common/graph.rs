@@ -306,12 +306,13 @@ fn pct_decode(text: &str) -> String {
     let mut out = Vec::new();
     let mut i = 0;
     while i < bytes.len() {
-        if bytes[i] == b'%' && i + 2 < bytes.len() {
-            if let Ok(v) = u8::from_str_radix(&text[i + 1..i + 3], 16) {
-                out.push(v);
-                i += 3;
-                continue;
-            }
+        if bytes[i] == b'%'
+            && i + 2 < bytes.len()
+            && let Ok(v) = u8::from_str_radix(&text[i + 1..i + 3], 16)
+        {
+            out.push(v);
+            i += 3;
+            continue;
         }
         out.push(bytes[i]);
         i += 1;
@@ -626,10 +627,10 @@ impl State {
         let filter = q.get("$filter").cloned().unwrap_or_default();
         // `find:<folder>` fails only a search by subject in that folder (what the self-check does
         // after sending), not the query for unread mail.
-        if filter.starts_with("subject eq") {
-            if let Some(r) = self.take_fail(&format!("find:{folder_name}")) {
-                return r;
-            }
+        if filter.starts_with("subject eq")
+            && let Some(r) = self.take_fail(&format!("find:{folder_name}"))
+        {
+            return r;
         }
         if let Some(order) = q.get("$orderby") {
             let property = order.split_whitespace().next().unwrap_or_default();

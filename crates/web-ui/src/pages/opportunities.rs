@@ -312,14 +312,11 @@ fn baseline_item_editor(
             let mut attributes = payload["attributes"].take();
             if let Some(map) = attributes.as_object_mut() {
                 for def in &defs {
-                    if def.kind == DefinitionKind::Boolean {
-                        if let Some(value) = map.get_mut(&def.key) {
-                            if let Some(boolean) =
-                                value.as_str().and_then(|s| s.parse::<bool>().ok())
-                            {
-                                *value = Value::Bool(boolean);
-                            }
-                        }
+                    if def.kind == DefinitionKind::Boolean
+                        && let Some(value) = map.get_mut(&def.key)
+                        && let Some(boolean) = value.as_str().and_then(|s| s.parse::<bool>().ok())
+                    {
+                        *value = Value::Bool(boolean);
                     }
                 }
             }

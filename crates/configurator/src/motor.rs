@@ -88,17 +88,17 @@ impl MotorTables {
             }
             // A column of another type would read as an empty cell and silently weaken a rule.
             for (column, allowed) in types {
-                if let Some(c) = t.columns.iter().find(|c| c.name == *column) {
-                    if !allowed.contains(&c.column_type) {
-                        return Err(format!(
-                            "table {name}: column {column} must be of type {}",
-                            allowed
-                                .iter()
-                                .map(|a| format!("{a:?}").to_lowercase())
-                                .collect::<Vec<_>>()
-                                .join(" or ")
-                        ));
-                    }
+                if let Some(c) = t.columns.iter().find(|c| c.name == *column)
+                    && !allowed.contains(&c.column_type)
+                {
+                    return Err(format!(
+                        "table {name}: column {column} must be of type {}",
+                        allowed
+                            .iter()
+                            .map(|a| format!("{a:?}").to_lowercase())
+                            .collect::<Vec<_>>()
+                            .join(" or ")
+                    ));
                 }
             }
             CompiledTable::compile(t, name).map_err(|e| {
@@ -284,12 +284,11 @@ fn for_brand(
     if let Some(max) = field(&limit, "max_kw")
         .and_then(|v| v.as_decimal())
         .and_then(|d| d.to_f64())
+        && kw > max
     {
-        if kw > max {
-            return Err(MotorError::NotAvailableForPhases(format!(
-                "needs {kw} kW ({brand}) but {phases}-phase supply allows motors up to {max} kW"
-            )));
-        }
+        return Err(MotorError::NotAvailableForPhases(format!(
+            "needs {kw} kW ({brand}) but {phases}-phase supply allows motors up to {max} kW"
+        )));
     }
     Ok(RequiredMotor {
         kw,

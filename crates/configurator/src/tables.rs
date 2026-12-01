@@ -134,13 +134,13 @@ impl CompiledTable {
             if let Some(r) = &t.range {
                 let lo = out.get(&r.min).and_then(Value::as_decimal);
                 let hi = out.get(&r.max).and_then(Value::as_decimal);
-                if let (Some(a), Some(b)) = (lo, hi) {
-                    if a > b {
-                        err(
-                            format!("{path}.rows[{ri}]"),
-                            format!("{} is larger than {}", r.min, r.max),
-                        );
-                    }
+                if let (Some(a), Some(b)) = (lo, hi)
+                    && a > b
+                {
+                    err(
+                        format!("{path}.rows[{ri}]"),
+                        format!("{} is larger than {}", r.min, r.max),
+                    );
                 }
             }
             rows.push(out);

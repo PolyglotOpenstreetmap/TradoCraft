@@ -351,12 +351,12 @@ async fn enter_counts(
     let mut tx = state.db.begin().await?;
     let count = lock_open(&mut tx, user.company_id, id).await?;
     for e in &input.entries {
-        if let Some(q) = e.counted_quantity {
-            if q < Decimal::ZERO || q.round_dp(4) != q {
-                return Err(AppError::Validation(
-                    "counted_quantity must be 0 or more, with at most 4 decimals".into(),
-                ));
-            }
+        if let Some(q) = e.counted_quantity
+            && (q < Decimal::ZERO || q.round_dp(4) != q)
+        {
+            return Err(AppError::Validation(
+                "counted_quantity must be 0 or more, with at most 4 decimals".into(),
+            ));
         }
         if let Some(line_id) = e.line_id {
             let n = sqlx::query(

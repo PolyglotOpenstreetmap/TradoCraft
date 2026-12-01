@@ -298,10 +298,10 @@ impl QuotationTab {
         }
         let delivery_country_code =
             opt_trimmed(&self.delivery_country_code).map(|code| code.to_ascii_uppercase());
-        if let Some(ref cc) = delivery_country_code {
-            if cc.len() != 2 {
-                return Err("Delivery country must be a 2-letter ISO code (e.g. BE).".to_string());
-            }
+        if let Some(ref cc) = delivery_country_code
+            && cc.len() != 2
+        {
+            return Err("Delivery country must be a 2-letter ISO code (e.g. BE).".to_string());
         }
         let quote_date = match opt_trimmed(&self.quote_date) {
             Some(raw) => Some(
@@ -759,7 +759,7 @@ pub fn QuotationsPage() -> impl IntoView {
                         </div>
                     </div>
 
-                    {move || active_tab_id.get().map(|current_tab_id| {
+                    {move || active_tab_id.get().map(move |current_tab_id| {
                         let tab_id_sv = StoredValue::new(current_tab_id.clone());
                         let tab_id_submit = current_tab_id.clone();
                         let tab_id_send = current_tab_id.clone();
@@ -1848,7 +1848,7 @@ fn quotation_select_field(
     options: &'static [(&'static str, &'static str)],
     get: fn(&QuotationTab) -> String,
     set: fn(&mut QuotationTab, String),
-) -> impl IntoView {
+) -> impl IntoView + use<> {
     let tabs = *tabs;
     let tid_read = tab_id.to_string();
     let tid_write = tab_id.to_string();
@@ -1891,7 +1891,7 @@ fn quotation_text_field(
     span_two: bool,
     get: fn(&QuotationTab) -> String,
     set: fn(&mut QuotationTab, String),
-) -> impl IntoView {
+) -> impl IntoView + use<> {
     let tabs = *tabs;
     let tid_read = tab_id.to_string();
     let tid_write = tab_id.to_string();
@@ -1937,7 +1937,7 @@ fn quotation_text_field_always_editable(
     span_two: bool,
     get: fn(&QuotationTab) -> String,
     set: fn(&mut QuotationTab, String),
-) -> impl IntoView {
+) -> impl IntoView + use<> {
     let tabs = *tabs;
     let tid_read = tab_id.to_string();
     let tid_write = tab_id.to_string();

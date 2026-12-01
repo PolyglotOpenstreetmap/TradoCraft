@@ -84,10 +84,10 @@ pub fn flatten_groups(groups: &[PriceListGroup]) -> Vec<GroupNode> {
 }
 
 pub fn pick_label(map: &BTreeMap<String, String>, preferred_lang: &str) -> String {
-    if let Some(v) = map.get(preferred_lang) {
-        if !v.trim().is_empty() {
-            return v.clone();
-        }
+    if let Some(v) = map.get(preferred_lang)
+        && !v.trim().is_empty()
+    {
+        return v.clone();
     }
     for v in map.values() {
         if !v.trim().is_empty() {

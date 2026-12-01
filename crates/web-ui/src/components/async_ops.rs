@@ -134,10 +134,9 @@ pub fn refresh_me(ctx: AppContext) {
                         connection,
                         me: current,
                     }) = s.as_mut()
+                        && *connection == issued_by
                     {
-                        if *connection == issued_by {
-                            *current = me;
-                        }
+                        *current = me;
                     }
                 });
             }

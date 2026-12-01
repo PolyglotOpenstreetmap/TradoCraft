@@ -180,10 +180,10 @@ async fn stream_record_events(
             {
                 break;
             }
-            if let Some(event) = event {
-                if tx.send(Ok(event)).await.is_err() {
-                    break;
-                }
+            if let Some(event) = event
+                && tx.send(Ok(event)).await.is_err()
+            {
+                break;
             }
         }
     });

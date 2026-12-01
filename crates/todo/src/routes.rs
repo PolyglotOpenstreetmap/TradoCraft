@@ -392,12 +392,12 @@ fn clean_link(
         .map(str::trim)
         .filter(|l| !l.is_empty())
         .map(str::to_string);
-    if let Some(l) = &location {
-        if !l.starts_with('/') || l.starts_with("//") || l.chars().count() > MAX_LOCATION {
-            return Err(AppError::Validation(format!(
-                "the link location must be a path of the app of at most {MAX_LOCATION} characters"
-            )));
-        }
+    if let Some(l) = &location
+        && (!l.starts_with('/') || l.starts_with("//") || l.chars().count() > MAX_LOCATION)
+    {
+        return Err(AppError::Validation(format!(
+            "the link location must be a path of the app of at most {MAX_LOCATION} characters"
+        )));
     }
     Ok(Some(Link {
         kind,
@@ -1082,10 +1082,10 @@ async fn update_item(
         .execute(&mut *tx)
         .await?;
     }
-    if let Some(parent) = &new_parent {
-        if !new.done {
-            reopen_parent(&mut tx, &user, parent, id).await?;
-        }
+    if let Some(parent) = &new_parent
+        && !new.done
+    {
+        reopen_parent(&mut tx, &user, parent, id).await?;
     }
 
     let changes = Changes::new()

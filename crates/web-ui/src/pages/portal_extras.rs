@@ -242,10 +242,10 @@ pub fn PortalHelpPage() -> impl IntoView {
         let token = search_guard.bump();
         let client = portal_api_client(&portal.base_url.get_untracked(), Some(&tok));
         spawn_local(async move {
-            if let Ok(c) = client.list_portal_kb_categories(None).await {
-                if search_guard.is_current(token) {
-                    set_alive(cats, c);
-                }
+            if let Ok(c) = client.list_portal_kb_categories(None).await
+                && search_guard.is_current(token)
+            {
+                set_alive(cats, c);
             }
             let params = ListPublicKbEntriesParams {
                 q: (!q.trim().is_empty()).then_some(q),
@@ -791,11 +791,10 @@ pub fn PublicUnsubscribePage() -> impl IntoView {
                                     match res {
                                         Ok(()) => {
                                             info.update(|x| {
-                                                if let Some((t, v)) = x.as_mut() {
-                                                    if t == &tok {
+                                                if let Some((t, v)) = x.as_mut()
+                                                    && t == &tok {
                                                         v.unsubscribed = true;
                                                     }
-                                                }
                                             });
                                             fb.ok("You have been unsubscribed.");
                                         }
@@ -812,7 +811,7 @@ pub fn PublicUnsubscribePage() -> impl IntoView {
 }
 
 /// Renders KB Markdown lines safely without raw HTML, expanding `image:<id>` references using `images`.
-fn render_kb_body(body: &str, images: &[ReaderImage]) -> impl IntoView {
+fn render_kb_body(body: &str, images: &[ReaderImage]) -> impl IntoView + use<> {
     let lines: Vec<String> = body.lines().map(|l| expand_image_refs(l, images)).collect();
     view! {
         <div style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; line-height: 1.55;">

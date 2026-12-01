@@ -321,10 +321,10 @@ impl TypeEnv for DefEnv<'_> {
                 .or_else(|| match n {
                     "groups" => {
                         let mut r = self.record_of(ScopeKey::Group);
-                        if self.def.item_tables.len() == 1 {
-                            if let Some(t) = self.table_list(&self.def.item_tables[0].name) {
-                                r.insert("items".into(), t);
-                            }
+                        if self.def.item_tables.len() == 1
+                            && let Some(t) = self.table_list(&self.def.item_tables[0].name)
+                        {
+                            r.insert("items".into(), t);
                         }
                         Some(Type::List(Box::new(Type::Record(Some(r)))))
                     }
@@ -468,10 +468,10 @@ fn check_field(st: &mut State, f: &Field, path: &str) {
     not_for("family", f.family.is_some(), &[Product]);
     not_for("product_filter", f.product_filter.is_some(), &[Product]);
 
-    if let (Some(a), Some(b)) = (f.min, f.max) {
-        if a > b {
-            st.err(format!("{path}.min"), "min is larger than max");
-        }
+    if let (Some(a), Some(b)) = (f.min, f.max)
+        && a > b
+    {
+        st.err(format!("{path}.min"), "min is larger than max");
     }
     if let Some(dim) = f.dimension {
         let known: Vec<&str> = units(dim).iter().map(|(u, _)| *u).collect();
@@ -557,10 +557,10 @@ fn check_field(st: &mut State, f: &Field, path: &str) {
             }
         }
     }
-    if let Some(p) = &f.pattern {
-        if let Err(e) = regex::RegexBuilder::new(p).size_limit(1 << 20).build() {
-            st.err(format!("{path}.pattern"), format!("invalid pattern: {e}"));
-        }
+    if let Some(p) = &f.pattern
+        && let Err(e) = regex::RegexBuilder::new(p).size_limit(1 << 20).build()
+    {
+        st.err(format!("{path}.pattern"), format!("invalid pattern: {e}"));
     }
     if f.default.is_some() && f.default_expr.is_some() {
         st.err(
@@ -574,19 +574,18 @@ fn check_field(st: &mut State, f: &Field, path: &str) {
         } else if let (Some(n), true) = (
             Value::from_json(d).as_decimal(),
             matches!(t, Number | Integer),
-        ) {
-            if f.min.is_some_and(|m| n < m) || f.max.is_some_and(|m| n > m) {
-                st.err(format!("{path}.default"), "the default is outside min..max");
-            }
+        ) && (f.min.is_some_and(|m| n < m) || f.max.is_some_and(|m| n > m))
+        {
+            st.err(format!("{path}.default"), "the default is outside min..max");
         }
     }
-    if let Some(sec) = f.layout.as_ref().and_then(|l| l.section.as_ref()) {
-        if !st.def.sections.iter().any(|s| &s.name == sec) {
-            st.err(
-                format!("{path}.layout.section"),
-                format!("unknown layout section {sec}"),
-            );
-        }
+    if let Some(sec) = f.layout.as_ref().and_then(|l| l.section.as_ref())
+        && !st.def.sections.iter().any(|s| &s.name == sec)
+    {
+        st.err(
+            format!("{path}.layout.section"),
+            format!("unknown layout section {sec}"),
+        );
     }
 }
 
@@ -663,14 +662,14 @@ fn add_node(
         && st.nodes.iter().any(|n| {
             n.scope == ScopeKey::Project && n.name == name && matches!(n.kind, NodeKind::Field(_))
         });
-    if let Some(other) = taken.get(name) {
-        if !overrides_project {
-            st.err(
-                format!("{path}.name"),
-                format!("{name} is already defined at {other}"),
-            );
-            return;
-        }
+    if let Some(other) = taken.get(name)
+        && !overrides_project
+    {
+        st.err(
+            format!("{path}.name"),
+            format!("{name} is already defined at {other}"),
+        );
+        return;
     }
     local.insert(name.to_string(), path.to_string());
     let (default_expr, visible_if, enabled_if, expr_, options_from, product_filter) = match &kind {
@@ -1107,13 +1106,13 @@ pub fn compile(def: &Definition) -> Result<Compiled, Vec<DefinitionError>> {
             &base,
             &mut taken_t,
         );
-        if let (Some(a), Some(b)) = (t.min_rows, t.max_rows) {
-            if a > b {
-                st.err(
-                    format!("{base}.min_rows"),
-                    "min_rows is larger than max_rows",
-                );
-            }
+        if let (Some(a), Some(b)) = (t.min_rows, t.max_rows)
+            && a > b
+        {
+            st.err(
+                format!("{base}.min_rows"),
+                "min_rows is larger than max_rows",
+            );
         }
         if let Some(g) = &t.group_field {
             match t.fields.iter().position(|f| &f.name == g) {
@@ -1159,14 +1158,13 @@ pub fn compile(def: &Definition) -> Result<Compiled, Vec<DefinitionError>> {
                 }
             }
         }
-        if n.overrides_project {
-            if let Some(p) = st
+        if n.overrides_project
+            && let Some(p) = st
                 .nodes
                 .iter()
                 .position(|x| x.scope == ScopeKey::Project && x.name == n.name)
-            {
-                deps[i].insert(p);
-            }
+        {
+            deps[i].insert(p);
         }
     }
     let (mut order_, rest) = order(&st.nodes, &deps);

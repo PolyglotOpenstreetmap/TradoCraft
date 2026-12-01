@@ -437,10 +437,10 @@ async fn list_packages(
 ) -> AppResult<Json<PackagePage>> {
     user.require(Permission::PackagesRead)?;
     let status = p.status.as_deref().filter(|s| *s != "all");
-    if let Some(s) = status {
-        if s != "open" {
-            check_one_of("status", s, &workflow::STATUSES)?;
-        }
+    if let Some(s) = status
+        && s != "open"
+    {
+        check_one_of("status", s, &workflow::STATUSES)?;
     }
     if let Some(k) = p.kind.as_deref() {
         check_one_of("kind", k, &workflow::KINDS)?;
@@ -1013,13 +1013,13 @@ async fn link_repair(
                 let d = load_detail(&mut tx, user.company_id, repair_id).await?;
                 return Ok((StatusCode::OK, Json(d)));
             }
-            if let Some(expected) = input.expected_status.as_deref() {
-                if expected != status {
-                    return Err(AppError::ConflictCode(
-                        "repair_status_changed",
-                        format!("the repair is {status} now, not {expected}"),
-                    ));
-                }
+            if let Some(expected) = input.expected_status.as_deref()
+                && expected != status
+            {
+                return Err(AppError::ConflictCode(
+                    "repair_status_changed",
+                    format!("the repair is {status} now, not {expected}"),
+                ));
             }
             if matches!(status.as_str(), "cancelled" | "shipped") {
                 return Err(AppError::Conflict(format!(
