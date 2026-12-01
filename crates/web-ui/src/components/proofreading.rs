@@ -213,7 +213,11 @@ pub fn ProofreadingEditor(
             on:scroll=move |_| {
                 #[cfg(target_arch = "wasm32")]
                 if let Some(el) = input.get_untracked() {
-                    scroll.set((f64::from(el.scroll_left()), f64::from(el.scroll_top())));
+                    // web-sys returns i32 scroll offsets by default but f64 under
+                    // `web_sys_unstable_apis`; the conversion keeps both builds compiling.
+                    #[allow(clippy::useless_conversion)]
+                    let offsets = (f64::from(el.scroll_left()), f64::from(el.scroll_top()));
+                    scroll.set(offsets);
                 }
             }
             placeholder=placeholder prop:value=move || value.get()
