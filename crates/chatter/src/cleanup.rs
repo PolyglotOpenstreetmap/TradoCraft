@@ -1,7 +1,7 @@
 //! Removes chatter rows whose record no longer exists, and uploads that were never put on a note
 //! (ADR 0086). The address has no foreign key by design, so the worker does this.
 
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
 use crate::RecordKind;
@@ -53,14 +53,17 @@ pub async fn remove_orphans(db: &PgPool) -> Result<u64, sqlx::Error> {
     .await?;
     removed += stale.len() as u64;
     released.extend(stale);
-    release_files(db, &released).await?;
+    if !released.is_empty() {
+        let mut conn = db.acquire().await?;
+        release_files(&mut conn, &released).await?;
+    }
     Ok(removed)
 }
 
 /// Deletes the `core.files` rows among `ids` that no table references any more. The referencing
 /// tables are read from the catalog, so a module that starts to keep files is respected without
 /// this list being touched.
-async fn release_files(db: &PgPool, ids: &[Uuid]) -> Result<(), sqlx::Error> {
+pub(crate) async fn release_files(conn: &mut PgConnection, ids: &[Uuid]) -> Result<(), sqlx::Error> {
     if ids.is_empty() {
         return Ok(());
     }
@@ -70,7 +73,7 @@ async fn release_files(db: &PgPool, ids: &[Uuid]) -> Result<(), sqlx::Error> {
          JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = ANY(c.conkey)
          WHERE c.contype = 'f' AND c.confrelid = 'core.files'::regclass",
     )
-    .fetch_all(db)
+    .fetch_all(&mut *conn)
     .await?;
     let unused: String = refs
         .iter()
@@ -85,7 +88,7 @@ async fn release_files(db: &PgPool, ids: &[Uuid]) -> Result<(), sqlx::Error> {
         "DELETE FROM core.files f WHERE f.id = ANY($1){unused}"
     )))
     .bind(ids)
-    .execute(db)
+    .execute(conn)
     .await?;
     Ok(())
 }

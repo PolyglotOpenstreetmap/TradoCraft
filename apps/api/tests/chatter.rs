@@ -628,7 +628,7 @@ async fn upload(app: &axum::Router, user: &str, base: &str, name: &str) -> (Stat
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn files_are_uploaded_linked_listed_and_downloaded(db: PgPool) {
-    let app = setup(db).await;
+    let app = setup(db.clone()).await;
     let c = customer(&app, "CH-11").await;
     let base = format!("/chatter/customer/{c}");
 
@@ -712,7 +712,7 @@ async fn files_are_uploaded_linked_listed_and_downloaded(db: PgPool) {
     .await;
     assert_eq!(s, StatusCode::NOT_FOUND);
 
-    // Deleting the note takes the link with it.
+    // Deleting the note removes its link and releases the unreferenced file.
     let nid = n["id"].as_str().unwrap();
     let (s, _) = send(
         &app,
@@ -723,7 +723,34 @@ async fn files_are_uploaded_linked_listed_and_downloaded(db: PgPool) {
     )
     .await;
     assert_eq!(s, StatusCode::NO_CONTENT);
-    assert_eq!(get(SALES, fid).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(get(SALES, fid.clone()).await.0, StatusCode::NOT_FOUND);
+    let stored: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM core.files WHERE id = $1)")
+        .bind(Uuid::parse_str(&fid).unwrap())
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert!(!stored);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn concurrent_upload_retries_return_the_same_file(db: PgPool) {
+    let app = setup(db).await;
+    let customer_id = customer(&app, "CH-21").await;
+    let id = Uuid::now_v7();
+    let url = |name| {
+        format!("/api/v1/chatter/customer/{customer_id}/files?filename={name}&client_id={id}")
+    };
+    let first = url("first.png");
+    let retry = url("retry.png");
+    let ((first_status, first_file), (retry_status, retry_file)) = futures_join(
+        common::call_raw(&app, SALES, &first, "application/octet-stream", png()),
+        common::call_raw(&app, SALES, &retry, "application/octet-stream", png()),
+    )
+    .await;
+    assert_eq!(first_status, StatusCode::CREATED, "{first_file}");
+    assert_eq!(retry_status, StatusCode::CREATED, "{retry_file}");
+    assert_eq!(first_file["id"], id.to_string());
+    assert_eq!(first_file, retry_file);
 }
 
 #[sqlx::test(migrations = "../../migrations")]
