@@ -448,6 +448,45 @@ pub fn AppShell(children: Children) -> impl IntoView {
         nav_open.set(false);
     });
 
+    // Drawer focus management: while open the page behind it is inert, focus moves to the first
+    // module link, and closing hands focus back to the menu button.
+    #[cfg(target_arch = "wasm32")]
+    Effect::new(move |prev: Option<bool>| {
+        use wasm_bindgen::JsCast;
+        let open = nav_open.get();
+        let Some(doc) = web_sys::window().and_then(|w| w.document()) else {
+            return open;
+        };
+        for selector in [".tc-topbar-meta", ".tc-tabbar", ".tc-main"] {
+            if let Ok(Some(el)) = doc.query_selector(selector) {
+                let _ = if open {
+                    el.set_attribute("inert", "")
+                } else {
+                    el.remove_attribute("inert")
+                };
+            }
+        }
+        let focus = |selector: &str| {
+            if let Ok(Some(el)) = doc.query_selector(selector) {
+                if let Ok(el) = el.dyn_into::<web_sys::HtmlElement>() {
+                    let _ = el.focus();
+                }
+            }
+        };
+        if open && prev != Some(true) {
+            focus("#module-nav a");
+        } else if !open && prev == Some(true) {
+            // Only reclaim focus when it was inside the drawer or lost to <body>.
+            let stranded = doc.active_element().is_none_or(|a| {
+                a.tag_name() == "BODY" || a.closest("#module-nav").ok().flatten().is_some()
+            });
+            if stranded {
+                focus("[data-target=\"nav-toggle\"]");
+            }
+        }
+        open
+    });
+
     #[cfg(target_arch = "wasm32")]
     {
         use wasm_bindgen::closure::Closure;
@@ -468,6 +507,26 @@ pub fn AppShell(children: Children) -> impl IntoView {
                 },
             );
             let _ = target.add_event_listener_with_callback("keydown", cb.as_ref().unchecked_ref());
+            // The drawer only exists below 900px; growing past it must not leave the page inert.
+            let resize_cb = Closure::<dyn FnMut()>::new(move || {
+                let wide = web_sys::window()
+                    .and_then(|w| w.inner_width().ok())
+                    .and_then(|w| w.as_f64())
+                    .is_some_and(|w| w > 900.0);
+                if wide {
+                    nav_open.set(false);
+                }
+            });
+            let _ = target
+                .add_event_listener_with_callback("resize", resize_cb.as_ref().unchecked_ref());
+            let resize_target = target.clone();
+            let resize_holder = StoredValue::new_local(resize_cb);
+            on_cleanup(move || {
+                resize_holder.with_value(|cb| {
+                    let _ = resize_target
+                        .remove_event_listener_with_callback("resize", cb.as_ref().unchecked_ref());
+                });
+            });
             let target_cleanup = target;
             let cb_holder = StoredValue::new_local(cb);
             on_cleanup(move || {

@@ -389,6 +389,25 @@ async fn app_shell_nav_drawer_toggles_and_closes_on_escape() {
     assert_eq!(shell_open(&guard).as_deref(), Some("true"));
     assert_eq!(toggle_expanded(&guard).as_deref(), Some("true"));
 
+    // The page behind the drawer is inert and focus moved to a module link.
+    for selector in [".tc-topbar-meta", ".tc-tabbar", ".tc-main"] {
+        assert!(
+            guard.query(selector).unwrap().has_attribute("inert"),
+            "{selector} should be inert while the drawer is open"
+        );
+    }
+    let active = web_sys::window()
+        .unwrap()
+        .document()
+        .unwrap()
+        .active_element();
+    assert!(
+        active
+            .and_then(|a| a.closest("#module-nav").ok().flatten())
+            .is_some(),
+        "focus should move into the drawer"
+    );
+
     let init = KeyboardEventInit::new();
     init.set_key("Escape");
     init.set_bubbles(true);
@@ -396,6 +415,21 @@ async fn app_shell_nav_drawer_toggles_and_closes_on_escape() {
     web_sys::window().unwrap().dispatch_event(&ev).unwrap();
     tick().await;
     assert_eq!(shell_open(&guard).as_deref(), Some("false"));
+    for selector in [".tc-topbar-meta", ".tc-tabbar", ".tc-main"] {
+        assert!(!guard.query(selector).unwrap().has_attribute("inert"));
+    }
+    let active = web_sys::window()
+        .unwrap()
+        .document()
+        .unwrap()
+        .active_element();
+    assert_eq!(
+        active
+            .and_then(|a| a.get_attribute("data-target"))
+            .as_deref(),
+        Some("nav-toggle"),
+        "Escape should return focus to the menu button"
+    );
 }
 
 #[wasm_bindgen_test]
