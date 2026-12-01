@@ -482,7 +482,12 @@ pub fn AppShell(children: Children) -> impl IntoView {
         if open && prev != Some(true) {
             // The drawer only becomes visible once `data-nav-open` is applied, which happens after
             // this effect; a hidden element cannot take focus, so wait one frame.
-            request_animation_frame(|| focus_selector("#module-nav a"));
+            request_animation_frame(move || {
+                // The drawer may have been closed again before the frame fired.
+                if nav_open.try_get_untracked() == Some(true) {
+                    focus_selector("#module-nav a");
+                }
+            });
         } else if !open && prev == Some(true) {
             // Only reclaim focus when it was inside the drawer or lost to <body>.
             let stranded = doc.active_element().is_none_or(|a| {

@@ -1589,6 +1589,11 @@ div.tc-error {
   color: var(--on-surface-variant);
 }
 
+/* `.tc-table tbody td` sets the cell padding with higher specificity than a single class. */
+.tc-table tbody td.tc-empty {
+  padding: var(--space-xl);
+}
+
 .tc-m-0 {
   margin: 0;
 }
