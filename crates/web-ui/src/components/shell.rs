@@ -433,6 +433,20 @@ pub fn nav_item_active(pathname: &str, href: &str) -> bool {
             .any(|item| app_href(item.path) == pathname)
 }
 
+/// Moves keyboard focus to the first element matching `selector`, if any.
+#[cfg(target_arch = "wasm32")]
+fn focus_selector(selector: &str) {
+    use wasm_bindgen::JsCast;
+    let Some(doc) = web_sys::window().and_then(|w| w.document()) else {
+        return;
+    };
+    if let Ok(Some(el)) = doc.query_selector(selector) {
+        if let Ok(el) = el.dyn_into::<web_sys::HtmlElement>() {
+            let _ = el.focus();
+        }
+    }
+}
+
 #[component]
 pub fn AppShell(children: Children) -> impl IntoView {
     let ctx = expect_context::<AppContext>();
@@ -452,7 +466,6 @@ pub fn AppShell(children: Children) -> impl IntoView {
     // module link, and closing hands focus back to the menu button.
     #[cfg(target_arch = "wasm32")]
     Effect::new(move |prev: Option<bool>| {
-        use wasm_bindgen::JsCast;
         let open = nav_open.get();
         let Some(doc) = web_sys::window().and_then(|w| w.document()) else {
             return open;
@@ -466,22 +479,17 @@ pub fn AppShell(children: Children) -> impl IntoView {
                 };
             }
         }
-        let focus = |selector: &str| {
-            if let Ok(Some(el)) = doc.query_selector(selector) {
-                if let Ok(el) = el.dyn_into::<web_sys::HtmlElement>() {
-                    let _ = el.focus();
-                }
-            }
-        };
         if open && prev != Some(true) {
-            focus("#module-nav a");
+            // The drawer only becomes visible once `data-nav-open` is applied, which happens after
+            // this effect; a hidden element cannot take focus, so wait one frame.
+            request_animation_frame(|| focus_selector("#module-nav a"));
         } else if !open && prev == Some(true) {
             // Only reclaim focus when it was inside the drawer or lost to <body>.
             let stranded = doc.active_element().is_none_or(|a| {
                 a.tag_name() == "BODY" || a.closest("#module-nav").ok().flatten().is_some()
             });
             if stranded {
-                focus("[data-target=\"nav-toggle\"]");
+                focus_selector("[data-target=\"nav-toggle\"]");
             }
         }
         open

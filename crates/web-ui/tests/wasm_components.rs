@@ -347,6 +347,19 @@ async fn app_shell_gates_navigation_by_session_and_permissions() {
     assert!(guard.query("[data-target=\"nav-finance\"]").is_none());
 }
 
+/// Waits for two animation frames so effects deferred to the next frame have run.
+async fn next_frames() {
+    for _ in 0..2 {
+        let promise = js_sys::Promise::new(&mut |resolve, _| {
+            web_sys::window()
+                .unwrap()
+                .request_animation_frame(&resolve)
+                .unwrap();
+        });
+        wasm_bindgen_futures::JsFuture::from(promise).await.unwrap();
+    }
+}
+
 #[wasm_bindgen_test]
 async fn app_shell_nav_drawer_toggles_and_closes_on_escape() {
     let guard = ContainerGuard::new();
@@ -386,6 +399,7 @@ async fn app_shell_nav_drawer_toggles_and_closes_on_escape() {
 
     guard.click("[data-target=\"nav-toggle\"]");
     tick().await;
+    next_frames().await;
     assert_eq!(shell_open(&guard).as_deref(), Some("true"));
     assert_eq!(toggle_expanded(&guard).as_deref(), Some("true"));
 
