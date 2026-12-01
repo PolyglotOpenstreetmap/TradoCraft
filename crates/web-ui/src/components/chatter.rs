@@ -476,7 +476,7 @@ pub fn ChatterPanel(kind: &'static str, record_id: Uuid) -> impl IntoView {
                     let list = activities.get();
                     if list.is_empty() {
                         return view! {
-                            <p style="margin: 0; font-size: 12px; color: var(--on-surface-variant);">
+                            <p class="tc-m-0 tc-text-sm">
                                 "No open activities."
                             </p>
                         }
@@ -499,7 +499,7 @@ pub fn ChatterPanel(kind: &'static str, record_id: Uuid) -> impl IntoView {
                                                         {act.due_date.to_string()}
                                                     </span>
                                                 </div>
-                                                <div style="font-size: 11px; color: var(--on-surface-variant);">
+                                                <div class="tc-text-xs">
                                                     {act.assignee_name}
                                                 </div>
                                             </div>
@@ -620,13 +620,13 @@ pub fn ChatterPanel(kind: &'static str, record_id: Uuid) -> impl IntoView {
                     let list = items.get();
                     if loading.get() && list.is_empty() {
                         return view! {
-                            <p style="margin: 0; font-size: 12px; color: var(--on-surface-variant);">"Loading chatter…"</p>
+                            <p class="tc-m-0 tc-text-sm">"Loading chatter…"</p>
                         }
                         .into_any();
                     }
                     if list.is_empty() {
                         return view! {
-                            <p style="margin: 0; font-size: 12px; color: var(--on-surface-variant);" data-target="chatter-empty">
+                            <p class="tc-m-0 tc-text-sm" data-target="chatter-empty">
                                 "No notes or activity yet."
                             </p>
                         }
@@ -651,7 +651,7 @@ pub fn ChatterPanel(kind: &'static str, record_id: Uuid) -> impl IntoView {
                                                 entry.author_name.unwrap_or_else(|| "User".to_string())
                                             }}
                                         </span>
-                                        <span class="tc-mono" style="font-size: 11px; color: var(--on-surface-variant);">
+                                        <span class="tc-mono tc-text-xs">
                                             {stamp}
                                         </span>
                                     </div>
@@ -876,7 +876,7 @@ pub fn ChatterInboxDrawer(open: RwSignal<bool>) -> impl IntoView {
             {move || {
                 let Some(inbox) = ctx.inbox.get() else {
                     return view! {
-                        <p style="margin: 0; color: var(--on-surface-variant);" data-target="inbox-empty">
+                        <p class="tc-m-0 tc-muted" data-target="inbox-empty">
                             "No unread messages or due activities."
                         </p>
                     }
@@ -884,7 +884,7 @@ pub fn ChatterInboxDrawer(open: RwSignal<bool>) -> impl IntoView {
                 };
                 if inbox.activities.is_empty() && inbox.unread.is_empty() {
                     return view! {
-                        <p style="margin: 0; color: var(--on-surface-variant);" data-target="inbox-empty">
+                        <p class="tc-m-0 tc-muted" data-target="inbox-empty">
                             "No unread messages or due activities."
                         </p>
                     }
@@ -911,7 +911,7 @@ pub fn ChatterInboxDrawer(open: RwSignal<bool>) -> impl IntoView {
                                             >
                                                 <div>
                                                     <div>{format!("[{}] {}", a.kind, a.summary)}</div>
-                                                    <div style="font-size: 11px; color: var(--on-surface-variant);">
+                                                    <div class="tc-text-xs">
                                                         {a.label.unwrap_or_else(|| a.record_kind.clone())}
                                                     </div>
                                                 </div>

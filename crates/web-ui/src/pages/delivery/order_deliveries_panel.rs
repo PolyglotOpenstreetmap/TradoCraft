@@ -164,7 +164,7 @@ pub fn OrderDeliveriesPanel(
             <div class="tc-card" style="padding: var(--space-md); display: flex; flex-direction: column; gap: var(--space-sm);" data-target="order-deliveries-panel">
                 <div style="display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm);">
                     <h3 style="margin: 0; font-size: 14px;">"Deliveries"</h3>
-                    <div style="display: flex; align-items: center; gap: var(--space-xs);">
+                    <div class="tc-flex-center-xs">
                         <Show when=move || can_write.get() && is_deliverable_status(&order_status.get())>
                             <button
                                 type="button"

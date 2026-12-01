@@ -95,20 +95,20 @@ pub fn PortalShell(children: Children) -> impl IntoView {
     });
 
     view! {
-        <div class="tc-portal-shell" data-target="portal-shell" style="min-height: 100vh; display: flex; flex-direction: column;">
-            <header style="display: flex; align-items: center; justify-content: space-between; padding: var(--space-sm) var(--space-md); border-bottom: 1px solid var(--outline-variant); background: var(--surface-container);">
-                <div style="display: flex; align-items: center; gap: var(--space-md);">
+        <div class="tc-portal-shell" data-target="portal-shell">
+            <header class="tc-portal-header">
+                <div class="tc-portal-header-start">
                     <strong data-target="portal-brand">"TradoCraft Customer Portal"</strong>
-                    <nav style="display: flex; gap: var(--space-xs); flex-wrap: wrap;" aria-label="Portal navigation" data-target="portal-nav">
+                    <nav class="tc-portal-nav" aria-label="Portal navigation" data-target="portal-nav">
                         <A href=app_href("/portal") attr:class="tc-btn tc-btn-sm tc-btn-ghost">"Orders & Tickets"</A>
                         <A href=app_href("/portal/repairs") attr:class="tc-btn tc-btn-sm tc-btn-ghost" attr:data-target="portal-nav-repairs">"Repairs"</A>
                         <A href=app_href("/portal/help") attr:class="tc-btn tc-btn-sm tc-btn-ghost" attr:data-target="portal-nav-help">"Help & KB"</A>
                         <A href=app_href("/portal/profile") attr:class="tc-btn tc-btn-sm tc-btn-ghost" attr:data-target="portal-nav-profile">"Profile"</A>
                     </nav>
                 </div>
-                <div style="display: flex; align-items: center; gap: var(--space-xs);">
+                <div class="tc-portal-header-end">
                     {move || portal.profile.get().map(|p| view! {
-                        <span class="tc-muted" style="font-size: 12px;" data-target="portal-user-label">
+                        <span class="tc-muted tc-fs-12" data-target="portal-user-label">
                             {format!("{} ({})", p.full_name, p.customer_name)}
                         </span>
                     })}
@@ -124,7 +124,7 @@ pub fn PortalShell(children: Children) -> impl IntoView {
                     </Show>
                 </div>
             </header>
-            <main style="flex: 1; padding: var(--space-md); max-width: 1120px; width: 100%; margin: 0 auto;">
+            <main class="tc-portal-main">
                 {children()}
             </main>
         </div>
@@ -135,11 +135,11 @@ pub fn PortalShell(children: Children) -> impl IntoView {
 #[component]
 pub fn PublicShell(children: Children) -> impl IntoView {
     view! {
-        <div class="tc-public-shell" data-target="public-shell" style="min-height: 100vh; display: flex; flex-direction: column;">
-            <header style="padding: var(--space-sm) var(--space-md); border-bottom: 1px solid var(--outline-variant); background: var(--surface-container);">
+        <div class="tc-public-shell" data-target="public-shell">
+            <header class="tc-portal-header">
                 <strong>"TradoCraft"</strong>
             </header>
-            <main style="flex: 1; padding: var(--space-lg); max-width: 640px; width: 100%; margin: 0 auto;">
+            <main class="tc-portal-main tc-portal-main-narrow">
                 {children()}
             </main>
         </div>

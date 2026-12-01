@@ -208,7 +208,7 @@ pub fn AuditSection() -> impl IntoView {
 
     view! {
         <section data-target="admin-audit" aria-labelledby="admin-audit-title">
-            <h2 id="admin-audit-title" class="tc-page-title" style="font-size: 18px;">"Audit trail"</h2>
+            <h2 id="admin-audit-title" class="tc-page-title tc-fs-18">"Audit trail"</h2>
             <form class="tc-toolbar" data-target="admin-audit-filters" on:submit=on_action>
                 <div class="tc-field">
                     <label class="tc-label" for="admin-audit-entity">"Record type"</label>
@@ -276,7 +276,7 @@ pub fn AuditSection() -> impl IntoView {
                     view! { <div></div> }.into_any()
                 }
             }}
-            <ul data-target="admin-audit-list" style="list-style: none; margin: 0; padding: 0;">
+            <ul data-target="admin-audit-list" class="tc-unstyled-list">
                 <For
                     each=move || events.get()
                     key=|e| e.id
@@ -284,7 +284,7 @@ pub fn AuditSection() -> impl IntoView {
                         let details = audit_details(&e.data);
                         let meta = format!("{}  \u{b7}  {}", audit_who(&e), format_when(e.occurred_at));
                         view! {
-                            <li class="tc-card" style="margin-bottom: var(--space-sm);" data-target=format!("admin-audit-event-{}", e.id)>
+                            <li class="tc-card tc-mb-sm" data-target=format!("admin-audit-event-{}", e.id)>
                                 <div style="display: flex; gap: var(--space-sm); flex-wrap: wrap; align-items: baseline;">
                                     <strong data-target="admin-audit-event-action">{e.action.clone()}</strong>
                                     <span class="tc-label" data-target="admin-audit-event-entity">{format!("\u{b7}  {}", e.entity)}</span>

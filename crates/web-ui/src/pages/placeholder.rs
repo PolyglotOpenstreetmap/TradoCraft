@@ -5,7 +5,7 @@ use leptos_router::components::A;
 pub fn PlaceholderPage(#[prop(into)] title: String, #[prop(into)] route: String) -> impl IntoView {
     view! {
         <div class="tc-card" style="max-width: 640px;">
-            <div class="tc-page-header" style="margin-bottom: var(--space-md);">
+            <div class="tc-page-header tc-mb-md">
                 <div>
                     <h1 class="tc-page-title">{title}</h1>
                     <p class="tc-page-subtitle tc-mono">{route}</p>

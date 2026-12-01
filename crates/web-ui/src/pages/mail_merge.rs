@@ -177,10 +177,10 @@ pub fn MailMergePage() -> impl IntoView {
     };
 
     view! {
-        <div data-target="mail-merge-page" style="display: flex; flex-direction: column; gap: var(--space-md);">
+        <div data-target="mail-merge-page" class="tc-stack-md">
             <div class="tc-page-header">
                 <div>
-                    <div style="margin-bottom: var(--space-xs);">
+                    <div class="tc-mb-xs">
                         <A href=app_href("/customers") attr:class="tc-btn tc-btn-ghost tc-btn-sm">"← Customers"</A>
                     </div>
                     <h1 class="tc-page-title">"Customer mail merge"</h1>

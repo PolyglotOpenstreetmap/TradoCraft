@@ -124,7 +124,7 @@ pub fn InterfaceTranslations() -> impl IntoView {
             <h2 id="admin-translations-title" class="tc-page-title" style="font-size: 18px; margin-top: var(--space-xl);">
                 {move || tr("admin.translations.title", "Interface translations")}
             </h2>
-            <p style="color: var(--on-surface-variant);">
+            <p class="tc-muted">
                 {move || tr(
                     "admin.translations.help",
                     "Upload a JSON catalogue (key → text) to add an interface language to the web UI or to correct texts. Texts missing in a language are shown in English.",
@@ -136,7 +136,7 @@ pub fn InterfaceTranslations() -> impl IntoView {
                     let code = c.language.clone();
                     view! {
                         <li class="tc-toolbar" data-target=format!("admin-translation-{}", c.language)>
-                            <span style="flex: 1;">{format!("{} · {} texts", c.language, c.company_entries)}</span>
+                            <span class="tc-flex-1">{format!("{} · {} texts", c.language, c.company_entries)}</span>
                             <button type="button" class="tc-btn tc-btn-sm" disabled=move || busy.get()
                                 on:click=move |_| remove(code.clone())>
                                 {move || tr("admin.translations.remove", "Remove")}

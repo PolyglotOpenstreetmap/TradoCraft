@@ -566,12 +566,11 @@ pub fn PortalPage() -> impl IntoView {
 
                         <div class="tc-form-grid">
                             <form
-                                class="tc-card"
-                                style="display: flex; flex-direction: column; gap: var(--space-md);"
+                                class="tc-card tc-stack-md"
                                 data-target="portal-login-form"
                                 on:submit=on_request_login_link
                             >
-                                <h2 class="tc-page-title" style="font-size: 16px;">
+                                <h2 class="tc-page-title tc-fs-16">
                                     "1. Request login link"
                                 </h2>
                                 <div class="tc-field">
@@ -623,15 +622,14 @@ pub fn PortalPage() -> impl IntoView {
                             </form>
 
                             <form
-                                class="tc-card"
-                                style="display: flex; flex-direction: column; gap: var(--space-md);"
+                                class="tc-card tc-stack-md"
                                 data-target="portal-session-form"
                                 on:submit=on_exchange_session
                             >
-                                <h2 class="tc-page-title" style="font-size: 16px;">
+                                <h2 class="tc-page-title tc-fs-16">
                                     "2. Exchange link token"
                                 </h2>
-                                <p class="tc-page-subtitle" style="margin: 0;">
+                                <p class="tc-page-subtitle tc-m-0">
                                     "Paste the one-time token from your email link (POST /api/v1/portal/sessions)."
                                 </p>
                                 <div class="tc-field">
@@ -676,10 +674,10 @@ pub fn PortalPage() -> impl IntoView {
                     // -------------------------------------------------------------------------
                     // Portal Orders
                     // -------------------------------------------------------------------------
-                    <section style="display: flex; flex-direction: column; gap: var(--space-md);">
-                        <div class="tc-page-header" style="margin-bottom: 0;">
+                    <section class="tc-stack-md">
+                        <div class="tc-page-header tc-mb-0">
                             <div>
-                                <h2 class="tc-page-title" style="font-size: 18px;">"Orders"</h2>
+                                <h2 class="tc-page-title tc-fs-18">"Orders"</h2>
                                 <p class="tc-page-subtitle">
                                     {move || format!("{} orders available", orders.with(Vec::len))}
                                 </p>
@@ -779,9 +777,9 @@ pub fn PortalPage() -> impl IntoView {
                                 let lines = detail.lines;
                                 view! {
                                     <aside class="tc-card tc-detail-drawer" data-target="portal-order-detail">
-                                        <div class="tc-page-header" style="margin-bottom: 0;">
+                                        <div class="tc-page-header tc-mb-0">
                                             <div>
-                                                <h3 class="tc-page-title" style="font-size: 16px;">
+                                                <h3 class="tc-page-title tc-fs-16">
                                                     {format!("{} (rev {})", ord.number, ord.revision)}
                                                 </h3>
                                                 <p class="tc-page-subtitle">
@@ -829,7 +827,7 @@ pub fn PortalPage() -> impl IntoView {
                                         </div>
 
                                         <div style="display: flex; justify-content: space-between; font-size: 13px;">
-                                            <span style="color: var(--on-surface-variant);">
+                                            <span class="tc-muted">
                                                 {format!("Subtotal {} + VAT {}", ord.subtotal, ord.vat_total)}
                                             </span>
                                             <strong class="tc-mono">
@@ -876,10 +874,10 @@ pub fn PortalPage() -> impl IntoView {
                     // -------------------------------------------------------------------------
                     // Portal Tickets
                     // -------------------------------------------------------------------------
-                    <section style="display: flex; flex-direction: column; gap: var(--space-md);">
-                        <div class="tc-page-header" style="margin-bottom: 0;">
+                    <section class="tc-stack-md">
+                        <div class="tc-page-header tc-mb-0">
                             <div>
-                                <h2 class="tc-page-title" style="font-size: 18px;">"Support Tickets"</h2>
+                                <h2 class="tc-page-title tc-fs-18">"Support Tickets"</h2>
                                 <p class="tc-page-subtitle">
                                     {move || format!("{} tickets visible", tickets.with(Vec::len))}
                                 </p>
@@ -887,7 +885,7 @@ pub fn PortalPage() -> impl IntoView {
                         </div>
 
                         <div class="tc-workspace-split">
-                            <div style="display: flex; flex-direction: column; gap: var(--space-md);">
+                            <div class="tc-stack-md">
                                 <div class="tc-table-wrap" data-target="portal-tickets-list">
                                     <table class="tc-table">
                                         <thead>
@@ -959,8 +957,7 @@ pub fn PortalPage() -> impl IntoView {
                                 </div>
 
                                 <form
-                                    class="tc-card"
-                                    style="display: flex; flex-direction: column; gap: var(--space-md);"
+                                    class="tc-card tc-stack-md"
                                     data-target="portal-ticket-create"
                                     on:submit=on_create_ticket
                                 >
@@ -1023,7 +1020,7 @@ pub fn PortalPage() -> impl IntoView {
                                 <Show
                                     when=move || selected_ticket.with(Option::is_some)
                                     fallback=move || view! {
-                                        <p style="margin: 0; color: var(--on-surface-variant);">
+                                        <p class="tc-m-0 tc-muted">
                                             {move || if loading_ticket.get() {
                                                 "Loading ticket thread..."
                                             } else {
@@ -1037,9 +1034,9 @@ pub fn PortalPage() -> impl IntoView {
                                 let tk_id = ticket.id;
                                         let messages = detail.messages;
                                         view! {
-                                            <div class="tc-page-header" style="margin-bottom: 0;">
+                                            <div class="tc-page-header tc-mb-0">
                                                 <div>
-                                                    <h3 class="tc-page-title" style="font-size: 16px;">
+                                                    <h3 class="tc-page-title tc-fs-16">
                                                         {format!("{} · {}", ticket.number, ticket.subject)}
                                                     </h3>
                                                     <p class="tc-page-subtitle">
@@ -1059,7 +1056,7 @@ pub fn PortalPage() -> impl IntoView {
                                                 </button>
                                             </div>
 
-                                            <div style="display: flex; flex-direction: column; gap: var(--space-sm);">
+                                            <div class="tc-stack-sm">
                                                 {messages.into_iter().map(|m| {
                                                     let is_incoming = m.direction == "incoming";
                                                     view! {
@@ -1122,7 +1119,7 @@ pub fn PortalPage() -> impl IntoView {
                                                     {staged_attachments.get().into_iter().map(|(fid, fname)| view! {
                                                         <span class="tc-badge">
                                                             {format!("Attached to next reply: {fname}")}
-                                                            <button type="button" class="tc-btn tc-btn-sm"
+                                                            <button type="button" class="tc-btn tc-btn-sm" aria-label=format!("Remove attachment {fname}")
                                                                 on:click=move |_| staged_attachments.update(|l| l.retain(|(id, _)| *id != fid))>"×"</button>
                                                         </span>
                                                     }).collect_view()}

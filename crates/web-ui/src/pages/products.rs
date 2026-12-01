@@ -452,7 +452,7 @@ pub fn ProductsPage() -> impl IntoView {
                 when=move || is_signed_in.get()
                 fallback=|| view! {
                     <div class="tc-card">
-                        <p style="margin: 0 0 var(--space-md);">
+                        <p class="tc-m-0 tc-mb-md">
                             "Sign in to load products from GET /api/v1/products (or pick Offline Mock on the sign-in screen)."
                         </p>
                         <A href=crate::components::shell::app_href("/login") attr:class="tc-btn tc-btn-primary" attr:data-target="products-go-login">
@@ -472,8 +472,7 @@ pub fn ProductsPage() -> impl IntoView {
                         <div class="tc-toolbar">
                             <input
                                 data-target="products-search"
-                                class="tc-input"
-                                style="min-width: 240px;"
+                                class="tc-input tc-minw-240"
                                 type="search"
                                 placeholder="Search code or name..."
                                 prop:value=move || search.get()
@@ -504,7 +503,7 @@ pub fn ProductsPage() -> impl IntoView {
                         </div>
 
                         {move || error.get().map(|msg| view! {
-                            <div class="tc-alert-error" style="margin-bottom: var(--space-md);" role="alert" data-target="products-error">
+                            <div class="tc-alert-error tc-mb-md" role="alert" data-target="products-error">
                                 {msg}
                             </div>
                         })}
@@ -528,7 +527,7 @@ pub fn ProductsPage() -> impl IntoView {
                                         when=move || !items.with(Vec::is_empty)
                                         fallback=move || view! {
                                             <tr>
-                                                <td colspan="8" style="text-align: center; color: var(--on-surface-variant); padding: var(--space-xl);">
+                                                <td colspan="8" class="tc-empty">
                                                     {move || if loading.get() {
                                                         "Loading products..."
                                                     } else {
@@ -769,9 +768,9 @@ pub fn ProductsPage() -> impl IntoView {
                                     />
                                 </div>
 
-                                <div class="tc-page-header" style="margin-bottom: 0;">
+                                <div class="tc-page-header tc-mb-0">
                                     <div>
-                                        <h2 class="tc-page-title" style="font-size: 16px;">
+                                        <h2 class="tc-page-title tc-fs-16">
                                             {move || {
                                                 read_product_tab(&open_tabs, &tab_id_for_header, |t| t.title.clone())
                                                     .unwrap_or_else(|| "Product".to_string())
@@ -812,7 +811,7 @@ pub fn ProductsPage() -> impl IntoView {
                                         })
                                 }}
 
-                                <form data-target="product-form" on:submit=on_submit style="display: flex; flex-direction: column; gap: var(--space-md);">
+                                <form data-target="product-form" on:submit=on_submit class="tc-stack-md">
                                     <div class="tc-form-grid">
                                         {product_text_field(&open_tabs, &current_tab_id, "Code *", "product-form-code", "PUMP-100", false, |t| t.code.clone(), |t, v| t.code = v)}
                                         {product_text_field(&open_tabs, &current_tab_id, "Unit", "product-form-unit", "pcs", false, |t| t.unit.clone(), |t, v| t.unit = v)}

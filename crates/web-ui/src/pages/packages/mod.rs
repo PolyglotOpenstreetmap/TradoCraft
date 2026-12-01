@@ -511,7 +511,7 @@ pub fn PackagesPage() -> impl IntoView {
     });
 
     view! {
-        <div data-target="packages-page" style="display: flex; flex-direction: column; gap: var(--space-md);">
+        <div data-target="packages-page" class="tc-stack-md">
             <div class="tc-page-header">
                 <div>
                     <h1 class="tc-page-title">"Incoming Packages"</h1>
@@ -519,7 +519,7 @@ pub fn PackagesPage() -> impl IntoView {
                         "Register arriving parcels at the dock, inspect condition, open them, and hand off to repair intake."
                     </p>
                 </div>
-                <div class="tc-header-actions" style="flex-wrap: wrap;">
+                <div class="tc-header-actions tc-wrap">
                     <Show when=move || can_intake.get()>
                         <A href=app_href("/intake") attr:class="tc-btn tc-btn-sm" attr:data-target="packages-intake-link">
                             "Repair intake"
@@ -550,7 +550,7 @@ pub fn PackagesPage() -> impl IntoView {
                 when=move || is_signed_in.get()
                 fallback=|| view! {
                     <div class="tc-card">
-                        <p style="margin: 0 0 var(--space-md);">"Sign in to access Incoming Packages."</p>
+                        <p class="tc-m-0 tc-mb-md">"Sign in to access Incoming Packages."</p>
                         <A href=app_href("/login") attr:class="tc-btn tc-btn-primary">"Go to sign in"</A>
                     </div>
                 }
@@ -564,11 +564,10 @@ pub fn PackagesPage() -> impl IntoView {
                     }
                 >
                     <div class="tc-card">
-                        <div class="tc-toolbar" style="flex-wrap: wrap;">
+                        <div class="tc-toolbar tc-wrap">
                             <input
                                 type="search"
-                                class="tc-input"
-                                style="min-width: 220px;"
+                                class="tc-input tc-minw-220"
                                 placeholder="Search package #, tracking, sender…"
                                 data-target="packages-search"
                                 prop:value=move || q.get()
@@ -578,8 +577,7 @@ pub fn PackagesPage() -> impl IntoView {
                                 }
                             />
                             <select
-                                class="tc-select"
-                                style="width: auto;"
+                                class="tc-select tc-w-auto"
                                 data-target="packages-status-filter"
                                 prop:value=move || status_filter.get()
                                 on:change=move |ev| {
@@ -592,8 +590,7 @@ pub fn PackagesPage() -> impl IntoView {
                                 {PACKAGE_STATUSES.iter().map(|(c, l)| view! { <option value=*c>{*l}</option> }).collect_view()}
                             </select>
                             <select
-                                class="tc-select"
-                                style="width: auto;"
+                                class="tc-select tc-w-auto"
                                 data-target="packages-kind-filter"
                                 prop:value=move || kind_filter.get()
                                 on:change=move |ev| {
@@ -693,7 +690,7 @@ pub fn PackagesPage() -> impl IntoView {
                                     </table>
                                 </div>
                                 <div class="tc-toolbar" style="justify-content: space-between; margin-top: var(--space-sm);">
-                                    <span class="tc-muted" style="font-size: 13px;">
+                                    <span class="tc-muted tc-fs-13">
                                         {move || format!("Total matching: {}", total.get())}
                                     </span>
                                     <div class="tc-header-actions">
@@ -865,7 +862,7 @@ pub fn PackagesPage() -> impl IntoView {
                     let pkg_for_edit = StoredValue::new(pkg.clone());
 
                     view! {
-                        <div style="display: flex; flex-direction: column; gap: var(--space-md);">
+                        <div class="tc-stack-md">
                             <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
                                 <div style="display: flex; gap: 8px; align-items: center;">
                                     <span class=st_cls data-target="pkg-detail-status">{st_lbl}</span>
@@ -944,10 +941,9 @@ pub fn PackagesPage() -> impl IntoView {
                             <Show when=move || can_close && can_write.get()>
                                 <form class="tc-toolbar" on:submit=submit_close_pkg>
                                     <input
-                                        class="tc-input"
+                                        class="tc-input tc-flex-1"
                                         type="text"
                                         placeholder="Closure reason (e.g. refused at dock)…"
-                                        style="flex: 1;"
                                         data-target="pkg-close-note"
                                         prop:value=move || close_note.get()
                                         on:input=move |ev| close_note.set(event_target_value(&ev))
@@ -973,14 +969,14 @@ pub fn PackagesPage() -> impl IntoView {
                                     </Show>
                                 </div>
                                 {if d.repairs.is_empty() {
-                                    view! { <p class="tc-muted" style="margin: 0;">"No repairs linked yet."</p> }.into_any()
+                                    view! { <p class="tc-muted tc-m-0">"No repairs linked yet."</p> }.into_any()
                                 } else {
                                     view! {
-                                        <div style="display: flex; flex-direction: column; gap: 4px;">
+                                        <div class="tc-stack-xs">
                                             {d.repairs.into_iter().map(|r| {
                                                 let rid = r.id;
                                                 view! {
-                                                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                                                    <div class="tc-between">
                                                         <A href=app_href(&format!("/repairs/{rid}")) attr:class="tc-link tc-mono">
                                                             {format!("{} · {} ({})", r.number, r.product_description, r.status)}
                                                         </A>
@@ -1022,7 +1018,7 @@ pub fn PackagesPage() -> impl IntoView {
                                     </Show>
                                 </div>
                                 {if d.photos.is_empty() {
-                                    view! { <p class="tc-muted" style="margin: 4px 0 0;">"No photos."</p> }.into_any()
+                                    view! { <p class="tc-muted tc-m-0 tc-mt-xs">"No photos."</p> }.into_any()
                                 } else {
                                     view! {
                                         <div style="display: flex; flex-direction: column; gap: 4px; margin-top: 4px;">
@@ -1035,7 +1031,7 @@ pub fn PackagesPage() -> impl IntoView {
                                                     "image/jpeg"
                                                 };
                                                 view! {
-                                                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                                                    <div class="tc-between">
                                                         <span>{format!("{} ({})", ph.filename, format_file_size(i64::from(ph.size_bytes)))}</span>
                                                         <button
                                                             type="button"
@@ -1064,7 +1060,7 @@ pub fn PackagesPage() -> impl IntoView {
                                 <strong>"Timeline"</strong>
                                 <div style="display: flex; flex-direction: column; gap: 4px; margin-top: 4px;">
                                     {d.events.into_iter().map(|ev| view! {
-                                        <div style="font-size: 13px;">
+                                        <div class="tc-fs-13">
                                             <strong>{ev.kind}</strong>
                                             {ev.to_status.map(|s| format!(" → {s}"))}
                                             " · "

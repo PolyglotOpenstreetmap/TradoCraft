@@ -526,11 +526,11 @@ pub fn RebatesSection() -> impl IntoView {
         <div data-target="customer-rebates-section">
             <FeedbackView fb prefix="customer-rebates" />
 
-            <div class="tc-card" style="margin-bottom: var(--space-md);">
+            <div class="tc-card tc-mb-md">
                 <div class="tc-card-header">
                     <div>
                         <h2 class="tc-page-title" style="font-size: 17px; margin: 0;">"Annual Rebate Schedules"</h2>
-                        <p class="tc-muted" style="margin: 4px 0 0;">
+                        <p class="tc-muted tc-m-0 tc-mt-xs">
                             "Tiered turnover schedules, invoice footer wording, and per-customer rate approval."
                         </p>
                     </div>
@@ -594,7 +594,7 @@ pub fn RebatesSection() -> impl IntoView {
                                                     <td><strong>{s.name}</strong></td>
                                                     <td>{s.effective_year}</td>
                                                     <td>{tiers_summary}</td>
-                                                    <td style="text-align: right;">
+                                                    <td class="tc-text-right">
                                                         <button
                                                             type="button"
                                                             class="tc-btn tc-btn-sm"
@@ -616,7 +616,7 @@ pub fn RebatesSection() -> impl IntoView {
             </div>
 
             <div class="tc-card" data-target="rebate-customer-card">
-                <h3 style="margin: 0 0 var(--space-sm); font-size: 16px;">"Customer Rebate Assignment & Rate Review"</h3>
+                <h3 class="tc-fs-16 tc-m-0 tc-mb-sm">"Customer Rebate Assignment & Rate Review"</h3>
                 <div style="max-width: 460px; margin-bottom: var(--space-md);">
                     <SearchPicker
                         search=search_customers
@@ -645,10 +645,10 @@ pub fn RebatesSection() -> impl IntoView {
                         .collect::<Vec<_>>();
                     view! {
                         <div>
-                            <p style="margin: 0 0 var(--space-sm);">
+                            <p class="tc-m-0 tc-mb-sm">
                                 <strong>{format!("{} · {}", cust.code, cust.name)}</strong>
                             </p>
-                            <div class="tc-form-row" style="margin-bottom: var(--space-md);">
+                            <div class="tc-form-row tc-mb-md">
                                 <label class="tc-field">
                                     <span>"Assigned schedule"</span>
                                     <select
@@ -687,13 +687,13 @@ pub fn RebatesSection() -> impl IntoView {
                                 when=move || history.with(|h| !h.is_empty())
                                 fallback=|| view! { <p class="tc-muted">"No historical balances recorded."</p> }
                             >
-                                <div class="tc-table-wrap" style="margin-bottom: var(--space-md);">
+                                <div class="tc-table-wrap tc-mb-md">
                                     <table class="tc-table">
                                         <thead>
                                             <tr>
                                                 <th>"Year"</th>
                                                 <th>"Cutoff"</th>
-                                                <th style="text-align: right;">"Eligible sales"</th>
+                                                <th class="tc-text-right">"Eligible sales"</th>
                                             </tr>
                                         </thead>
                                         <tbody>
@@ -704,7 +704,7 @@ pub fn RebatesSection() -> impl IntoView {
                                                     <tr>
                                                         <td>{h.year}</td>
                                                         <td>{h.cutoff.to_string()}</td>
-                                                        <td style="text-align: right;">{h.eligible_sales.to_string()}</td>
+                                                        <td class="tc-text-right">{h.eligible_sales.to_string()}</td>
                                                     </tr>
                                                 }
                                             />

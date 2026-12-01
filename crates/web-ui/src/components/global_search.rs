@@ -482,7 +482,7 @@ pub fn GlobalSearchModal(open: RwSignal<bool>) -> impl IntoView {
                     let q = query.get();
                     if q.trim().is_empty() {
                         return view! {
-                            <p style="margin: 0; font-size: 12px; color: var(--on-surface-variant);" data-target="global-search-hint">
+                            <p class="tc-m-0 tc-text-sm" data-target="global-search-hint">
                                 "Start typing to search modules, customers, products, quotations, orders, tickets, or knowledge base articles."
                             </p>
                         }
@@ -496,7 +496,7 @@ pub fn GlobalSearchModal(open: RwSignal<bool>) -> impl IntoView {
                             "No matching modules or records."
                         };
                         return view! {
-                            <p style="margin: 0; font-size: 12px; color: var(--on-surface-variant);" data-target="global-search-empty">
+                            <p class="tc-m-0 tc-text-sm" data-target="global-search-empty">
                                 {msg}
                             </p>
                         }
@@ -507,7 +507,7 @@ pub fn GlobalSearchModal(open: RwSignal<bool>) -> impl IntoView {
                     view! {
                         <div class="tc-global-search-results" data-target="global-search-results">
                             {loading.get().then(|| view! {
-                                <div style="font-size: 12px; color: var(--on-surface-variant);">"Searching live records…"</div>
+                                <div class="tc-text-sm">"Searching live records…"</div>
                             })}
                             {groups
                                 .into_iter()

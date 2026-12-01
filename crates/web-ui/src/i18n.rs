@@ -20,6 +20,7 @@ pub const SOURCE: &[(&str, &str)] = &[
     ("shell.interface_language", "Interface language"),
     ("shell.search", "Search"),
     ("shell.inbox", "Inbox"),
+    ("shell.menu", "Menu"),
     (
         "banner.worker_never_seen",
         "No background worker heartbeat has been recorded yet — outbound and inbound e-mail are paused.",

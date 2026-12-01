@@ -224,8 +224,8 @@ pub fn ZonesSection() -> impl IntoView {
 
     view! {
         <section data-target="admin-zones" aria-labelledby="admin-zones-title">
-            <div class="tc-page-header" style="margin-bottom: var(--space-sm);">
-                <h2 id="admin-zones-title" class="tc-page-title" style="font-size: 18px;">"Price zones"</h2>
+            <div class="tc-page-header tc-mb-sm">
+                <h2 id="admin-zones-title" class="tc-page-title tc-fs-18">"Price zones"</h2>
                 <Show when=move || can_write.get()>
                     <button type="button" data-target="admin-zone-new" class="tc-btn tc-btn-primary"
                         on:click=move |_| open(Editor::New, ZoneDraft::default())>
@@ -236,8 +236,8 @@ pub fn ZonesSection() -> impl IntoView {
             <FeedbackView fb prefix="admin-zones" />
 
             <Show when=move || editor.with(Option::is_some)>
-                <form class="tc-card" data-target="admin-zone-editor" on:submit=on_save style="margin-bottom: var(--space-md);" aria-labelledby="admin-zone-editor-title">
-                    <h3 id="admin-zone-editor-title" style="margin-top: 0;">
+                <form class="tc-card tc-mb-md" data-target="admin-zone-editor" on:submit=on_save aria-labelledby="admin-zone-editor-title">
+                    <h3 id="admin-zone-editor-title" class="tc-mt-0">
                         {move || if editor.get() == Some(Editor::New) { "New price zone" } else { "Edit price zone" }}
                     </h3>
                     // Disabled while saving, so no edit is made after the request was sent and then lost.
@@ -283,9 +283,9 @@ pub fn ZonesSection() -> impl IntoView {
                         </div>
                     </fieldset>
                     {move || editor_error.get().map(|msg| view! {
-                        <div class="tc-alert-error" style="margin-top: var(--space-md);" role="alert" data-target="admin-zone-editor-error">{msg}</div>
+                        <div class="tc-alert-error tc-mt-md" role="alert" data-target="admin-zone-editor-error">{msg}</div>
                     })}
-                    <div class="tc-toolbar" style="margin-top: var(--space-md);">
+                    <div class="tc-toolbar tc-mt-md">
                         <button type="submit" data-target="admin-zone-save" class="tc-btn tc-btn-primary" disabled=move || saving.get()>
                             {move || if saving.get() { "Saving..." } else { "Save" }}
                         </button>
@@ -295,7 +295,7 @@ pub fn ZonesSection() -> impl IntoView {
             </Show>
 
             {move || load_error.get().map(|msg| view! {
-                <div class="tc-alert-error" role="alert" data-target="admin-zones-load-error" style="margin-bottom: var(--space-md);">
+                <div class="tc-alert-error tc-mb-md" role="alert" data-target="admin-zones-load-error">
                     {msg}
                     " "
                     <button type="button" class="tc-btn tc-btn-sm" data-target="admin-zones-retry" on:click=move |_| reload.update(|n| *n += 1)>"Retry"</button>
@@ -306,7 +306,7 @@ pub fn ZonesSection() -> impl IntoView {
                 None => view! { <p class="tc-label">"Loading price zones..."</p> }.into_any(),
                 Some(list) if list.is_empty() => view! { <p data-target="admin-zones-empty">"No price zones yet."</p> }.into_any(),
                 Some(list) => view! {
-                    <ul data-target="admin-zones-list" style="list-style: none; margin: 0; padding: 0;">
+                    <ul data-target="admin-zones-list" class="tc-unstyled-list">
                         {list.into_iter().map(|z| {
                             let id = z.id;
                             let code = z.code.clone();
@@ -316,8 +316,8 @@ pub fn ZonesSection() -> impl IntoView {
                             let draft_of = ZoneDraft::from_zone(&z);
                             let question = format!("Delete price zone {}? This is refused when prices or customers use it.", z.code);
                             view! {
-                                <li class="tc-card" style="margin-bottom: var(--space-sm);" data-target=row_target>
-                                    <div style="display: flex; align-items: center; gap: var(--space-sm); flex-wrap: wrap;">
+                                <li class="tc-card tc-mb-sm" data-target=row_target>
+                                    <div class="tc-row">
                                         <div style="flex: 1; min-width: 200px;">
                                             <strong>{title}</strong>
                                             <div class="tc-label">{subtitle}</div>
@@ -338,7 +338,7 @@ pub fn ZonesSection() -> impl IntoView {
                                         </Show>
                                     </div>
                                     <Show when=move || confirm_delete.get() == Some(id)>
-                                        <div class="tc-toolbar" role="alert" style="margin-top: var(--space-sm);">
+                                        <div class="tc-toolbar tc-mt-sm" role="alert">
                                             <span>{question.clone()}</span>
                                             <button type="button" class="tc-btn tc-btn-primary tc-btn-sm" data-target="admin-zone-delete-confirm"
                                                 on:click=move |_| on_delete(id)>"Delete"</button>

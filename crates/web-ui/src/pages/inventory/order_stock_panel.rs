@@ -147,7 +147,7 @@ pub fn OrderStockPanel(
                                 <h3 style="margin: 0 0 var(--space-xs); font-size: 14px;">"Stock & Reservations"</h3>
                                 <FeedbackView fb=fb prefix="order-stock" dismissible=true />
                                 <Show when=move || loading.get()>
-                                    <p style="margin: 0; color: var(--on-surface-variant);">"Checking availability..."</p>
+                                    <p class="tc-m-0 tc-muted">"Checking availability..."</p>
                                 </Show>
                             </div>
                         </Show>
@@ -177,7 +177,7 @@ pub fn OrderStockPanel(
                                     </p>
                                 })}
                             </div>
-                            <div style="display: flex; align-items: center; gap: var(--space-xs);">
+                            <div class="tc-flex-center-xs">
                                 <Show when=move || can_write.get() && reservable>
                                     <select
                                         class="tc-select"
@@ -242,7 +242,7 @@ pub fn OrderStockPanel(
                                                 <td>
                                                     <div>{product_label}</div>
                                                     {(!line.expired.is_zero()).then(|| view! {
-                                                        <div style="font-size: 11px; color: var(--on-surface-variant);">
+                                                        <div class="tc-text-xs">
                                                             {format!("Expired lots: {}", line.expired)}
                                                         </div>
                                                     })}

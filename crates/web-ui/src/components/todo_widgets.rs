@@ -212,8 +212,7 @@ pub fn ObjectTodosButton(
                 <form class="tc-toolbar" data-target="object-todos-add-form" on:submit=on_add>
                     <input
                         type="text"
-                        class="tc-input"
-                        style="flex: 1;"
+                        class="tc-input tc-flex-1"
                         placeholder="Add task linked to this record…"
                         data-target="object-todos-add-input"
                         prop:value=move || draft_title.get()
@@ -232,13 +231,13 @@ pub fn ObjectTodosButton(
                     let list = items.get();
                     if loading.get() && list.is_empty() {
                         return view! {
-                            <p style="margin: 0; color: var(--on-surface-variant);">"Loading…"</p>
+                            <p class="tc-m-0 tc-muted">"Loading…"</p>
                         }
                         .into_any();
                     }
                     if list.is_empty() {
                         return view! {
-                            <p style="margin: 0; color: var(--on-surface-variant);" data-target="object-todos-empty">
+                            <p class="tc-m-0 tc-muted" data-target="object-todos-empty">
                                 "No open to-do items for this record."
                             </p>
                         }

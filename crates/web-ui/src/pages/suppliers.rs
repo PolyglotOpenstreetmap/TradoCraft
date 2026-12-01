@@ -659,7 +659,7 @@ pub fn SuppliersPage() -> impl IntoView {
                 when=move || is_signed_in.get()
                 fallback=|| view! {
                     <div class="tc-card">
-                        <p style="margin: 0 0 var(--space-md);">
+                        <p class="tc-m-0 tc-mb-md">
                             "Sign in to load suppliers from GET /api/v1/suppliers."
                         </p>
                         <A href=crate::components::shell::app_href("/login") attr:class="tc-btn tc-btn-primary" attr:data-target="suppliers-go-login">
@@ -679,8 +679,7 @@ pub fn SuppliersPage() -> impl IntoView {
                         <div class="tc-toolbar">
                             <input
                                 data-target="suppliers-search"
-                                class="tc-input"
-                                style="min-width: 240px;"
+                                class="tc-input tc-minw-240"
                                 type="search"
                                 placeholder="Search code, name, email or contact..."
                                 prop:value=move || search.get()
@@ -699,7 +698,7 @@ pub fn SuppliersPage() -> impl IntoView {
                         </div>
 
                         {move || error.get().map(|msg| view! {
-                            <div class="tc-alert-error" style="margin-bottom: var(--space-md);" role="alert" data-target="suppliers-error">
+                            <div class="tc-alert-error tc-mb-md" role="alert" data-target="suppliers-error">
                                 {msg}
                             </div>
                         })}
@@ -722,7 +721,7 @@ pub fn SuppliersPage() -> impl IntoView {
                                         when=move || !items.with(Vec::is_empty)
                                         fallback=move || view! {
                                             <tr>
-                                                <td colspan="7" style="text-align: center; color: var(--on-surface-variant); padding: var(--space-xl);">
+                                                <td colspan="7" class="tc-empty">
                                                     {move || if loading.get() {
                                                         "Loading suppliers..."
                                                     } else {
@@ -1019,9 +1018,9 @@ pub fn SuppliersPage() -> impl IntoView {
                                     />
                                 </div>
 
-                                <div class="tc-page-header" style="margin-bottom: 0;">
+                                <div class="tc-page-header tc-mb-0">
                                     <div>
-                                        <h2 class="tc-page-title" style="font-size: 16px;">
+                                        <h2 class="tc-page-title tc-fs-16">
                                             {move || {
                                                 tab_id_sv.with_value(|tid| {
                                                     read_supplier_tab(&open_tabs, tid, |t| t.title.clone())
@@ -1133,7 +1132,7 @@ pub fn SuppliersPage() -> impl IntoView {
                                     let tid_for_fields = tab_id_sv.get_value();
                                     match section {
                                         DrawerSection::Details => view! {
-                                            <form data-target="supplier-form" on:submit=on_submit style="display: flex; flex-direction: column; gap: var(--space-md);">
+                                            <form data-target="supplier-form" on:submit=on_submit class="tc-stack-md">
                                                 <div class="tc-form-grid">
                                                     {supplier_text_field(&open_tabs, &tid_for_fields, "Code", "supplier-form-code", "SUP-001", false, true, |t| t.code.clone(), |t, v| t.code = v)}
                                                     {supplier_text_field(&open_tabs, &tid_for_fields, "Country *", "supplier-form-country", "BE", false, true, |t| t.country.clone(), |t, v| t.country = v)}
@@ -1145,7 +1144,7 @@ pub fn SuppliersPage() -> impl IntoView {
                                                     {supplier_text_field(&open_tabs, &tid_for_fields, "Email", "supplier-form-email", "purchasing@example.com", false, true, |t| t.email.clone(), |t, v| t.email = v)}
                                                     {supplier_text_field(&open_tabs, &tid_for_fields, "Phone", "supplier-form-phone", "+32 3 555 01 00", false, true, |t| t.phone.clone(), |t, v| t.phone = v)}
 
-                                                    <div class="tc-form-span-2" style="display: flex; flex-direction: column; gap: var(--space-xs);">
+                                                    <div class="tc-form-span-2 tc-stack-xs">
                                                         <div class="tc-header-actions">
                                                             <button
                                                                 type="button"
@@ -1389,7 +1388,7 @@ pub fn SuppliersPage() -> impl IntoView {
                                         }.into_any(),
                                         DrawerSection::Products => {
                                             view! {
-                                                <div data-target="supplier-products-panel" style="display: flex; flex-direction: column; gap: var(--space-md);">
+                                                <div data-target="supplier-products-panel" class="tc-stack-md">
                                                     <Show
                                                         when=move || {
                                                             tab_id_sv
@@ -1397,13 +1396,13 @@ pub fn SuppliersPage() -> impl IntoView {
                                                                 .unwrap_or(false)
                                                         }
                                                         fallback=|| view! {
-                                                            <div style="font-size: 13px; color: var(--on-surface-variant);">
+                                                            <div class="tc-muted tc-fs-13">
                                                                 "Save the supplier details first before adding product prices."
                                                             </div>
                                                         }
                                                     >
                                                         <div style="display: flex; justify-content: space-between; align-items: center; gap: var(--space-sm);">
-                                                            <span style="font-size: 12px; color: var(--on-surface-variant);">
+                                                            <span class="tc-text-sm">
                                                                 "Supplier price list entries"
                                                             </span>
                                                             <button
@@ -1460,7 +1459,7 @@ pub fn SuppliersPage() -> impl IntoView {
                                                                         if prod_loading && products.is_empty() {
                                                                             return view! {
                                                                                 <tr>
-                                                                                    <td colspan="5" style="text-align: center; color: var(--on-surface-variant);">
+                                                                                    <td colspan="5" class="tc-text-center tc-muted">
                                                                                         "Loading supplier prices..."
                                                                                     </td>
                                                                                 </tr>
@@ -1469,7 +1468,7 @@ pub fn SuppliersPage() -> impl IntoView {
                                                                         if products.is_empty() {
                                                                             return view! {
                                                                                 <tr>
-                                                                                    <td colspan="5" style="text-align: center; color: var(--on-surface-variant);">
+                                                                                    <td colspan="5" class="tc-text-center tc-muted">
                                                                                         "No product prices configured yet."
                                                                                     </td>
                                                                                 </tr>
@@ -1484,7 +1483,7 @@ pub fn SuppliersPage() -> impl IntoView {
                                                                                 <tr data-target=row_target>
                                                                                     <td>
                                                                                         <div class="tc-mono">{entry.product_code}</div>
-                                                                                        <div style="font-size: 11px; color: var(--on-surface-variant);">
+                                                                                        <div class="tc-text-xs">
                                                                                             {entry.product_name}
                                                                                             {if entry.is_preferred { " · Preferred" } else { "" }}
                                                                                         </div>
@@ -1560,8 +1559,7 @@ pub fn SuppliersPage() -> impl IntoView {
                                                                 view! {
                                                                     <form
                                                                         data-target="supplier-price-form"
-                                                                        class="tc-card"
-                                                                        style="display: flex; flex-direction: column; gap: var(--space-md);"
+                                                                        class="tc-card tc-stack-md"
                                                                         on:submit=on_price_submit
                                                                     >
                                                                         <div class="tc-form-grid">

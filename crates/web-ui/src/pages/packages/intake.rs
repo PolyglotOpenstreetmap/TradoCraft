@@ -442,7 +442,7 @@ pub fn RepairIntakePage() -> impl IntoView {
     });
 
     view! {
-        <div data-target="intake-page" style="display: flex; flex-direction: column; gap: var(--space-md);">
+        <div data-target="intake-page" class="tc-stack-md">
             <div class="tc-page-header">
                 <div>
                     <h1 class="tc-page-title">"Repair Intake"</h1>
@@ -477,7 +477,7 @@ pub fn RepairIntakePage() -> impl IntoView {
                 when=move || is_signed_in.get()
                 fallback=|| view! {
                     <div class="tc-card">
-                        <p style="margin: 0 0 var(--space-md);">"Sign in to access Repair Intake."</p>
+                        <p class="tc-m-0 tc-mb-md">"Sign in to access Repair Intake."</p>
                         <A href=app_href("/login") attr:class="tc-btn tc-btn-primary">"Go to sign in"</A>
                     </div>
                 }
@@ -492,12 +492,11 @@ pub fn RepairIntakePage() -> impl IntoView {
                 >
                     <div style="display: grid; grid-template-columns: minmax(260px, 340px) 1fr; gap: var(--space-md); align-items: start;">
                         <div class="tc-card" data-target="intake-queue">
-                            <h2 class="tc-page-title" style="font-size: 16px; margin: 0 0 var(--space-sm);">"Open Parcels"</h2>
+                            <h2 class="tc-page-title tc-fs-16 tc-m-0 tc-mb-sm">"Open Parcels"</h2>
                             <input
-                                class="tc-input"
+                                class="tc-input tc-mb-sm"
                                 type="search"
                                 placeholder="Search parcel, tracking, customer…"
-                                style="margin-bottom: var(--space-sm);"
                                 data-target="intake-queue-search"
                                 prop:value=move || queue_q.get()
                                 on:input=move |ev| {
@@ -551,7 +550,7 @@ pub fn RepairIntakePage() -> impl IntoView {
                                         >
                                             "Prev"
                                         </button>
-                                        <span class="tc-muted" style="font-size: 12px;">
+                                        <span class="tc-muted tc-fs-12">
                                             {move || format!("{} total", queue_total.get())}
                                         </span>
                                         <button
@@ -568,7 +567,7 @@ pub fn RepairIntakePage() -> impl IntoView {
                             </Show>
                         </div>
 
-                        <div style="display: flex; flex-direction: column; gap: var(--space-md);">
+                        <div class="tc-stack-md">
                             <Show
                                 when=move || !loading_detail.get()
                                 fallback=|| view! { <div class="tc-card"><p class="tc-muted">"Loading package…"</p></div> }
@@ -611,14 +610,14 @@ pub fn RepairIntakePage() -> impl IntoView {
                                         view! {
                                             <>
                                                 <div class="tc-card" data-target="intake-package-card">
-                                                    <div class="tc-card-header" style="flex-wrap: wrap;">
+                                                    <div class="tc-card-header tc-wrap">
                                                         <div>
                                                             <div style="display: flex; gap: 8px; align-items: center;">
                                                                 <h2 class="tc-page-title tc-mono" style="font-size: 18px; margin: 0;">{pkg.number}</h2>
                                                                 <span class=st_cls>{st_lbl}</span>
                                                                 {pkg.kind.map(|k| view! { <span class="tc-badge">{k}</span> })}
                                                             </div>
-                                                            <p class="tc-muted" style="margin: 4px 0 0;">
+                                                            <p class="tc-muted tc-m-0 tc-mt-xs">
                                                                 {format!(
                                                                     "Customer: {} · Sender: {} · Ref: {}",
                                                                     pkg.customer_name.unwrap_or_else(|| "Unresolved".to_string()),
@@ -653,12 +652,11 @@ pub fn RepairIntakePage() -> impl IntoView {
                                                         </div>
                                                     </div>
                                                     <Show when=move || can_close>
-                                                        <form class="tc-toolbar" style="margin-top: var(--space-sm);" on:submit=submit_close_pkg>
+                                                        <form class="tc-toolbar tc-mt-sm" on:submit=submit_close_pkg>
                                                             <input
-                                                                class="tc-input"
+                                                                class="tc-input tc-flex-1"
                                                                 type="text"
                                                                 placeholder="Close without repair (reason)…"
-                                                                style="flex: 1;"
                                                                 prop:value=move || close_note.get()
                                                                 on:input=move |ev| close_note.set(event_target_value(&ev))
                                                             />
@@ -669,7 +667,7 @@ pub fn RepairIntakePage() -> impl IntoView {
 
                                                 <Show when=move || can_link>
                                                     <div class="tc-card" data-target="intake-suggestions-card">
-                                                        <h3 class="tc-page-title" style="font-size: 16px; margin: 0 0 var(--space-sm);">"Repair Suggestions"</h3>
+                                                        <h3 class="tc-page-title tc-fs-16 tc-m-0 tc-mb-sm">"Repair Suggestions"</h3>
                                                         <div class="tc-toolbar" style="flex-wrap: wrap; margin-bottom: var(--space-sm);">
                                                             <input
                                                                 class="tc-input"
@@ -739,7 +737,7 @@ pub fn RepairIntakePage() -> impl IntoView {
                                                                                         " · "
                                                                                         {rep.product_description}
                                                                                     </div>
-                                                                                    <div class="tc-muted" style="font-size: 12px;">
+                                                                                    <div class="tc-muted tc-fs-12">
                                                                                         {format!("Score {} · Reasons: {} · Serial: {}", item.score, item.reasons.join(", "), rep.serial_number)}
                                                                                     </div>
                                                                                 </div>
@@ -762,7 +760,7 @@ pub fn RepairIntakePage() -> impl IntoView {
                                                 </Show>
 
                                                 <div class="tc-card" data-target="intake-linked-repairs">
-                                                    <h3 class="tc-page-title" style="font-size: 16px; margin: 0 0 var(--space-sm);">"Linked Repairs"</h3>
+                                                    <h3 class="tc-page-title tc-fs-16 tc-m-0 tc-mb-sm">"Linked Repairs"</h3>
                                                     {if d.repairs.is_empty() {
                                                         view! { <p class="tc-muted">"No repairs linked to this package yet."</p> }.into_any()
                                                     } else {
@@ -771,7 +769,7 @@ pub fn RepairIntakePage() -> impl IntoView {
                                                                 {d.repairs.into_iter().map(|r| {
                                                                     let rid = r.id;
                                                                     view! {
-                                                                        <div style="display: flex; justify-content: space-between; align-items: center;">
+                                                                        <div class="tc-between">
                                                                             <A href=app_href(&format!("/repairs/{rid}")) attr:class="tc-link tc-mono">
                                                                                 {format!("{} · {} ({})", r.number, r.product_description, r.status)}
                                                                             </A>

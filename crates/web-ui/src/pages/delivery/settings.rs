@@ -97,10 +97,10 @@ pub fn DeliverySettingsPage() -> impl IntoView {
     });
 
     view! {
-        <div data-target="delivery-settings-page" style="display: flex; flex-direction: column; gap: var(--space-md);">
+        <div data-target="delivery-settings-page" class="tc-stack-md">
             <div class="tc-page-header">
                 <div>
-                    <div style="margin-bottom: var(--space-xs);">
+                    <div class="tc-mb-xs">
                         <A href=app_href("/delivery") attr:class="tc-btn tc-btn-ghost tc-btn-sm" attr:data-target="delivery-settings-back">
                             "← Deliveries"
                         </A>
@@ -116,7 +116,7 @@ pub fn DeliverySettingsPage() -> impl IntoView {
                 when=move || can_admin.get()
                 fallback=move || view! {
                     <div class="tc-card">
-                        <p style="margin: 0; color: var(--on-surface-variant);">
+                        <p class="tc-m-0 tc-muted">
                             "You need delivery.admin permission to manage delivery settings."
                         </p>
                     </div>
@@ -125,15 +125,15 @@ pub fn DeliverySettingsPage() -> impl IntoView {
                 {move || match policy.get() {
                     None => view! {
                         <div class="tc-card">
-                            <p style="margin: 0; color: var(--on-surface-variant);">
+                            <p class="tc-m-0 tc-muted">
                                 {if loading.get() { "Loading settings..." } else { "Unable to load settings." }}
                             </p>
                         </div>
                     }.into_any(),
                     Some(current) => view! {
                         <div class="tc-card" style="max-width: 640px; display: flex; flex-direction: column; gap: var(--space-md);">
-                            <h2 style="margin: 0; font-size: 16px;">"Closure policy"</h2>
-                            <div style="display: flex; flex-direction: column; gap: var(--space-sm);">
+                            <h2 class="tc-m-0 tc-fs-16">"Closure policy"</h2>
+                            <div class="tc-stack-sm">
                                 {CLOSURE_POLICIES.iter().map(|(val, title, desc)| {
                                     let val_str = (*val).to_string();
                                     let checked = current == *val;
@@ -154,7 +154,7 @@ pub fn DeliverySettingsPage() -> impl IntoView {
                                             />
                                             <div>
                                                 <div><strong>{*title}</strong></div>
-                                                <div style="font-size: 13px; color: var(--on-surface-variant);">{*desc}</div>
+                                                <div class="tc-muted tc-fs-13">{*desc}</div>
                                             </div>
                                         </label>
                                     }

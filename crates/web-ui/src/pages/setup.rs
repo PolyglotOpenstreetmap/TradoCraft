@@ -379,7 +379,7 @@ pub fn SetupPage() -> impl IntoView {
                         <div style="font-size: 18px; font-weight: 600;">
                             {move || tr("setup.title", "First-company setup")}
                         </div>
-                        <div style="font-size: 12px; color: var(--on-surface-variant);">
+                        <div class="tc-text-sm">
                             "Provision the initial legal entity and administrator account (ADR 0047)"
                         </div>
                     </div>
@@ -391,8 +391,7 @@ pub fn SetupPage() -> impl IntoView {
                         <input
                             id="setup-base-url"
                             data-target="setup-base-url"
-                            class="tc-input tc-mono"
-                            style="flex: 1;"
+                            class="tc-input tc-mono tc-flex-1"
                             type="text"
                             placeholder="http://127.0.0.1:8080 or leave empty"
                             prop:value=move || base_url.get()
@@ -428,11 +427,11 @@ pub fn SetupPage() -> impl IntoView {
                 {move || {
                     if let Some(created) = completed.get() {
                         return view! {
-                            <div style="display: flex; flex-direction: column; gap: var(--space-md);" data-target="setup-complete">
+                            <div class="tc-stack-md" data-target="setup-complete">
                                 <div class="tc-alert-success" role="status">
                                     {format!("Company '{}' created with administrator {}.", created.company.name, created.admin.email)}
                                 </div>
-                                <p style="margin: 0; color: var(--on-surface-variant);">
+                                <p class="tc-m-0 tc-muted">
                                     {if created.is_dev() {
                                         "You can now sign in with development authentication."
                                     } else {
@@ -450,7 +449,7 @@ pub fn SetupPage() -> impl IntoView {
 
                     if probing.get() {
                         return view! {
-                            <div data-target="setup-loading" style="color: var(--on-surface-variant);">
+                            <div data-target="setup-loading" class="tc-muted">
                                 "Checking server setup status..."
                             </div>
                         }.into_any();
@@ -458,7 +457,7 @@ pub fn SetupPage() -> impl IntoView {
 
                     if let Some(err) = status_error.get() {
                         return view! {
-                            <div style="display: flex; flex-direction: column; gap: var(--space-md);" data-target="setup-status-error">
+                            <div class="tc-stack-md" data-target="setup-status-error">
                                 <div class="tc-alert-error" role="alert">{err}</div>
                                 <div>
                                     <button
@@ -480,8 +479,8 @@ pub fn SetupPage() -> impl IntoView {
 
                     if !info.needs_setup {
                         return view! {
-                            <div style="display: flex; flex-direction: column; gap: var(--space-md);" data-target="setup-already-done">
-                                <div style="color: var(--on-surface-variant);">
+                            <div class="tc-stack-md" data-target="setup-already-done">
+                                <div class="tc-muted">
                                     {move || tr("setup.already_done", "This server already has a company configured.")}
                                 </div>
                                 <div>
@@ -499,7 +498,7 @@ pub fn SetupPage() -> impl IntoView {
                     let is_last = idx + 1 >= steps.len();
 
                     view! {
-                        <div style="display: flex; flex-direction: column; gap: var(--space-lg);">
+                        <div class="tc-stack-lg">
                             <div class="tc-setup-steps" data-target="setup-steps">
                                 {steps.iter().enumerate().map(|(i, s)| {
                                     let cls = if i == idx {

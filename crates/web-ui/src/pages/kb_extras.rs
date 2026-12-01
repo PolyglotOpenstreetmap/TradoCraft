@@ -150,7 +150,7 @@ pub fn KbDocumentsPage() -> impl IntoView {
     };
 
     view! {
-        <div data-target="kb-documents-page" style="display: flex; flex-direction: column; gap: var(--space-md);">
+        <div data-target="kb-documents-page" class="tc-stack-md">
             <div class="tc-page-header">
                 <div>
                     <div style="margin-bottom: var(--space-xs); display: flex; gap: var(--space-xs);">
@@ -231,7 +231,7 @@ pub fn KbDocumentsPage() -> impl IntoView {
                                             },
                                         );
                                     } /></label>
-                            <div class="tc-form-actions" style="align-self: flex-end;">
+                            <div class="tc-form-actions tc-self-end">
                                 <button type="button" class="tc-btn tc-btn-primary" data-target="kb-doc-publish"
                                     disabled=move || busy.get() > 0
                                     on:click=move |_| {
@@ -396,10 +396,10 @@ pub fn KbCategoriesPage() -> impl IntoView {
     };
 
     view! {
-        <div data-target="kb-categories-page" style="display: flex; flex-direction: column; gap: var(--space-md);">
+        <div data-target="kb-categories-page" class="tc-stack-md">
             <div class="tc-page-header">
                 <div>
-                    <div style="margin-bottom: var(--space-xs);">
+                    <div class="tc-mb-xs">
                         <A href=app_href("/kb") attr:class="tc-btn tc-btn-ghost tc-btn-sm">"← Knowledge Base"</A>
                     </div>
                     <h1 class="tc-page-title">"KB Categories"</h1>
@@ -424,7 +424,7 @@ pub fn KbCategoriesPage() -> impl IntoView {
                                     <td>{cat.names.iter().map(|n| format!("{}: {}", n.language, n.name)).collect::<Vec<_>>().join(" · ")}</td>
                                     <td class="tc-num">{cat.entry_count}</td>
                                     <td>{if cat.active { "Yes" } else { "No" }}</td>
-                                    <td style="display: flex; gap: 4px;">
+                                    <td class="tc-flex-gap-xs">
                                         <button type="button" class="tc-btn tc-btn-sm"
                                             on:click=move |_| {
                                                 let r = toggle_req.clone();
@@ -573,6 +573,7 @@ pub fn KbEntryExtras(active: RwSignal<Option<KbEntry>>, reload: RwSignal<u64>) -
                                     <span class="tc-badge" style="display: inline-flex; align-items: center; gap: 4px;">
                                         <span>{format!("{fname} (image:{fid})")}</span>
                                         <button type="button" class="tc-btn tc-btn-sm tc-btn-danger"
+                                            aria-label=format!("Remove image {fname}")
                                             data-target=format!("kb-delete-image-{fid}")
                                             disabled=move || { busy.try_get().unwrap_or(0) > 0 }
                                             on:click=move |_| {

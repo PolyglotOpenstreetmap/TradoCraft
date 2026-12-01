@@ -299,8 +299,8 @@ pub fn AttributesSection() -> impl IntoView {
 
     view! {
         <section data-target="admin-attributes" aria-labelledby="admin-attributes-title">
-            <div class="tc-page-header" style="margin-bottom: var(--space-sm);">
-                <h2 id="admin-attributes-title" class="tc-page-title" style="font-size: 18px;">"Attribute definitions"</h2>
+            <div class="tc-page-header tc-mb-sm">
+                <h2 id="admin-attributes-title" class="tc-page-title tc-fs-18">"Attribute definitions"</h2>
                 <Show when=move || can_write.get()>
                     <button type="button" data-target="admin-attr-new" class="tc-btn tc-btn-primary"
                         on:click=move |_| open(Editor::New, AttrDraft::default())>
@@ -311,8 +311,8 @@ pub fn AttributesSection() -> impl IntoView {
             <FeedbackView fb prefix="admin-attributes" />
 
             <Show when=move || editor.with(Option::is_some)>
-                <form class="tc-card" data-target="admin-attr-editor" on:submit=on_save style="margin-bottom: var(--space-md);" aria-labelledby="admin-attr-editor-title">
-                    <h3 id="admin-attr-editor-title" style="margin-top: 0;">
+                <form class="tc-card tc-mb-md" data-target="admin-attr-editor" on:submit=on_save aria-labelledby="admin-attr-editor-title">
+                    <h3 id="admin-attr-editor-title" class="tc-mt-0">
                         {move || if editing.get() { "Edit attribute" } else { "New attribute" }}
                     </h3>
                     // Disabled while saving, so no edit is made after the request was sent and then lost.
@@ -374,7 +374,7 @@ pub fn AttributesSection() -> impl IntoView {
                                     on:input=move |ev| draft.update(|d| d.sort = event_target_value(&ev)) />
                             </div>
                         </div>
-                        <label class="tc-checkbox-row" style="margin-top: var(--space-sm);">
+                        <label class="tc-checkbox-row tc-mt-sm">
                             <input type="checkbox" data-target="admin-attr-active"
                                 prop:checked=move || draft.with(|d| d.active)
                                 on:change=move |ev| {
@@ -413,9 +413,9 @@ pub fn AttributesSection() -> impl IntoView {
                         </Show>
                     </fieldset>
                     {move || editor_error.get().map(|msg| view! {
-                        <div class="tc-alert-error" style="margin-top: var(--space-md);" role="alert" data-target="admin-attr-editor-error">{msg}</div>
+                        <div class="tc-alert-error tc-mt-md" role="alert" data-target="admin-attr-editor-error">{msg}</div>
                     })}
-                    <div class="tc-toolbar" style="margin-top: var(--space-md);">
+                    <div class="tc-toolbar tc-mt-md">
                         <button type="submit" data-target="admin-attr-save" class="tc-btn tc-btn-primary" disabled=move || saving.get()>
                             {move || if saving.get() { "Saving..." } else { "Save" }}
                         </button>
@@ -425,7 +425,7 @@ pub fn AttributesSection() -> impl IntoView {
             </Show>
 
             {move || load_error.get().map(|msg| view! {
-                <div class="tc-alert-error" role="alert" data-target="admin-attr-load-error" style="margin-bottom: var(--space-md);">
+                <div class="tc-alert-error tc-mb-md" role="alert" data-target="admin-attr-load-error">
                     {msg}
                     " "
                     <button type="button" class="tc-btn tc-btn-sm" data-target="admin-attr-retry" on:click=move |_| reload.update(|n| *n += 1)>"Retry"</button>
@@ -436,7 +436,7 @@ pub fn AttributesSection() -> impl IntoView {
                 None => view! { <p class="tc-label">"Loading attribute definitions..."</p> }.into_any(),
                 Some(list) if list.is_empty() => view! { <p data-target="admin-attr-empty">"No attribute definitions yet."</p> }.into_any(),
                 Some(list) => view! {
-                    <ul data-target="admin-attr-list" style="list-style: none; margin: 0; padding: 0;">
+                    <ul data-target="admin-attr-list" class="tc-unstyled-list">
                         {list.into_iter().map(|d| {
                             let id = d.id;
                             let key = d.key.clone();
@@ -445,8 +445,8 @@ pub fn AttributesSection() -> impl IntoView {
                             let draft_of = AttrDraft::from_definition(&d);
                             let question = format!("Delete attribute {}? If it is in use, deactivate it instead.", d.key);
                             view! {
-                                <li class="tc-card" style="margin-bottom: var(--space-sm);" data-target=row_target>
-                                    <div style="display: flex; align-items: center; gap: var(--space-sm); flex-wrap: wrap;">
+                                <li class="tc-card tc-mb-sm" data-target=row_target>
+                                    <div class="tc-row">
                                         <div style="flex: 1; min-width: 200px;">
                                             <strong>{d.label.clone()}</strong>
                                             <div class="tc-label">{subtitle}</div>
@@ -467,7 +467,7 @@ pub fn AttributesSection() -> impl IntoView {
                                         </Show>
                                     </div>
                                     <Show when=move || confirm_delete.get() == Some(id)>
-                                        <div class="tc-toolbar" role="alert" style="margin-top: var(--space-sm);">
+                                        <div class="tc-toolbar tc-mt-sm" role="alert">
                                             <span>{question.clone()}</span>
                                             <button type="button" class="tc-btn tc-btn-primary tc-btn-sm" data-target="admin-attr-delete-confirm"
                                                 on:click=move |_| on_delete(id)>"Delete"</button>

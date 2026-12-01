@@ -34,7 +34,7 @@ fn HelpdeskSubNav(active: &'static str) -> impl IntoView {
         view! { <A href=app_href(path) attr:class=cls>{label}</A> }
     };
     view! {
-        <div class="tc-toolbar" style="flex-wrap: wrap;" data-target="helpdesk-subnav">
+        <div class="tc-toolbar tc-wrap" data-target="helpdesk-subnav">
             {link("/helpdesk", "← Tickets", "tickets")}
             {link("/helpdesk/settings", "Settings & SLA", "settings")}
             {link("/helpdesk/calendar", "Calendar", "calendar")}
@@ -258,7 +258,7 @@ pub fn HelpdeskSettingsPage() -> impl IntoView {
     };
 
     view! {
-        <div data-target="helpdesk-settings-page" style="display: flex; flex-direction: column; gap: var(--space-md);">
+        <div data-target="helpdesk-settings-page" class="tc-stack-md">
             <div class="tc-page-header">
                 <div>
                     <h1 class="tc-page-title">"Helpdesk settings & SLA"</h1>
@@ -635,7 +635,7 @@ pub fn HelpdeskCalendarPage() -> impl IntoView {
     };
 
     view! {
-        <div data-target="helpdesk-calendar-page" style="display: flex; flex-direction: column; gap: var(--space-md);">
+        <div data-target="helpdesk-calendar-page" class="tc-stack-md">
             <div class="tc-page-header">
                 <div>
                     <h1 class="tc-page-title">"Helpdesk business calendar"</h1>
@@ -925,7 +925,7 @@ pub fn HelpdeskAutomationPage() -> impl IntoView {
     };
 
     view! {
-        <div data-target="helpdesk-automation-page" style="display: flex; flex-direction: column; gap: var(--space-md);">
+        <div data-target="helpdesk-automation-page" class="tc-stack-md">
             <div class="tc-page-header">
                 <div>
                     <h1 class="tc-page-title">"Helpdesk automation rules"</h1>
@@ -948,7 +948,7 @@ pub fn HelpdeskAutomationPage() -> impl IntoView {
                                     <td>{r.name}</td>
                                     <td>{r.trigger}</td>
                                     <td>{if r.active { "Yes" } else { "No" }}</td>
-                                    <td style="display: flex; gap: 4px;">
+                                    <td class="tc-flex-gap-xs">
                                         {(idx > 0).then(|| view! {
                                             <button type="button" class="tc-btn tc-btn-sm"
                                                 disabled=move || busy.get() > 0
@@ -1102,7 +1102,7 @@ pub fn HelpdeskReportsPage() -> impl IntoView {
     });
 
     view! {
-        <div data-target="helpdesk-reports-page" style="display: flex; flex-direction: column; gap: var(--space-md);">
+        <div data-target="helpdesk-reports-page" class="tc-stack-md">
             <div class="tc-page-header">
                 <div>
                     <h1 class="tc-page-title">"Helpdesk reports"</h1>
@@ -1135,7 +1135,7 @@ pub fn HelpdeskReportsPage() -> impl IntoView {
                 </div>
 
                 {move || report.get().map(|r| view! {
-                    <div style="display: flex; flex-direction: column; gap: var(--space-sm);" data-target="hd-rep-summary">
+                    <div class="tc-stack-sm" data-target="hd-rep-summary">
                         <p>{format!(
                             "Period {} → {} · SLA: {}/{} compliant ({:.1}%) · CSAT: {} ({} good / {} bad) · Billable time: {} min",
                             r.from, r.to, r.sla.compliant, r.sla.tickets,

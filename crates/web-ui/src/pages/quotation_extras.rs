@@ -31,7 +31,7 @@ pub fn QuotationDetailExtras(
 
     view! {
         <div class="tc-card" style="padding: var(--space-sm); display: flex; flex-direction: column; gap: var(--space-sm);" data-target="quotation-extras">
-            <div class="tc-toolbar" style="flex-wrap: wrap;">
+            <div class="tc-toolbar tc-wrap">
                 <button
                     type="button"
                     class="tc-btn tc-btn-sm"
@@ -108,7 +108,7 @@ pub fn QuotationDetailExtras(
                 })}
 
                 {matches!(status, QuotationStatus::Sent | QuotationStatus::Accepted | QuotationStatus::Rejected).then(|| view! {
-                    <div style="display: flex; gap: var(--space-xs); align-items: center;">
+                    <div class="tc-flex-center-xs">
                         <select
                             class="tc-select"
                             data-target="quotation-revise-pricing"
@@ -159,7 +159,7 @@ pub fn QuotationDetailExtras(
             <FeedbackView fb prefix="quotation-extras" />
 
             {move || repricing.get().map(|cmp| view! {
-                <div style="font-size: 12px;" data-target="quotation-repricing-result">
+                <div class="tc-fs-12" data-target="quotation-repricing-result">
                     <p style="margin: 0 0 var(--space-xs);">
                         {format!(
                             "Price date: {} → {} · Subtotal: {} → {} (diff: {})",
@@ -201,8 +201,8 @@ pub fn QuotationPricingPreview(
     let guard = RequestGuard::new();
 
     view! {
-        <div style="display: flex; flex-direction: column; gap: var(--space-xs);" data-target="quotation-pricing-preview">
-            <div style="display: flex; gap: var(--space-xs); align-items: center;">
+        <div class="tc-stack-xs" data-target="quotation-pricing-preview">
+            <div class="tc-flex-center-xs">
                 <button
                     type="button"
                     class="tc-btn tc-btn-sm"

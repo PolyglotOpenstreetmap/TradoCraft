@@ -130,7 +130,7 @@ pub fn FinanceSettingsSection() -> impl IntoView {
             <div class="tc-card-header">
                 <div>
                     <h2 class="tc-page-title" style="font-size: 17px; margin: 0;">"3-Way Match Tolerances"</h2>
-                    <p class="tc-muted" style="margin: 4px 0 0;">
+                    <p class="tc-muted tc-m-0 tc-mt-xs">
                         "Maximum allowed quantity and unit-price variance percentages before supplier invoice approval requires an override."
                     </p>
                 </div>
@@ -175,7 +175,7 @@ pub fn FinanceSettingsSection() -> impl IntoView {
                             "Last updated: " {ts}
                         </p>
                     })}
-                    <div class="tc-form-actions" style="margin-top: var(--space-sm);">
+                    <div class="tc-form-actions tc-mt-sm">
                         <button
                             type="submit"
                             class="tc-btn tc-btn-primary"

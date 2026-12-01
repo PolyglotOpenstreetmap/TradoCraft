@@ -788,11 +788,11 @@ pub fn CustomerBillingSection() -> impl IntoView {
 
     view! {
         <div data-target="customer-billing-section">
-            <div class="tc-card" style="margin-bottom: var(--space-md);">
+            <div class="tc-card tc-mb-md">
                 <div class="tc-card-header">
                     <div>
                         <h2 class="tc-page-title" style="font-size: 17px; margin: 0;">"Customer Billing"</h2>
-                        <p class="tc-muted" style="margin: 4px 0 0;">
+                        <p class="tc-muted tc-m-0 tc-mt-xs">
                             "Customer invoices, credit notes, legacy invoices, posting, and PDF generation."
                         </p>
                     </div>
@@ -830,8 +830,7 @@ pub fn CustomerBillingSection() -> impl IntoView {
 
                 <div class="tc-toolbar" style="margin-top: var(--space-sm); flex-wrap: wrap;">
                     <select
-                        class="tc-input"
-                        style="width: auto;"
+                        class="tc-input tc-w-auto"
                         data-target="customer-billing-kind-filter"
                         prop:value=move || kind_filter.get()
                         on:change=move |ev| {
@@ -844,8 +843,7 @@ pub fn CustomerBillingSection() -> impl IntoView {
                         <option value="credit">"Credit notes"</option>
                     </select>
                     <select
-                        class="tc-input"
-                        style="width: auto;"
+                        class="tc-input tc-w-auto"
                         data-target="customer-billing-status-filter"
                         prop:value=move || status_filter.get()
                         on:change=move |ev| {
@@ -890,9 +888,9 @@ pub fn CustomerBillingSection() -> impl IntoView {
                                         <th>"Customer"</th>
                                         <th>"Date"</th>
                                         <th>"Status"</th>
-                                        <th style="text-align: right;">"Net"</th>
-                                        <th style="text-align: right;">"VAT"</th>
-                                        <th style="text-align: right;">"Gross"</th>
+                                        <th class="tc-text-right">"Net"</th>
+                                        <th class="tc-text-right">"VAT"</th>
+                                        <th class="tc-text-right">"Gross"</th>
                                         <th></th>
                                     </tr>
                                 </thead>
@@ -916,10 +914,10 @@ pub fn CustomerBillingSection() -> impl IntoView {
                                                     <td>{d.customer_name}</td>
                                                     <td>{d.document_date.to_string()}</td>
                                                     <td><span class=badge_cls>{status_str}</span></td>
-                                                    <td style="text-align: right;">{format!("{} {cur}", d.net_total)}</td>
-                                                    <td style="text-align: right;">{format!("{} {cur2}", d.vat_total)}</td>
-                                                    <td style="text-align: right;"><strong>{format!("{} {cur3}", d.gross_total)}</strong></td>
-                                                    <td style="text-align: right;">
+                                                    <td class="tc-text-right">{format!("{} {cur}", d.net_total)}</td>
+                                                    <td class="tc-text-right">{format!("{} {cur2}", d.vat_total)}</td>
+                                                    <td class="tc-text-right"><strong>{format!("{} {cur3}", d.gross_total)}</strong></td>
+                                                    <td class="tc-text-right">
                                                         <button
                                                             type="button"
                                                             class="tc-btn tc-btn-sm"
@@ -1067,9 +1065,9 @@ pub fn CustomerBillingSection() -> impl IntoView {
                                         <tr>
                                             <th>"Product"</th>
                                             <th>"Qty"</th>
-                                            <th style="text-align: right;">"Net"</th>
-                                            <th style="text-align: right;">"VAT %"</th>
-                                            <th style="text-align: right;">"Gross"</th>
+                                            <th class="tc-text-right">"Net"</th>
+                                            <th class="tc-text-right">"VAT %"</th>
+                                            <th class="tc-text-right">"Gross"</th>
                                         </tr>
                                     </thead>
                                     <tbody>
@@ -1080,9 +1078,9 @@ pub fn CustomerBillingSection() -> impl IntoView {
                                                     " · " {line.description}
                                                 </td>
                                                 <td>{format!("{} {}", line.quantity, line.unit)}</td>
-                                                <td style="text-align: right;">{line.net_total.to_string()}</td>
-                                                <td style="text-align: right;">{format!("{}%", line.vat_rate)}</td>
-                                                <td style="text-align: right;">{format!("{} {}", line.gross_total, s.currency)}</td>
+                                                <td class="tc-text-right">{line.net_total.to_string()}</td>
+                                                <td class="tc-text-right">{format!("{}%", line.vat_rate)}</td>
+                                                <td class="tc-text-right">{format!("{} {}", line.gross_total, s.currency)}</td>
                                             </tr>
                                         }).collect_view()}
                                     </tbody>
@@ -1094,7 +1092,7 @@ pub fn CustomerBillingSection() -> impl IntoView {
                                 " · " <strong>{format!("Total: {} {}", s.gross_total, s.currency)}</strong>
                             </p>
                             {d.rebate_progress.map(|rp| view! {
-                                <div class="tc-notice" style="margin-top: var(--space-sm);">
+                                <div class="tc-notice tc-mt-sm">
                                     <strong>{format!("Rebate {} progress: ", rp.rate_year)}</strong>
                                     {rp.message}
                                 </div>
@@ -1163,7 +1161,7 @@ pub fn CustomerBillingSection() -> impl IntoView {
                                                 <div>
                                                     <strong>{row.product_code}</strong>
                                                     " · " {row.description}
-                                                    <div class="tc-muted" style="font-size: 12px;">
+                                                    <div class="tc-muted tc-fs-12">
                                                         {format!("Delivered: {} {}", row.delivered_qty, row.unit)}
                                                     </div>
                                                 </div>
@@ -1239,7 +1237,7 @@ pub fn CustomerBillingSection() -> impl IntoView {
             >
                 <FeedbackView fb=conversion_fb prefix="customer-billing-conversion" />
                 <form class="tc-form" on:submit=submit_conversion>
-                    <p class="tc-muted" style="margin: 0;">
+                    <p class="tc-muted tc-m-0">
                         {move || conversion_row.get().map(|row| format!(
                             "{} · {}: ordered {} {}, shipped {} {}. State the whole ordered quantity in {}, as verified in a source document. It cannot be changed afterwards.",
                             row.product_code,
@@ -1498,7 +1496,7 @@ pub fn CustomerBillingSection() -> impl IntoView {
                                         <DecimalInput value=row.vat_rate scale=2 label="VAT rate (%)" target=format!("cb-leg-vr-{row_key}") />
                                         <DecimalInput value=row.vat_total scale=2 label="VAT total" target=format!("cb-leg-vt-{row_key}") />
                                     </div>
-                                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                                    <div class="tc-between">
                                         <label style="display: flex; gap: 6px; align-items: center;">
                                             <input
                                                 type="checkbox"

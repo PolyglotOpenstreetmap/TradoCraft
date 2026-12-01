@@ -296,7 +296,7 @@ pub fn RecordDetailView(
                 <div>
                     <div class="tc-header-actions" style="margin-bottom: 4px;">
                         <span class="tc-badge tc-badge-primary">{kind.label()}</span>
-                        <span class="tc-mono" style="font-size: 12px; color: var(--on-surface-variant);">
+                        <span class="tc-mono tc-text-sm">
                             {move || subtitle_sig.get()}
                         </span>
                     </div>
@@ -333,7 +333,7 @@ pub fn RecordDetailView(
                 when=move || ctx.session.with(Option::is_some)
                 fallback=|| view! {
                     <div class="tc-card" style="max-width: 520px;">
-                        <p style="margin: 0 0 var(--space-md);">"Sign in to view this record."</p>
+                        <p class="tc-m-0 tc-mb-md">"Sign in to view this record."</p>
                         <A href=app_href("/login") attr:class="tc-btn tc-btn-primary" attr:data-target="record-detail-go-login">
                             "Go to sign in"
                         </A>
@@ -343,14 +343,14 @@ pub fn RecordDetailView(
                 <div class=if has_chatter { "tc-record-layout" } else { "tc-record-layout-single" }>
                     <div class="tc-card" data-target="record-detail-main">
                         {move || error.get().map(|msg| view! {
-                            <div class="tc-alert-error" style="margin-bottom: var(--space-md);" role="alert" data-target="record-detail-error">
+                            <div class="tc-alert-error tc-mb-md" role="alert" data-target="record-detail-error">
                                 {msg}
                             </div>
                         })}
                         {move || {
                             if loading.get() && loaded.with(Option::is_none) {
                                 return view! {
-                                    <p style="margin: 0; color: var(--on-surface-variant);">"Loading record…"</p>
+                                    <p class="tc-m-0 tc-muted">"Loading record…"</p>
                                 }
                                 .into_any();
                             }
@@ -380,7 +380,7 @@ pub fn RecordDetailView(
                                     view! { <super::product_tabs::ProductDetailTabs product /> }.into_any()
                                 }
                                 LoadedRecord::Quotation(q) => view! {
-                                    <div style="display: flex; flex-direction: column; gap: var(--space-lg);">
+                                    <div class="tc-stack-lg">
                                         <div class="tc-detail-grid">
                                             {kv_row("Number", format!("{} (rev {})", q.number, q.revision))}
                                             {kv_row("Status", q.status.as_str())}
@@ -421,7 +421,7 @@ pub fn RecordDetailView(
                                     let order_rev = o.version;
                                     let order_status = o.order.status.clone();
                                     view! {
-                                    <div style="display: flex; flex-direction: column; gap: var(--space-lg);">
+                                    <div class="tc-stack-lg">
                                         <div class="tc-detail-grid">
                                             {kv_row("Number", format!("{} (rev {})", o.order.number, o.revision))}
                                             {kv_row("Status", o.order.status)}
@@ -482,7 +482,7 @@ pub fn RecordDetailView(
                                 }
                                 .into_any(),
                                 LoadedRecord::Ticket(t) => view! {
-                                    <div style="display: flex; flex-direction: column; gap: var(--space-md);">
+                                    <div class="tc-stack-md">
                                         <div class="tc-detail-grid">
                                             {kv_row("Number", t.ticket.number)}
                                             {kv_row("Status", t.ticket.status)}
@@ -508,7 +508,7 @@ pub fn RecordDetailView(
                                     let texts = e.texts;
                                     let images = e.images;
                                     view! {
-                                        <div style="display: flex; flex-direction: column; gap: var(--space-md);">
+                                        <div class="tc-stack-md">
                                             <div class="tc-detail-grid">
                                                 {kv_row("Number", e.number)}
                                                 {kv_row("Status", e.status)}

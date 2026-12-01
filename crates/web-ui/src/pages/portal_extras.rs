@@ -114,7 +114,7 @@ pub fn PortalRepairsPage() -> impl IntoView {
     };
 
     view! {
-        <div data-target="portal-repairs-page" style="display: flex; flex-direction: column; gap: var(--space-md);">
+        <div data-target="portal-repairs-page" class="tc-stack-md">
             <h1 class="tc-page-title">"Repairs"</h1>
             <FeedbackView fb prefix="portal-repairs" />
             <Show
@@ -268,7 +268,7 @@ pub fn PortalHelpPage() -> impl IntoView {
     });
 
     view! {
-        <div data-target="portal-help-page" style="display: flex; flex-direction: column; gap: var(--space-md);">
+        <div data-target="portal-help-page" class="tc-stack-md">
             <h1 class="tc-page-title">"Help & Knowledge Base"</h1>
             <FeedbackView fb prefix="portal-help" />
             <Show
@@ -320,7 +320,7 @@ pub fn PortalHelpPage() -> impl IntoView {
                             <h2>{ent.title}</h2>
                             {render_kb_body(&ent.body, &ent.images)}
                             {(!ent.images.is_empty()).then(|| view! {
-                                <div class="tc-chip-row" style="margin-top: var(--space-xs);">
+                                <div class="tc-chip-row tc-mt-xs">
                                     {ent.images.iter().map(|img| {
                                         let fid = img.id;
                                         let fname = img.filename.clone();
@@ -352,7 +352,7 @@ pub fn PortalHelpPage() -> impl IntoView {
                                     }).collect_view()}
                                 </div>
                             })}
-                            <div class="tc-toolbar" style="margin-top: var(--space-sm);">
+                            <div class="tc-toolbar tc-mt-sm">
                                 <span>"Was this helpful?"</span>
                                 <button type="button" class="tc-btn tc-btn-sm" data-target="portal-kb-vote-yes"
                                     on:click=move |_| {
@@ -435,7 +435,7 @@ pub fn PortalProfilePage() -> impl IntoView {
     };
 
     view! {
-        <div data-target="portal-profile-page" style="display: flex; flex-direction: column; gap: var(--space-md);">
+        <div data-target="portal-profile-page" class="tc-stack-md">
             <h1 class="tc-page-title">"Portal Profile"</h1>
             <FeedbackView fb prefix="portal-profile" />
             <Show
@@ -536,7 +536,7 @@ pub fn PortalTicketAttachmentsPanel(
     });
 
     view! {
-        <div style="display: flex; flex-direction: column; gap: var(--space-xs);" data-target="portal-ticket-attachments">
+        <div class="tc-stack-xs" data-target="portal-ticket-attachments">
             <FeedbackView fb prefix="portal-ticket-att" />
             <label class="tc-field">
                 <span>"Attach file"</span>
@@ -688,7 +688,7 @@ pub fn PublicCsatPage() -> impl IntoView {
             {move || info.get().map(|i| {
                 let is_open = i.state == "open";
                 view! {
-                    <div style="display: flex; flex-direction: column; gap: var(--space-sm);">
+                    <div class="tc-stack-sm">
                         <p>{format!("{} — Ticket {} ({})", i.company_name, i.ticket_number, i.subject)}</p>
                         <p class="tc-muted">{format!("Status: {}", i.state)}</p>
                         <Show
@@ -769,7 +769,7 @@ pub fn PublicUnsubscribePage() -> impl IntoView {
             {move || info.get().map(|(loaded_tok, i)| {
                 let loaded_tok_sv = StoredValue::new(loaded_tok);
                 view! {
-                    <div style="display: flex; flex-direction: column; gap: var(--space-sm);">
+                    <div class="tc-stack-sm">
                         <p>{format!("{} — Address: {}", i.company_name, i.email)}</p>
                         <Show
                             when=move || !i.unsubscribed

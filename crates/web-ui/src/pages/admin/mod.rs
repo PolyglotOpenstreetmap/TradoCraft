@@ -214,7 +214,7 @@ pub fn AdminPage() -> impl IntoView {
                 when=move || is_signed_in.get()
                 fallback=|| view! {
                     <div class="tc-card">
-                        <p style="margin: 0 0 var(--space-md);">"Sign in to open the administration."</p>
+                        <p class="tc-m-0 tc-mb-md">"Sign in to open the administration."</p>
                         <A href=crate::components::shell::app_href("/login") attr:class="tc-btn tc-btn-primary" attr:data-target="admin-go-login">
                             "Go to sign in"
                         </A>
@@ -225,7 +225,7 @@ pub fn AdminPage() -> impl IntoView {
                     when=move || !allowed.with(Vec::is_empty)
                     fallback=|| view! {
                         <div class="tc-card" data-target="admin-no-access">
-                            <p style="margin: 0;">"You have no permission for any part of the administration."</p>
+                            <p class="tc-m-0">"You have no permission for any part of the administration."</p>
                         </div>
                     }
                 >

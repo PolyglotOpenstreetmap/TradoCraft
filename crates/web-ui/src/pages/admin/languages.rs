@@ -107,7 +107,7 @@ pub fn CompanyLanguages() -> impl IntoView {
             <h2 id="admin-languages-title" class="tc-page-title" style="font-size: 18px; margin-top: var(--space-xl);">
                 "Content languages"
             </h2>
-            <p style="color: var(--on-surface-variant);">
+            <p class="tc-muted">
                 "The languages your company writes and prints in. Language pickers offer them in this order."
             </p>
             <FeedbackView fb prefix="admin-languages" />
@@ -124,7 +124,7 @@ pub fn CompanyLanguages() -> impl IntoView {
                         let c2 = code.clone();
                         view! {
                             <li class="tc-toolbar" data-target=format!("admin-language-{code}")>
-                                <span style="flex: 1;">{label}</span>
+                                <span class="tc-flex-1">{label}</span>
                                 {is_default.then(|| view! { <span class="tc-chip">"Default"</span> })}
                                 <button type="button" class="tc-btn tc-btn-sm" aria-label="Move up"
                                     disabled=move || busy.get() || first

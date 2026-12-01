@@ -465,7 +465,7 @@ pub fn WarehousesPage() -> impl IntoView {
     });
 
     view! {
-        <div data-target="warehouses-page" style="display: flex; flex-direction: column; gap: var(--space-md);">
+        <div data-target="warehouses-page" class="tc-stack-md">
             <div class="tc-page-header">
                 <div>
                     <div style="display: flex; align-items: center; gap: var(--space-sm); margin-bottom: var(--space-xs);">
@@ -484,7 +484,7 @@ pub fn WarehousesPage() -> impl IntoView {
                 when=move || is_signed_in.get() && can_read.get()
                 fallback=move || view! {
                     <div class="tc-card">
-                        <p style="margin: 0; color: var(--on-surface-variant);">
+                        <p class="tc-m-0 tc-muted">
                             "Sign in with inventory.read permission to view warehouses."
                         </p>
                     </div>
@@ -519,8 +519,8 @@ pub fn WarehousesPage() -> impl IntoView {
                                 </button>
                             }).into_any(),
                             _ => view! {
-                                <div style="display: flex; align-items: center; gap: var(--space-sm);">
-                                    <label class="tc-checkbox-row" style="margin: 0;">
+                                <div class="tc-flex-center">
+                                    <label class="tc-checkbox-row tc-m-0">
                                         <input
                                             type="checkbox"
                                             data-target="warehouses-show-inactive"
@@ -580,7 +580,7 @@ pub fn WarehousesPage() -> impl IntoView {
                         </div>
                     }.into_any(),
                     _ => view! {
-                        <div style="display: flex; flex-direction: column; gap: var(--space-md);" data-target="warehouses-list">
+                        <div class="tc-stack-md" data-target="warehouses-list">
                             {move || {
                                 let include_inactive = show_inactive.get();
                                 let items: Vec<Warehouse> = warehouses
@@ -591,7 +591,7 @@ pub fn WarehousesPage() -> impl IntoView {
                                 if items.is_empty() {
                                     return view! {
                                         <div class="tc-card">
-                                            <p style="margin: 0; color: var(--on-surface-variant);">
+                                            <p class="tc-m-0 tc-muted">
                                                 {if loading.get() { "Loading warehouses..." } else { "No warehouses match the current filter." }}
                                             </p>
                                         </div>
@@ -611,8 +611,8 @@ pub fn WarehousesPage() -> impl IntoView {
                                     let kind_cls = if w.kind == "van" { "tc-badge tc-badge-primary" } else { "tc-badge" };
                                     view! {
                                         <div class="tc-card" data-target=format!("warehouse-card-{w_id}")>
-                                            <div class="tc-page-header" style="margin-bottom: var(--space-sm);">
-                                                <div style="display: flex; align-items: center; gap: var(--space-sm); flex-wrap: wrap;">
+                                            <div class="tc-page-header tc-mb-sm">
+                                                <div class="tc-row">
                                                     <strong class="tc-mono">{w.code.clone()}</strong>
                                                     <span>{w.name.clone()}</span>
                                                     <span class=kind_cls>{w.kind.clone()}</span>
@@ -670,7 +670,7 @@ pub fn WarehousesPage() -> impl IntoView {
                                                         {if locs.is_empty() {
                                                             view! {
                                                                 <tr>
-                                                                    <td colspan="4" style="color: var(--on-surface-variant);">"No locations."</td>
+                                                                    <td colspan="4" class="tc-muted">"No locations."</td>
                                                                 </tr>
                                                             }.into_any()
                                                         } else {
@@ -690,7 +690,7 @@ pub fn WarehousesPage() -> impl IntoView {
                                                                         </td>
                                                                         <Show when=move || can_admin.get()>
                                                                             <td>
-                                                                                <div style="display: flex; gap: 4px;">
+                                                                                <div class="tc-flex-gap-xs">
                                                                                     <button
                                                                                         type="button"
                                                                                         class="tc-btn tc-btn-sm"

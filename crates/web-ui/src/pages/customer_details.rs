@@ -195,7 +195,7 @@ pub fn CustomerSubPanels(customer: Customer) -> impl IntoView {
     let n_rebates = Signal::derive(move || counts.get().map(|c| c.product_rebates));
 
     view! {
-        <div data-target="customer-subpanels" style="display: flex; flex-direction: column; gap: var(--space-md);">
+        <div data-target="customer-subpanels" class="tc-stack-md">
             <Show when=move || has_vat>
                 <div class="tc-card" data-target="customer-vat-check">
                     <div class="tc-toolbar">
@@ -895,7 +895,7 @@ fn AnnualRebatePanel(customer_id: Uuid) -> impl IntoView {
                             view! { <option value=n.clone() selected=move || sched_in.get() == n>{format!("{} ({})", s.name, s.effective_year)}</option> }
                         }).collect_view()}
                     </select></label>
-                <div class="tc-form-actions" style="align-self: flex-end;">
+                <div class="tc-form-actions tc-self-end">
                     <button type="button" class="tc-btn tc-btn-sm" data-target="annual-rebate-save-assignment"
                         disabled=move || { !loaded.get() || busy.get() > 0 }
                         on:click=move |_| {
@@ -920,12 +920,12 @@ fn AnnualRebatePanel(customer_id: Uuid) -> impl IntoView {
                             );
                         }>"Save schedule"</button>
                 </div>
-                <span class="tc-muted" style="align-self: flex-end;">
+                <span class="tc-muted tc-self-end">
                     {move || format!("Current: {}", assignment.get().unwrap_or_else(|| "None".into()))}
                 </span>
             </div>
 
-            <div class="tc-form-row" style="margin-top: var(--space-sm);">
+            <div class="tc-form-row tc-mt-sm">
                 <label class="tc-field"><span>"History year"</span>
                     <input class="tc-input" data-target="annual-hist-year" prop:value=move || hist_year.get()
                         on:input=move |ev| hist_year.set(event_target_value(&ev)) /></label>
@@ -935,7 +935,7 @@ fn AnnualRebatePanel(customer_id: Uuid) -> impl IntoView {
                 <label class="tc-field"><span>"Eligible sales"</span>
                     <input class="tc-input" data-target="annual-hist-sales" prop:value=move || hist_sales.get()
                         on:input=move |ev| hist_sales.set(event_target_value(&ev)) /></label>
-                <div class="tc-form-actions" style="align-self: flex-end;">
+                <div class="tc-form-actions tc-self-end">
                     <button type="button" class="tc-btn tc-btn-sm" data-target="annual-hist-save"
                         disabled=move || busy.get() > 0
                         on:click=move |_| {
@@ -984,7 +984,7 @@ fn AnnualRebatePanel(customer_id: Uuid) -> impl IntoView {
                 </div>
             </div>
             {move || (!history.get().is_empty()).then(|| view! {
-                <table class="tc-table" style="margin-top: var(--space-xs);">
+                <table class="tc-table tc-mt-xs">
                     <thead><tr><th>"Year"</th><th>"Cutoff"</th><th>"Eligible sales"</th></tr></thead>
                     <tbody>
                         {history.get().into_iter().map(|h| view! {
@@ -994,7 +994,7 @@ fn AnnualRebatePanel(customer_id: Uuid) -> impl IntoView {
                 </table>
             })}
 
-            <div class="tc-form-row" style="margin-top: var(--space-sm);">
+            <div class="tc-form-row tc-mt-sm">
                 <label class="tc-field"><span>"Rate year"</span>
                     <input class="tc-input" data-target="annual-rate-year" prop:value=move || rate_year.get()
                         on:input=move |ev| rate_year.set(event_target_value(&ev)) /></label>
@@ -1004,7 +1004,7 @@ fn AnnualRebatePanel(customer_id: Uuid) -> impl IntoView {
                 <label class="tc-field"><span>"Proposed rate % (optional)"</span>
                     <input class="tc-input" data-target="annual-rate-proposed" prop:value=move || rate_proposed.get()
                         on:input=move |ev| rate_proposed.set(event_target_value(&ev)) /></label>
-                <div class="tc-form-actions" style="align-self: flex-end;">
+                <div class="tc-form-actions tc-self-end">
                     <button type="button" class="tc-btn tc-btn-sm tc-btn-primary" data-target="annual-rate-approve"
                         disabled=move || { busy.get() > 0 }
                         on:click=move |_| {

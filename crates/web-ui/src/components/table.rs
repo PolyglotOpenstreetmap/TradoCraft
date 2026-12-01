@@ -472,7 +472,7 @@ where
 
             {move || {
                 error.and_then(|sig| sig.get()).map(|msg| view! {
-                    <div class="tc-alert-error" style="margin-bottom: var(--space-md);" role="alert">
+                    <div class="tc-alert-error tc-mb-md" role="alert">
                         {msg}
                     </div>
                 })
@@ -554,7 +554,7 @@ where
                                     };
                                     return view! {
                                         <tr data-target=target_empty.clone()>
-                                            <td colspan=col_span style="text-align: center; color: var(--on-surface-variant);">
+                                            <td colspan=col_span class="tc-text-center tc-muted">
                                                 {text}
                                             </td>
                                         </tr>
@@ -628,7 +628,7 @@ where
                                 };
                                 return view! {
                                     <tr data-target=target_empty.clone()>
-                                        <td colspan=col_span style="text-align: center; color: var(--on-surface-variant);">
+                                        <td colspan=col_span class="tc-text-center tc-muted">
                                             {text}
                                         </td>
                                     </tr>

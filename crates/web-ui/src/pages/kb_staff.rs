@@ -684,7 +684,7 @@ pub fn KbStaff() -> impl IntoView {
                 when=move || can_read.get()
                 fallback=|| view! {
                     <div class="tc-card" data-target="kb-staff-unavailable">
-                        <p style="margin: 0;">
+                        <p class="tc-m-0">
                             "Sign in with a user who has the Knowledge Base permission (kb.read) to search and read all articles."
                         </p>
                     </div>
@@ -724,8 +724,7 @@ pub fn KbStaff() -> impl IntoView {
                 <div class="tc-toolbar">
                     <input
                         data-target="kb-staff-search"
-                        class="tc-input"
-                        style="min-width: 240px;"
+                        class="tc-input tc-minw-240"
                         type="search"
                         placeholder="Search all articles..."
                         prop:value=move || filters.with(|f| f.q.clone())
@@ -824,19 +823,19 @@ pub fn KbStaff() -> impl IntoView {
                 </div>
 
                 {move || list_error.get().map(|msg| view! {
-                    <div class="tc-alert-error" style="margin-bottom: var(--space-md);" role="alert" data-target="kb-staff-list-error">
+                    <div class="tc-alert-error tc-mb-md" role="alert" data-target="kb-staff-list-error">
                         {msg}
                     </div>
                 })}
 
                 {move || ui.error.get().map(|msg| view! {
-                    <div class="tc-alert-error" style="margin-bottom: var(--space-md);" role="alert" data-target="kb-staff-error">
+                    <div class="tc-alert-error tc-mb-md" role="alert" data-target="kb-staff-error">
                         {msg}
                     </div>
                 })}
 
                 {move || (!can_write.get()).then(|| view! {
-                    <p class="tc-page-subtitle" data-target="kb-staff-readonly-note" style="margin-bottom: var(--space-md);">
+                    <p class="tc-page-subtitle tc-mb-md" data-target="kb-staff-readonly-note">
                         "You can read articles. Creating and editing needs the kb.write permission."
                     </p>
                 })}
@@ -866,7 +865,7 @@ pub fn KbStaff() -> impl IntoView {
                                     when=move || !entries.with(Vec::is_empty)
                                     fallback=move || view! {
                                         <tr>
-                                            <td colspan="7" data-target="kb-staff-empty" style="text-align: center; color: var(--on-surface-variant); padding: var(--space-xl);">
+                                            <td colspan="7" data-target="kb-staff-empty" class="tc-empty">
                                                 {move || if loading.get() { "Loading articles..." } else { "No articles match." }}
                                             </td>
                                         </tr>
@@ -977,7 +976,7 @@ fn reader_view(
 ) -> impl IntoView {
     view! {
         <aside class="tc-card tc-detail-drawer" data-target="kb-staff-article-view">
-            <div class="tc-page-header" style="margin-bottom: 0;">
+            <div class="tc-page-header tc-mb-0">
                 <div>
                     <h2 class="tc-page-title" style="font-size: 17px;" data-target="kb-staff-article-title">
                         {move || {
@@ -1030,7 +1029,7 @@ fn reader_view(
                 });
                 let text = shown_text(&entry, &ui.view_lang.get()).cloned();
                 view! {
-                    <div style="display: flex; flex-direction: column; gap: var(--space-md);">
+                    <div class="tc-stack-md">
                         <div class="tc-chip-row">
                             <span class=status_badge_class(&entry.status) data-target="kb-staff-article-status">
                                 {status_label(&entry.status)}
@@ -1065,7 +1064,7 @@ fn reader_view(
                         </div>
 
                         {text.map(|t| view! {
-                            <div style="display: flex; flex-direction: column; gap: var(--space-sm);">
+                            <div class="tc-stack-sm">
                                 {(!t.summary.trim().is_empty()).then(|| view! {
                                     <p style="margin: 0; color: var(--on-surface-variant); font-size: 13px;">{t.summary.clone()}</p>
                                 })}
@@ -1081,7 +1080,7 @@ fn reader_view(
                         {(!entry.related.is_empty()).then(|| view! {
                             <div class="tc-field">
                                 <span class="tc-label">"Related articles"</span>
-                                <div style="display: flex; flex-direction: column; gap: var(--space-xs);">
+                                <div class="tc-stack-xs">
                                     {entry.related.iter().map(|rel| {
                                         let rel_id = rel.id;
                                         view! {
@@ -1152,7 +1151,7 @@ fn reader_view(
                             </Show>
                         </div>
                         {move || (can_write.get() && !can_admin.get()).then(|| view! {
-                            <p class="tc-page-subtitle" data-target="kb-staff-publish-note" style="margin: 0;">
+                            <p class="tc-page-subtitle tc-m-0" data-target="kb-staff-publish-note">
                                 "Publishing needs the kb.admin permission."
                             </p>
                         })}
@@ -1202,7 +1201,7 @@ fn editor_view(
 
     view! {
         <aside class="tc-card tc-detail-drawer" data-target="kb-staff-editor">
-            <div class="tc-page-header" style="margin-bottom: 0;">
+            <div class="tc-page-header tc-mb-0">
                 <h2 class="tc-page-title" style="font-size: 17px;">{heading}</h2>
                 <button
                     type="button"
@@ -1300,7 +1299,7 @@ fn editor_view(
                             class="tc-form-span-2"
                             hidden=move || ui.edit_lang.get() != slot.language
                         >
-                          <div style="display: flex; flex-direction: column; gap: var(--space-sm);">
+                          <div class="tc-stack-sm">
                             <div class="tc-field">
                                 <label class="tc-label" for=format!("kb-editor-title-{}", slot.language)>{format!("Title ({})", slot.language)}</label>
                                 <input

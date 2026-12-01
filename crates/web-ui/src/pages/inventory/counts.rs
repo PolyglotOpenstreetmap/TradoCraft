@@ -182,7 +182,7 @@ pub fn StockCountsPage() -> impl IntoView {
     });
 
     view! {
-        <div data-target="stock-counts-page" style="display: flex; flex-direction: column; gap: var(--space-md);">
+        <div data-target="stock-counts-page" class="tc-stack-md">
             <div class="tc-page-header">
                 <div>
                     <div style="display: flex; align-items: center; gap: var(--space-sm); margin-bottom: var(--space-xs);">
@@ -216,7 +216,7 @@ pub fn StockCountsPage() -> impl IntoView {
                 when=move || is_signed_in.get() && can_read.get()
                 fallback=move || view! {
                     <div class="tc-card">
-                        <p style="margin: 0; color: var(--on-surface-variant);">
+                        <p class="tc-m-0 tc-muted">
                             "Sign in with inventory.read permission to view cycle counts."
                         </p>
                     </div>
@@ -225,8 +225,7 @@ pub fn StockCountsPage() -> impl IntoView {
                 <div class="tc-toolbar">
                     <input
                         type="search"
-                        class="tc-input"
-                        style="max-width: 240px;"
+                        class="tc-input tc-maxw-240"
                         placeholder="Search counts..."
                         data-target="counts-search"
                         prop:value=move || filter_q.get()
@@ -278,7 +277,7 @@ pub fn StockCountsPage() -> impl IntoView {
                                     if items.is_empty() {
                                         return view! {
                                             <tr>
-                                                <td colspan="6" style="color: var(--on-surface-variant);">
+                                                <td colspan="6" class="tc-muted">
                                                     {if loading.get() { "Loading cycle counts..." } else { "No cycle counts match." }}
                                                 </td>
                                             </tr>
@@ -686,8 +685,8 @@ pub fn StockCountDetailPage() -> impl IntoView {
     });
 
     view! {
-        <div data-target="count-detail-page" style="display: flex; flex-direction: column; gap: var(--space-md);">
-            <div style="display: flex; align-items: center; gap: var(--space-sm);">
+        <div data-target="count-detail-page" class="tc-stack-md">
+            <div class="tc-flex-center">
                 <A href=app_href("/stock/counts") attr:class="tc-btn tc-btn-ghost tc-btn-sm" attr:data-target="count-back-list">
                     "← Cycle counts"
                 </A>
@@ -698,7 +697,7 @@ pub fn StockCountDetailPage() -> impl IntoView {
             {move || match detail.get() {
                 None => view! {
                     <div class="tc-card">
-                        <p style="margin: 0; color: var(--on-surface-variant);">
+                        <p class="tc-m-0 tc-muted">
                             {if loading.get() { "Loading cycle count..." } else { "Cycle count not found or inaccessible." }}
                         </p>
                     </div>
@@ -715,7 +714,7 @@ pub fn StockCountDetailPage() -> impl IntoView {
                         <>
                             <div class="tc-page-header">
                                 <div>
-                                    <div style="display: flex; align-items: center; gap: var(--space-sm);">
+                                    <div class="tc-flex-center">
                                         <h1 class="tc-page-title tc-mono">{d.count.number}</h1>
                                         <span class=badge data-target="count-status-badge">{d.count.status}</span>
                                     </div>
@@ -812,7 +811,7 @@ pub fn StockCountDetailPage() -> impl IntoView {
                                                 if list.is_empty() {
                                                     return view! {
                                                         <tr>
-                                                            <td colspan="7" style="color: var(--on-surface-variant);">"No lines in this count."</td>
+                                                            <td colspan="7" class="tc-muted">"No lines in this count."</td>
                                                         </tr>
                                                     }.into_any();
                                                 }

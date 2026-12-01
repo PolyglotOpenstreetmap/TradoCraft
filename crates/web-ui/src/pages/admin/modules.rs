@@ -364,8 +364,8 @@ pub fn ModulesSection() -> impl IntoView {
 
     view! {
         <section data-target="admin-modules" aria-labelledby="admin-modules-title">
-            <div class="tc-page-header" style="margin-bottom: var(--space-sm);">
-                <h2 id="admin-modules-title" class="tc-page-title" style="font-size: 18px;">"Modules"</h2>
+            <div class="tc-page-header tc-mb-sm">
+                <h2 id="admin-modules-title" class="tc-page-title tc-fs-18">"Modules"</h2>
                 <button
                     type="button"
                     data-target="admin-modules-save"
@@ -376,12 +376,12 @@ pub fn ModulesSection() -> impl IntoView {
                     {move || if saving.get() { "Saving..." } else { "Save" }}
                 </button>
             </div>
-            <p style="color: var(--on-surface-variant);">
+            <p class="tc-muted">
                 "Switch off the modules this company does not use. People no longer see them and the server refuses their requests."
             </p>
             <FeedbackView fb prefix="admin-modules" />
             {move || cascade_note.get().map(|msg| view! {
-                <div class="tc-alert-success" role="status" data-target="admin-modules-cascade" style="margin-bottom: var(--space-md);">{msg}</div>
+                <div class="tc-alert-success tc-mb-md" role="status" data-target="admin-modules-cascade">{msg}</div>
             })}
             <Show
                 when=move || catalogue.with(Option::is_some)
@@ -398,7 +398,7 @@ pub fn ModulesSection() -> impl IntoView {
                     None => view! { <p class="tc-label">"Loading modules..."</p> }.into_any(),
                 }
             >
-                <ul data-target="admin-modules-tree" role="list" style="list-style: none; margin: 0; padding: 0;">
+                <ul data-target="admin-modules-tree" role="list" class="tc-unstyled-list">
                     <For
                         each=move || rows.get()
                         key=|n| n.id.clone()
@@ -447,7 +447,7 @@ pub fn ModulesSection() -> impl IntoView {
                                             </button>
                                         })}
                                     </span>
-                                    <label class="tc-checkbox-row" style="flex: 1;">
+                                    <label class="tc-checkbox-row tc-flex-1">
                                         <input
                                             type="checkbox"
                                             role="switch"
@@ -459,7 +459,7 @@ pub fn ModulesSection() -> impl IntoView {
                                         />
                                         <span>
                                             <strong>{name}</strong>
-                                            <span id=hint_id class="tc-label" style="display: block;">
+                                            <span id=hint_id class="tc-label tc-block">
                                                 {hint.unwrap_or_default()}
                                             </span>
                                         </span>

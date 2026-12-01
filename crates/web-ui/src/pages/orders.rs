@@ -286,7 +286,7 @@ pub fn OrdersPage() -> impl IntoView {
                 when=move || is_signed_in.get()
                 fallback=|| view! {
                     <div class="tc-card">
-                        <p style="margin: 0 0 var(--space-md);">
+                        <p class="tc-m-0 tc-mb-md">
                             "Sign in to load sales orders from GET /api/v1/orders."
                         </p>
                         <A href=crate::components::shell::app_href("/login") attr:class="tc-btn tc-btn-primary" attr:data-target="orders-go-login">
@@ -306,8 +306,7 @@ pub fn OrdersPage() -> impl IntoView {
                         <div class="tc-toolbar">
                             <input
                                 data-target="orders-search"
-                                class="tc-input"
-                                style="min-width: 240px;"
+                                class="tc-input tc-minw-240"
                                 type="search"
                                 placeholder="Search order, quote, customer or PO ref..."
                                 prop:value=move || search.get()
@@ -334,7 +333,7 @@ pub fn OrdersPage() -> impl IntoView {
                         </div>
 
                         {move || error.get().map(|msg| view! {
-                            <div class="tc-alert-error" style="margin-bottom: var(--space-md);" role="alert" data-target="orders-error">
+                            <div class="tc-alert-error tc-mb-md" role="alert" data-target="orders-error">
                                 {msg}
                             </div>
                         })}
@@ -358,7 +357,7 @@ pub fn OrdersPage() -> impl IntoView {
                                         when=move || !items.with(Vec::is_empty)
                                         fallback=move || view! {
                                             <tr>
-                                                <td colspan="8" style="text-align: center; color: var(--on-surface-variant); padding: var(--space-xl);">
+                                                <td colspan="8" class="tc-empty">
                                                     {move || if loading.get() {
                                                         "Loading orders..."
                                                     } else {
@@ -557,9 +556,9 @@ pub fn OrdersPage() -> impl IntoView {
                                     />
                                 </div>
 
-                                <div class="tc-page-header" style="margin-bottom: 0;">
+                                <div class="tc-page-header tc-mb-0">
                                     <div>
-                                        <h2 class="tc-page-title" style="font-size: 16px;">
+                                        <h2 class="tc-page-title tc-fs-16">
                                             {
                                                 let tab_id_title = tab_id_header.clone();
                                                 move || {
@@ -646,8 +645,8 @@ pub fn OrdersPage() -> impl IntoView {
                                     };
                                     let promised = s.promised_date.map(|d| d.to_string()).unwrap_or_else(|| "—".to_string());
                                     view! {
-                                        <div style="display: flex; flex-direction: column; gap: var(--space-md);">
-                                            <div class="tc-form-grid" style="font-size: 12px;">
+                                        <div class="tc-stack-md">
+                                            <div class="tc-form-grid tc-fs-12">
                                                 <div>
                                                     <div class="tc-label">"Customer"</div>
                                                     <div>{s.customer_name.clone()}</div>
@@ -683,16 +682,16 @@ pub fn OrdersPage() -> impl IntoView {
                                             </div>
 
                                             {tab.detail.as_ref().map(|d| view! {
-                                                <div style="display: flex; flex-direction: column; gap: var(--space-md);">
+                                                <div class="tc-stack-md">
                                                     {(!d.notes.trim().is_empty()).then(|| view! {
-                                                        <div style="font-size: 12px; color: var(--on-surface-variant);">
+                                                        <div class="tc-text-sm">
                                                             <span class="tc-label">"Notes: "</span>
                                                             <span>{d.notes.clone()}</span>
                                                         </div>
                                                     })}
 
                                                     {(!d.confirmation_note.trim().is_empty()).then(|| view! {
-                                                        <div style="font-size: 12px; color: var(--on-surface-variant);">
+                                                        <div class="tc-text-sm">
                                                             <span class="tc-label">"Confirmation note: "</span>
                                                             <span>{d.confirmation_note.clone()}</span>
                                                         </div>
@@ -715,7 +714,7 @@ pub fn OrdersPage() -> impl IntoView {
                                                                         <td class="tc-mono">{line.position}</td>
                                                                         <td>
                                                                             <div class="tc-mono">{line.product_code.clone()}</div>
-                                                                            <div style="font-size: 11px; color: var(--on-surface-variant);">{line.description.clone()}</div>
+                                                                            <div class="tc-text-xs">{line.description.clone()}</div>
                                                                         </td>
                                                                         <td class="tc-num tc-mono">{format!("{} {}", line.quantity, line.unit)}</td>
                                                                         <td class="tc-num tc-mono">{line.net_unit_price.to_string()}</td>
@@ -737,9 +736,9 @@ pub fn OrdersPage() -> impl IntoView {
 
 
                                                     {(!d.revisions.is_empty()).then(|| view! {
-                                                        <div style="font-size: 12px;">
-                                                            <div class="tc-label" style="margin-bottom: var(--space-xs);">"Revisions"</div>
-                                                            <div style="display: flex; flex-direction: column; gap: 4px;">
+                                                        <div class="tc-fs-12">
+                                                            <div class="tc-label tc-mb-xs">"Revisions"</div>
+                                                            <div class="tc-stack-xs">
                                                                 {d.revisions.iter().map(|rev| view! {
                                                                     <div style="display: flex; justify-content: space-between; color: var(--on-surface-variant);">
                                                                         <span class="tc-mono">{format!("r{} ({})", rev.revision, rev.status)}</span>

@@ -510,7 +510,7 @@ pub fn TodoPage() -> impl IntoView {
                 when=move || is_signed_in.get()
                 fallback=|| view! {
                     <div class="tc-card">
-                        <p style="margin: 0 0 var(--space-md);">
+                        <p class="tc-m-0 tc-mb-md">
                             "Sign in to load your to-dos from GET /api/v1/todo/items."
                         </p>
                         <A href=crate::components::shell::app_href("/login") attr:class="tc-btn tc-btn-primary" attr:data-target="todo-go-login">
@@ -560,7 +560,7 @@ pub fn TodoPage() -> impl IntoView {
                 </form>
 
                 {move || error.get().map(|msg| view! {
-                    <div class="tc-alert-error" style="margin-bottom: var(--space-md);" role="alert" data-target="todo-error">
+                    <div class="tc-alert-error tc-mb-md" role="alert" data-target="todo-error">
                         {msg}
                     </div>
                 })}
@@ -581,7 +581,7 @@ pub fn TodoPage() -> impl IntoView {
                         </p>
                     }
                 >
-                    <ul data-target="todo-list" style="list-style: none; margin: 0; padding: 0;">
+                    <ul data-target="todo-list" class="tc-unstyled-list">
                         <For
                             each=move || {
                                 // Re-evaluated when the date changes, so overdue badges follow it.
@@ -594,7 +594,7 @@ pub fn TodoPage() -> impl IntoView {
                                 let children = node.children.clone();
                                 let node_target = format!("todo-node-{}", node.item.id);
                                 view! {
-                                    <li class="tc-card" style="margin-bottom: var(--space-sm);" data-target=node_target>
+                                    <li class="tc-card tc-mb-sm" data-target=node_target>
                                         <ItemRow ui item=node.item.clone() open_children child=false today=today_sig.get_untracked() />
                                         <ul style="list-style: none; margin: 0 0 0 var(--space-xl); padding: 0;">
                                             {children
@@ -689,7 +689,7 @@ fn ItemRow(
 
     view! {
         <div data-target=format!("todo-item-{id}") style="padding: var(--space-xs) 0;">
-            <div style="display: flex; align-items: center; gap: var(--space-sm); flex-wrap: wrap;">
+            <div class="tc-row">
                 <input
                     type="checkbox"
                     node_ref=checkbox
@@ -769,11 +769,10 @@ fn ItemRow(
             })}
 
             <Show when=editing_this>
-                <form class="tc-toolbar" data-target=format!("todo-edit-form-{id}") on:submit=on_save style="margin-top: var(--space-sm);">
+                <form class="tc-toolbar tc-mt-sm" data-target=format!("todo-edit-form-{id}") on:submit=on_save>
                     <input
                         data-target=format!("todo-edit-title-{id}")
-                        class="tc-input"
-                        style="min-width: 240px;"
+                        class="tc-input tc-minw-240"
                         type="text"
                         aria-label="Title"
                         prop:value=move || ui.edit_title.get()
@@ -789,8 +788,7 @@ fn ItemRow(
                     />
                     <input
                         data-target=format!("todo-edit-notes-{id}")
-                        class="tc-input"
-                        style="min-width: 240px;"
+                        class="tc-input tc-minw-240"
                         type="text"
                         placeholder="Notes"
                         aria-label="Notes"
@@ -846,11 +844,10 @@ fn ItemRow(
             </Show>
 
             <Show when=adding_child>
-                <form class="tc-toolbar" data-target=format!("todo-child-form-{id}") on:submit=on_add_child style="margin-top: var(--space-sm);">
+                <form class="tc-toolbar tc-mt-sm" data-target=format!("todo-child-form-{id}") on:submit=on_add_child>
                     <input
                         data-target=format!("todo-child-title-{id}")
-                        class="tc-input"
-                        style="min-width: 240px;"
+                        class="tc-input tc-minw-240"
                         type="text"
                         placeholder="Add a sub-item..."
                         prop:value=move || ui.child_title.get()
@@ -879,7 +876,7 @@ fn ItemRow(
 
             {move || confirm_this().map(|c| match c {
                 Confirm::CompleteAll(_) => view! {
-                    <div class="tc-toolbar" data-target=format!("todo-confirm-{id}") role="alert" style="margin-top: var(--space-sm);">
+                    <div class="tc-toolbar tc-mt-sm" data-target=format!("todo-confirm-{id}") role="alert">
                         <span>"This task still has open sub-items. Complete them all?"</span>
                         <button
                             type="button"
@@ -898,7 +895,7 @@ fn ItemRow(
                     </div>
                 }.into_any(),
                 Confirm::Delete(_) => view! {
-                    <div class="tc-toolbar" data-target=format!("todo-confirm-{id}") role="alert" style="margin-top: var(--space-sm);">
+                    <div class="tc-toolbar tc-mt-sm" data-target=format!("todo-confirm-{id}") role="alert">
                         <span>"Delete this task and its sub-items?"</span>
                         <button
                             type="button"

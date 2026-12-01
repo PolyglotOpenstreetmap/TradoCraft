@@ -241,7 +241,7 @@ pub fn PriceListsPage() -> impl IntoView {
     });
 
     view! {
-        <div data-target="price-lists-page" style="display: flex; flex-direction: column; gap: var(--space-md);">
+        <div data-target="price-lists-page" class="tc-stack-md">
             <div class="tc-page-header">
                 <div>
                     <h1 class="tc-page-title">"Price Lists"</h1>
@@ -265,7 +265,7 @@ pub fn PriceListsPage() -> impl IntoView {
                 when=move || is_signed_in.get() && can_read.get()
                 fallback=move || view! {
                     <div class="tc-card">
-                        <p style="margin: 0; color: var(--on-surface-variant);">
+                        <p class="tc-m-0 tc-muted">
                             "Sign in with price_lists.read permission to view price lists."
                         </p>
                     </div>
@@ -289,7 +289,7 @@ pub fn PriceListsPage() -> impl IntoView {
                                     let items = lists.get();
                                     if items.is_empty() {
                                         return view! {
-                                            <tr><td colspan="6" style="color: var(--on-surface-variant);">
+                                            <tr><td colspan="6" class="tc-muted">
                                                 {if loading.get() { "Loading price lists..." } else { "No price lists created yet." }}
                                             </td></tr>
                                         }.into_any();

@@ -456,14 +456,14 @@ fn report_view(r: IdentityProviderTestResult) -> impl IntoView {
         }
         view! {
             <h4 style="margin: var(--space-sm) 0 0;">"Sample token"</h4>
-            <ul style="list-style: none; padding: 0; margin: 0;">{tl}</ul>
+            <ul class="tc-unstyled-list">{tl}</ul>
         }
     });
     view! {
-        <div class="tc-card" data-target="admin-idp-report" role="status" style="margin-top: var(--space-md);">
-            <ul style="list-style: none; padding: 0; margin: 0;">{lines}</ul>
+        <div class="tc-card tc-mt-md" data-target="admin-idp-report" role="status">
+            <ul class="tc-unstyled-list">{lines}</ul>
             {token}
-            <p class="tc-label" style="margin-bottom: 0;">
+            <p class="tc-label tc-mb-0">
                 "Testing reads the provider and checks the token only. Nothing is linked or stored."
             </p>
         </div>
@@ -677,7 +677,7 @@ pub fn IdentitySection() -> impl IntoView {
     let field_error = move |key: &'static str| {
         move || {
             errors.with(|e| e.get(key).cloned()).map(|msg| {
-                view! { <span class="tc-label" style="color: var(--error);" data-target=format!("admin-idp-error-{key}")>{msg}</span> }
+                view! { <span class="tc-label tc-text-error" data-target=format!("admin-idp-error-{key}")>{msg}</span> }
             })
         }
     };
@@ -698,25 +698,25 @@ pub fn IdentitySection() -> impl IntoView {
 
     view! {
         <section data-target="admin-identity" aria-labelledby="admin-identity-title">
-            <div class="tc-page-header" style="margin-bottom: var(--space-sm);">
-                <h2 id="admin-identity-title" class="tc-page-title" style="font-size: 18px;">"Identity providers"</h2>
+            <div class="tc-page-header tc-mb-sm">
+                <h2 id="admin-identity-title" class="tc-page-title tc-fs-18">"Identity providers"</h2>
                 <button type="button" data-target="admin-idp-add" class="tc-btn tc-btn-primary"
                     disabled=move || providers.with(Option::is_none)
                     on:click=move |_| open(Editor::New, IdpDraft::default())>
                     "Add provider"
                 </button>
             </div>
-            <p style="color: var(--on-surface-variant);">
+            <p class="tc-muted">
                 "Identity providers decide who can sign in to TradoCraft. People are still created in the ERP; the provider only proves who someone is."
             </p>
-            <div class="tc-card" style="margin-bottom: var(--space-md);" data-target="admin-idp-primary">
+            <div class="tc-card tc-mb-md" data-target="admin-idp-primary">
                 {move || match primary.get() {
                     Some(name) => view! {
                         <strong>{format!("Primary company: {name}")}</strong>
-                        <p class="tc-label" style="margin-bottom: 0;">"Only administrators of the installation's primary company can change these settings."</p>
+                        <p class="tc-label tc-mb-0">"Only administrators of the installation's primary company can change these settings."</p>
                     }.into_any(),
                     None => view! {
-                        <p style="margin: 0;">"Only administrators of the installation's primary company can change these settings."</p>
+                        <p class="tc-m-0">"Only administrators of the installation's primary company can change these settings."</p>
                     }.into_any(),
                 }}
             </div>
@@ -724,7 +724,7 @@ pub fn IdentitySection() -> impl IntoView {
 
             {move || lockout.get().map(|(pending, code)| view! {
                 <div class="tc-card" role="alertdialog" aria-labelledby="admin-idp-lockout-title" data-target="admin-idp-lockout" style="margin-bottom: var(--space-md); border-color: var(--error);">
-                    <h3 id="admin-idp-lockout-title" style="margin-top: 0;">"This can lock people out"</h3>
+                    <h3 id="admin-idp-lockout-title" class="tc-mt-0">"This can lock people out"</h3>
                     <p>{lockout_text(code)}</p>
                     <div class="tc-toolbar">
                         <button type="button" class="tc-btn tc-btn-primary" data-target="admin-idp-lockout-confirm"
@@ -743,8 +743,8 @@ pub fn IdentitySection() -> impl IntoView {
             })}
 
             <Show when=move || editor.with(Option::is_some)>
-                <form class="tc-card" data-target="admin-idp-editor" on:submit=on_save style="margin-bottom: var(--space-md);" aria-labelledby="admin-idp-editor-title">
-                    <h3 id="admin-idp-editor-title" style="margin-top: 0;">
+                <form class="tc-card tc-mb-md" data-target="admin-idp-editor" on:submit=on_save aria-labelledby="admin-idp-editor-title">
+                    <h3 id="admin-idp-editor-title" class="tc-mt-0">
                         {move || if editor.get() == Some(Editor::New) { "Add identity provider" } else { "Edit identity provider" }}
                     </h3>
                     // Disabled while saving, so no edit is made after the request was sent and then lost.
@@ -813,7 +813,7 @@ pub fn IdentitySection() -> impl IntoView {
                                         <input type="radio" name="admin-idp-token-use" value=value data-target=format!("admin-idp-token-use-{value}")
                                             prop:checked=move || draft.with(|d| d.token_use == value)
                                             on:change=move |_| draft.update(|d| d.token_use = value.to_string()) />
-                                        <span><strong>{title}</strong><span class="tc-label" style="display: block;">{body}</span></span>
+                                        <span><strong>{title}</strong><span class="tc-label tc-block">{body}</span></span>
                                     </label>
                                 }).collect_view()}
                         </fieldset>
@@ -831,7 +831,7 @@ pub fn IdentitySection() -> impl IntoView {
                                         <input type="radio" name="admin-idp-rule" value=value data-target=format!("admin-idp-rule-{value}")
                                             prop:checked=move || draft.with(|d| d.policy == value)
                                             on:change=move |_| draft.update(|d| d.policy = value.to_string()) />
-                                        <span><strong>{title}</strong><span class="tc-label" style="display: block;">{body}</span></span>
+                                        <span><strong>{title}</strong><span class="tc-label tc-block">{body}</span></span>
                                     </label>
                                 }).collect_view()}
                         </fieldset>
@@ -839,7 +839,7 @@ pub fn IdentitySection() -> impl IntoView {
                             {text_field("admin-idp-verified-claim", "Verified claim", |d| d.verified_claim.clone(), |d, v| d.verified_claim = v)}
                         </Show>
                         <Show when=move || draft.with(|d| d.policy != "subject_only")>
-                            <div class="tc-field" style="margin-top: var(--space-sm);">
+                            <div class="tc-field tc-mt-sm">
                                 <div class="tc-chip-row" data-target="admin-idp-domains">
                                     {move || draft.with(|d| d.domains.clone()).into_iter().map(|dom| {
                                         let dom_rm = dom.clone();
@@ -875,7 +875,7 @@ pub fn IdentitySection() -> impl IntoView {
                                 {field_error("domains")}
                             </div>
                         </Show>
-                        <label class="tc-checkbox-row" style="margin-top: var(--space-sm);">
+                        <label class="tc-checkbox-row tc-mt-sm">
                             <input type="checkbox" data-target="admin-idp-enabled"
                                 prop:checked=move || draft.with(|d| d.enabled)
                                 on:change=move |ev| {
@@ -884,7 +884,7 @@ pub fn IdentitySection() -> impl IntoView {
                                 } />
                             "Enabled"
                         </label>
-                        <details data-target="admin-idp-advanced" style="margin-top: var(--space-sm);">
+                        <details data-target="admin-idp-advanced" class="tc-mt-sm">
                             <summary>"Advanced"</summary>
                             <fieldset style="border: none; padding: 0; margin: var(--space-sm) 0 0;">
                                 <legend class="tc-label">"Accepted signature algorithms"</legend>
@@ -907,7 +907,7 @@ pub fn IdentitySection() -> impl IntoView {
                                 {field_error("algs")}
                             </fieldset>
                         </details>
-                        <div class="tc-field" style="margin-top: var(--space-sm);">
+                        <div class="tc-field tc-mt-sm">
                             <label class="tc-label" for="admin-idp-sample-token">"Sample token (optional)"</label>
                             <textarea id="admin-idp-sample-token" data-target="admin-idp-sample-token" class="tc-input" rows="2"
                                 aria-describedby="admin-idp-sample-hint"
@@ -920,13 +920,13 @@ pub fn IdentitySection() -> impl IntoView {
                         <p class="tc-label" role="status">"Testing..."</p>
                     </Show>
                     {move || test_error.get().map(|msg| view! {
-                        <div class="tc-alert-error" role="alert" data-target="admin-idp-test-error" style="margin-top: var(--space-sm);">{msg}</div>
+                        <div class="tc-alert-error tc-mt-sm" role="alert" data-target="admin-idp-test-error">{msg}</div>
                     })}
                     {move || report.get().map(report_view)}
                     {move || save_error.get().map(|msg| view! {
-                        <div class="tc-alert-error" role="alert" data-target="admin-idp-save-error" style="margin-top: var(--space-sm);">{msg}</div>
+                        <div class="tc-alert-error tc-mt-sm" role="alert" data-target="admin-idp-save-error">{msg}</div>
                     })}
-                    <div class="tc-toolbar" style="margin-top: var(--space-md);">
+                    <div class="tc-toolbar tc-mt-md">
                         <button type="submit" data-target="admin-idp-save" class="tc-btn tc-btn-primary" disabled=move || busy.get()>
                             {move || if busy.get() { "Saving..." } else { "Save" }}
                         </button>
@@ -955,7 +955,7 @@ pub fn IdentitySection() -> impl IntoView {
                     None => view! { <p class="tc-label">"Loading identity providers..."</p> }.into_any(),
                     Some(list) if list.is_empty() => view! { <p data-target="admin-idp-none">"No identity providers configured yet."</p> }.into_any(),
                     Some(list) => view! {
-                        <ul data-target="admin-idp-list" style="list-style: none; margin: 0; padding: 0;">
+                        <ul data-target="admin-idp-list" class="tc-unstyled-list">
                             {list.into_iter().map(|p| {
                                 let key = p.id.map(|i| i.to_string()).unwrap_or_else(|| "env".into());
                                 let rule = rule_text(&p);
@@ -963,7 +963,7 @@ pub fn IdentitySection() -> impl IntoView {
                                 let question = format!("Delete identity provider {}? People who sign in through it can no longer do so.", p.name);
                                 let id = p.id;
                                 view! {
-                                    <li class="tc-card" style="margin-bottom: var(--space-sm);" data-target=format!("admin-idp-{key}")>
+                                    <li class="tc-card tc-mb-sm" data-target=format!("admin-idp-{key}")>
                                         <div style="display: flex; gap: var(--space-sm); flex-wrap: wrap; align-items: flex-start;">
                                             <div style="flex: 1; min-width: 240px;">
                                                 <strong>{p.name.clone()}</strong>
@@ -972,7 +972,7 @@ pub fn IdentitySection() -> impl IntoView {
                                                 {p.read_only.then(|| view! {
                                                     <div class="tc-label">"Set by the server's OIDC_ISSUER / OIDC_AUDIENCE. It cannot be changed here; it stays available as an emergency fallback."</div>
                                                 })}
-                                                <div style="margin-top: var(--space-xs);">
+                                                <div class="tc-mt-xs">
                                                     <span class="tc-badge">{if p.enabled { "Enabled" } else { "Disabled" }}</span>
                                                     " "
                                                     <span class="tc-badge">{if p.source == "env" { "Server environment" } else { "Saved in the app" }}</span>
@@ -992,7 +992,7 @@ pub fn IdentitySection() -> impl IntoView {
                                         </div>
                                         {id.map(|id| view! {
                                             <Show when=move || confirm_delete.get() == Some(id)>
-                                                <div class="tc-toolbar" role="alert" style="margin-top: var(--space-sm);">
+                                                <div class="tc-toolbar tc-mt-sm" role="alert">
                                                     <span>{question.clone()}</span>
                                                     <button type="button" class="tc-btn tc-btn-primary tc-btn-sm" data-target="admin-idp-delete-confirm"
                                                         on:click=move |_| do_delete(id, false)>"Delete"</button>

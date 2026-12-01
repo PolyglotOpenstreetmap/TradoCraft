@@ -796,7 +796,7 @@ pub fn HelpdeskPage() -> impl IntoView {
                             {move || format!("Support tickets ({} total)", total.get())}
                         </p>
                     </div>
-                    <div class="tc-header-actions" style="flex-wrap: wrap;">
+                    <div class="tc-header-actions tc-wrap">
                         <A href=crate::components::shell::app_href("/helpdesk/settings") attr:class="tc-btn tc-btn-sm">"Settings"</A>
                         <A href=crate::components::shell::app_href("/helpdesk/calendar") attr:class="tc-btn tc-btn-sm">"Calendar"</A>
                         <A href=crate::components::shell::app_href("/helpdesk/automation") attr:class="tc-btn tc-btn-sm">"Automation"</A>
@@ -834,7 +834,7 @@ pub fn HelpdeskPage() -> impl IntoView {
                     when=move || is_signed_in.get()
                     fallback=|| view! {
                         <div class="tc-card">
-                            <p style="margin: 0 0 var(--space-md);">
+                            <p class="tc-m-0 tc-mb-md">
                                 "Sign in to load support tickets from GET /api/v1/tickets."
                             </p>
                             <A href=crate::components::shell::app_href("/login") attr:class="tc-btn tc-btn-primary" attr:data-target="helpdesk-go-login">
@@ -903,8 +903,7 @@ pub fn HelpdeskPage() -> impl IntoView {
                             <div class="tc-toolbar">
                                 <input
                                     data-target="helpdesk-search"
-                                    class="tc-input"
-                                    style="min-width: 240px;"
+                                    class="tc-input tc-minw-240"
                                     type="search"
                                     placeholder="Search number, subject, contact or customer..."
                                     prop:value=move || search.get()
@@ -927,7 +926,7 @@ pub fn HelpdeskPage() -> impl IntoView {
                             </div>
 
                             {move || error.get().map(|msg| view! {
-                                <div class="tc-alert-error" style="margin-bottom: var(--space-md);" role="alert" data-target="helpdesk-error">
+                                <div class="tc-alert-error tc-mb-md" role="alert" data-target="helpdesk-error">
                                     {msg}
                                 </div>
                             })}
@@ -967,7 +966,7 @@ pub fn HelpdeskPage() -> impl IntoView {
                                             when=move || !items.with(Vec::is_empty)
                                             fallback=move || view! {
                                                 <tr>
-                                                    <td colspan="8" style="text-align: center; color: var(--on-surface-variant); padding: var(--space-xl);">
+                                                    <td colspan="8" class="tc-empty">
                                                         {move || if loading.get() {
                                                             "Loading tickets..."
                                                         } else {
@@ -1022,7 +1021,7 @@ pub fn HelpdeskPage() -> impl IntoView {
                                                                 <div style="font-weight: 600;">{summary.subject}</div>
                                                                 <ChecklistProgress done=summary.checklist_done total=summary.checklist_total />
                                                                 {(!summary.tags.is_empty()).then(|| view! {
-                                                                    <div style="font-size: 11px; color: var(--on-surface-variant);">
+                                                                    <div class="tc-text-xs">
                                                                         {summary.tags.join(", ")}
                                                                     </div>
                                                                 })}
@@ -1030,7 +1029,7 @@ pub fn HelpdeskPage() -> impl IntoView {
                                                             <td>
                                                                 <div>{customer_label}</div>
                                                                 {(!contact_label.trim().is_empty()).then(|| view! {
-                                                                    <div style="font-size: 11px; color: var(--on-surface-variant);">{contact_label}</div>
+                                                                    <div class="tc-text-xs">{contact_label}</div>
                                                                 })}
                                                             </td>
                                                             <td>{summary.category}</td>
@@ -1864,7 +1863,7 @@ pub fn HelpdeskPage() -> impl IntoView {
 
                             view! {
                                 <section class="tc-card tc-helpdesk-ticket" aria-labelledby="helpdesk-ticket-title" data-target="ticket-details">
-                                    <div class="tc-page-header" style="margin-bottom: 0;">
+                                    <div class="tc-page-header tc-mb-0">
                                         <div>
                                             <h2 class="tc-page-title" id="helpdesk-ticket-title">
                                                 {move || {
@@ -1892,7 +1891,7 @@ pub fn HelpdeskPage() -> impl IntoView {
                                                 }}
                                             </p>
                                         </div>
-                                        <div style="display: flex; align-items: center; gap: var(--space-xs);">
+                                        <div class="tc-flex-center-xs">
                                             {move || read_ticket_tab(&open_tabs, &tab_id_status_badge, |t| {
                                                 t.current_ticket().map(|tk| tk.status.clone())
                                             }).flatten().map(|st| {
@@ -1957,7 +1956,7 @@ pub fn HelpdeskPage() -> impl IntoView {
                                             }));
 
                                             view! {
-                                                <div style="display: flex; flex-direction: column; gap: var(--space-md);">
+                                                <div class="tc-stack-md">
                                                     {move || read_ticket_tab(&open_tabs, &tid_meta, |t| t.current_ticket().cloned()).flatten().map(|tk| {
                                                         let customer_name = tk.customer_name.clone().unwrap_or_else(|| "—".to_string());
                                                         let sla_cls = sla_badge_class(&tk.sla.state);
@@ -1985,11 +1984,10 @@ pub fn HelpdeskPage() -> impl IntoView {
                                                     {move || ticket_id.get().map(|id| view! {
                                                         <ObjectTodosButton kind="ticket" id=id label=todo_label location=format!("/helpdesk/{id}") />
                                                     })}
-                                                    <div style="display: flex; align-items: center; gap: var(--space-sm);">
+                                                    <div class="tc-flex-center">
                                                         <select
                                                             data-target="ticket-quick-status"
-                                                            class="tc-select"
-                                                            style="flex: 1;"
+                                                            class="tc-select tc-flex-1"
                                                             prop:value=move || {
                                                                 read_ticket_tab(&open_tabs, &tid_quick_status, |t| t.quick_status.clone())
                                                                     .unwrap_or_default()
@@ -2155,15 +2153,15 @@ pub fn HelpdeskPage() -> impl IntoView {
                                                             DrawerSection::Thread => {
                                                                 let tid_articles = tab_id_sv.get_value();
                                                                 view! {
-                                                                    <div style="display: flex; flex-direction: column; gap: var(--space-md);">
-                                                                        <div style="display: flex; flex-direction: column; gap: var(--space-sm);" data-target="ticket-articles">
+                                                                    <div class="tc-stack-md">
+                                                                        <div class="tc-stack-sm" data-target="ticket-articles">
                                                                             {move || {
                                                                                 let articles = read_ticket_tab(&open_tabs, &tid_articles, |t| {
                                                                                     t.detail.as_ref().map(|d| d.articles.clone()).unwrap_or_default()
                                                                                 }).unwrap_or_default();
                                                                                 if articles.is_empty() {
                                                                                     view! {
-                                                                                        <div style="font-size: 12px; color: var(--on-surface-variant);">
+                                                                                        <div class="tc-text-sm">
                                                                                             "No messages in this thread yet."
                                                                                         </div>
                                                                                     }.into_any()
@@ -2187,18 +2185,18 @@ pub fn HelpdeskPage() -> impl IntoView {
                                                                                         view! {
                                                                                             <div style="padding: var(--space-sm) var(--space-md); border-radius: var(--radius-sm); border: 1px solid var(--outline-variant); background: var(--surface);">
                                                                                                 <div style="display: flex; justify-content: space-between; align-items: center; gap: var(--space-xs); margin-bottom: 4px; font-size: 11px;">
-                                                                                                    <div style="display: flex; align-items: center; gap: var(--space-xs);">
+                                                                                                    <div class="tc-flex-center-xs">
                                                                                                         <span class=kind_cls>{art.kind}</span>
                                                                                                         <strong>{author}</strong>
                                                                                                         {art.delivery.map(|d| view! {
                                                                             <span class="tc-badge">{d}</span>
                                                                         })}
                                                                     </div>
-                                                                    <span class="tc-mono" style="color: var(--on-surface-variant);">{stamp}</span>
+                                                                    <span class="tc-mono tc-muted">{stamp}</span>
                                                                 </div>
                                                                 <div style="white-space: pre-wrap; font-size: 13px;">{art.body}</div>
                                                                 {(!art.attachments.is_empty()).then(|| view! {
-                                                                    <div class="tc-chip-row" style="margin-top: var(--space-xs);" data-target="ticket-article-attachments">
+                                                                    <div class="tc-chip-row tc-mt-xs" data-target="ticket-article-attachments">
                                                                         {art.attachments.iter().cloned().map(|file| {
                                                                             let label = format!("{} ({})", file.filename, format_file_size(i64::from(file.size_bytes)));
                                                                             let name = file.filename.clone();
@@ -2344,7 +2342,7 @@ pub fn HelpdeskPage() -> impl IntoView {
                                                                                     on:change=on_attach_file
                                                                                 />
                                                                                 {move || tab_id_sv.with_value(|tid| read_ticket_tab(&open_tabs, tid, |t| t.uploading)).unwrap_or(false).then(|| view! {
-                                                                                    <div style="font-size: 12px; color: var(--on-surface-variant);" data-target="ticket-reply-uploading">"Uploading..."</div>
+                                                                                    <div class="tc-text-sm" data-target="ticket-reply-uploading">"Uploading..."</div>
                                                                                 })}
                                                                                 <div class="tc-chip-row" data-target="ticket-reply-attachments">
                                                                                     {move || {
@@ -2418,8 +2416,8 @@ pub fn HelpdeskPage() -> impl IntoView {
                                                                 let tid_tags = tab_id_sv.get_value();
                                                                 let tid_time = tab_id_sv.get_value();
                                                                 view! {
-                                                                    <div style="display: flex; flex-direction: column; gap: var(--space-md);">
-                                                                        <div style="display: flex; flex-direction: column; gap: var(--space-sm);">
+                                                                    <div class="tc-stack-md">
+                                                                        <div class="tc-stack-sm">
                                                                             <div class="tc-label">"Tags"</div>
                                                                             <div class="tc-chip-row" data-target="ticket-tags-list">
                                                                                 {move || {
@@ -2428,7 +2426,7 @@ pub fn HelpdeskPage() -> impl IntoView {
                                                                                     }).unwrap_or_default();
                                                                                     if tags.is_empty() {
                                                                                         view! {
-                                                                                            <span style="font-size: 12px; color: var(--on-surface-variant);">"No tags yet."</span>
+                                                                                            <span class="tc-text-sm">"No tags yet."</span>
                                                                                         }.into_any()
                                                                                     } else {
                                                                                         tags.into_iter().map(|tag| view! {
@@ -2443,8 +2441,7 @@ pub fn HelpdeskPage() -> impl IntoView {
                                                                             >
                                                                                 <input
                                                                                     data-target="ticket-tag-input"
-                                                                                    class="tc-input"
-                                                                                    style="flex: 1;"
+                                                                                    class="tc-input tc-flex-1"
                                                                                     type="text"
                                                                                     placeholder="Add tag (e.g. warranty)..."
                                                                                     prop:value=move || tab_id_sv.with_value(|tid| read_ticket_tab(&open_tabs, tid, |t| t.tag_input.clone()).unwrap_or_default())
@@ -2470,8 +2467,8 @@ pub fn HelpdeskPage() -> impl IntoView {
                                                                                 let entries = read_ticket_tab(&open_tabs, &tid_time, |t| t.time_entries.clone()).flatten();
                                                                                 match entries {
                                                                                     Some(te) => view! {
-                                                                                        <div style="display: flex; flex-direction: column; gap: var(--space-xs);" data-target="ticket-time-entries-list">
-                                                                                            <div style="font-size: 12px; color: var(--on-surface-variant);">
+                                                                                        <div class="tc-stack-xs" data-target="ticket-time-entries-list">
+                                                                                            <div class="tc-text-sm">
                                                                                                 {format!("Total: {} min ({} min billable)", te.total_minutes, te.billable_minutes)}
                                                                                             </div>
                                                                                             {te.items.into_iter().map(|item| {
@@ -2482,14 +2479,14 @@ pub fn HelpdeskPage() -> impl IntoView {
                                                                                                             <strong>{format!("{}m", item.minutes)}</strong>
                                                                                                             <span>{format!(" · {} ", item.user_name)}</span>
                                                                                                             {(!item.note.trim().is_empty()).then(|| view! {
-                                                                                                                <span style="color: var(--on-surface-variant);">{format!("— {}", item.note)}</span>
+                                                                                                                <span class="tc-muted">{format!("— {}", item.note)}</span>
                                                                                                             })}
                                                                                                         </div>
-                                                                                                        <div style="display: flex; align-items: center; gap: var(--space-xs);">
+                                                                                                        <div class="tc-flex-center-xs">
                                                                                                             {item.billable.then(|| view! {
                                                                                                                 <span class="tc-badge tc-badge-success">"Billable"</span>
                                                                                                             })}
-                                                                                                            <span class="tc-mono" style="font-size: 11px; color: var(--on-surface-variant);">{stamp}</span>
+                                                                                                            <span class="tc-mono tc-text-xs">{stamp}</span>
                                                                                                         </div>
                                                                                                     </div>
                                                                                                 }
@@ -2497,13 +2494,13 @@ pub fn HelpdeskPage() -> impl IntoView {
                                                                                         </div>
                                                                                     }.into_any(),
                                                                                     None => view! {
-                                                                                        <div style="font-size: 12px; color: var(--on-surface-variant);">"Loading time entries..."</div>
+                                                                                        <div class="tc-text-sm">"Loading time entries..."</div>
                                                                                     }.into_any(),
                                                                                 }
                                                                             }}
 
                                                                             <form
-                                                                                style="display: flex; flex-direction: column; gap: var(--space-sm);"
+                                                                                class="tc-stack-sm"
                                                                                 on:submit=on_log_time
                                                                             >
                                                                                 <div class="tc-form-grid">
@@ -2572,7 +2569,7 @@ pub fn HelpdeskPage() -> impl IntoView {
                                                                 let tid_esc_info = tab_id_sv.get_value();
                                                                 view! {
                                                                     <form
-                                                                        style="display: flex; flex-direction: column; gap: var(--space-md);"
+                                                                        class="tc-stack-md"
                                                                         on:submit=on_escalate
                                                                     >
                                                                         {move || read_ticket_tab(&open_tabs, &tid_esc_info, |t| {
@@ -2580,7 +2577,7 @@ pub fn HelpdeskPage() -> impl IntoView {
                                                                                 tk.escalated_at.map(|dt| (dt, tk.escalated_by_name.clone()))
                                                                             })
                                                                         }).flatten().map(|(dt, by)| view! {
-                                                                            <div class="tc-alert-error" style="font-size: 12px;">
+                                                                            <div class="tc-alert-error tc-fs-12">
                                                                                 {format!(
                                                                                     "Already escalated on {} by {}",
                                                                                     dt.date_naive(),
@@ -2667,7 +2664,7 @@ pub fn HelpdeskPage() -> impl IntoView {
                                                             DrawerSection::Properties => {
                                                                 view! {
                                                                     <form
-                                                                        style="display: flex; flex-direction: column; gap: var(--space-md);"
+                                                                        class="tc-stack-md"
                                                                         on:submit=on_save_properties
                                                                     >
                                                                         <div class="tc-form-grid">
@@ -2919,7 +2916,7 @@ pub fn HelpdeskPage() -> impl IntoView {
                                     >
                                         <form
                                             data-target="helpdesk-new-ticket-form"
-                                            style="display: flex; flex-direction: column; gap: var(--space-md);"
+                                            class="tc-stack-md"
                                             on:submit=on_create_submit
                                         >
                                             <div class="tc-form-grid">

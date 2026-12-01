@@ -433,6 +433,20 @@ pub fn nav_item_active(pathname: &str, href: &str) -> bool {
             .any(|item| app_href(item.path) == pathname)
 }
 
+/// Moves keyboard focus to the first element matching `selector`, if any.
+#[cfg(target_arch = "wasm32")]
+fn focus_selector(selector: &str) {
+    use wasm_bindgen::JsCast;
+    let Some(doc) = web_sys::window().and_then(|w| w.document()) else {
+        return;
+    };
+    if let Ok(Some(el)) = doc.query_selector(selector) {
+        if let Ok(el) = el.dyn_into::<web_sys::HtmlElement>() {
+            let _ = el.focus();
+        }
+    }
+}
+
 #[component]
 pub fn AppShell(children: Children) -> impl IntoView {
     let ctx = expect_context::<AppContext>();
@@ -441,6 +455,50 @@ pub fn AppShell(children: Children) -> impl IntoView {
     let tutorial_state = RwSignal::new(crate::tutorial::TutorialState::new());
     let search_open = RwSignal::new(false);
     let inbox_open = RwSignal::new(false);
+    // Off-canvas module drawer on narrow viewports; closed on navigation and Escape.
+    let nav_open = RwSignal::new(false);
+    Effect::new(move |_| {
+        location.pathname.track();
+        nav_open.set(false);
+    });
+
+    // Drawer focus management: while open the page behind it is inert, focus moves to the first
+    // module link, and closing hands focus back to the menu button.
+    #[cfg(target_arch = "wasm32")]
+    Effect::new(move |prev: Option<bool>| {
+        let open = nav_open.get();
+        let Some(doc) = web_sys::window().and_then(|w| w.document()) else {
+            return open;
+        };
+        for selector in [".tc-topbar-meta", ".tc-tabbar", ".tc-main"] {
+            if let Ok(Some(el)) = doc.query_selector(selector) {
+                let _ = if open {
+                    el.set_attribute("inert", "")
+                } else {
+                    el.remove_attribute("inert")
+                };
+            }
+        }
+        if open && prev != Some(true) {
+            // The drawer only becomes visible once `data-nav-open` is applied, which happens after
+            // this effect; a hidden element cannot take focus, so wait one frame.
+            request_animation_frame(move || {
+                // The drawer may have been closed again before the frame fired.
+                if nav_open.try_get_untracked() == Some(true) {
+                    focus_selector("#module-nav a");
+                }
+            });
+        } else if !open && prev == Some(true) {
+            // Only reclaim focus when it was inside the drawer or lost to <body>.
+            let stranded = doc.active_element().is_none_or(|a| {
+                a.tag_name() == "BODY" || a.closest("#module-nav").ok().flatten().is_some()
+            });
+            if stranded {
+                focus_selector("[data-target=\"nav-toggle\"]");
+            }
+        }
+        open
+    });
 
     #[cfg(target_arch = "wasm32")]
     {
@@ -450,6 +508,9 @@ pub fn AppShell(children: Children) -> impl IntoView {
             let target: web_sys::EventTarget = win.into();
             let cb = Closure::<dyn FnMut(web_sys::KeyboardEvent)>::new(
                 move |ev: web_sys::KeyboardEvent| {
+                    if ev.key() == "Escape" {
+                        nav_open.set(false);
+                    }
                     let is_shortcut =
                         (ev.ctrl_key() || ev.meta_key()) && ev.key().eq_ignore_ascii_case("k");
                     if is_shortcut && ctx.session.with_untracked(Option::is_some) {
@@ -459,6 +520,26 @@ pub fn AppShell(children: Children) -> impl IntoView {
                 },
             );
             let _ = target.add_event_listener_with_callback("keydown", cb.as_ref().unchecked_ref());
+            // The drawer only exists below 900px; growing past it must not leave the page inert.
+            let resize_cb = Closure::<dyn FnMut()>::new(move || {
+                let wide = web_sys::window()
+                    .and_then(|w| w.inner_width().ok())
+                    .and_then(|w| w.as_f64())
+                    .is_some_and(|w| w > 900.0);
+                if wide {
+                    nav_open.set(false);
+                }
+            });
+            let _ = target
+                .add_event_listener_with_callback("resize", resize_cb.as_ref().unchecked_ref());
+            let resize_target = target.clone();
+            let resize_holder = StoredValue::new_local(resize_cb);
+            on_cleanup(move || {
+                resize_holder.with_value(|cb| {
+                    let _ = resize_target
+                        .remove_event_listener_with_callback("resize", cb.as_ref().unchecked_ref());
+                });
+            });
             let target_cleanup = target;
             let cb_holder = StoredValue::new_local(cb);
             on_cleanup(move || {
@@ -527,9 +608,22 @@ pub fn AppShell(children: Children) -> impl IntoView {
         <div class="tc-app-frame">
             <EnvironmentBanner />
             <WorkerBanner />
-            <div class="tc-shell">
+            <div class="tc-shell" data-nav-open=move || nav_open.get().to_string()>
                 <header class="tc-topbar">
                     <div class="tc-brand">
+                        <button
+                            type="button"
+                            class="tc-btn tc-btn-ghost tc-btn-sm tc-nav-toggle"
+                            data-target="nav-toggle"
+                            aria-controls="module-nav"
+                            aria-expanded=move || nav_open.get().to_string()
+                            aria-label=move || tr("shell.menu", "Menu")
+                            on:click=move |_| nav_open.update(|v| *v = !*v)
+                        >
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                                <path d="M4 6h16M4 12h16M4 18h16" />
+                            </svg>
+                        </button>
                         <span class="tc-brand-mark">"TC"</span>
                         <span>"TradoCraft"</span>
                         <span class="tc-badge tc-badge-primary">"Web UI Spike"</span>
@@ -540,7 +634,7 @@ pub fn AppShell(children: Children) -> impl IntoView {
                             Some((user_name, company_name)) => view! {
                                 <span class="tc-badge" data-target="active-company">{company_name}</span>
                                 <span
-                                    style="font-size: 12px; color: var(--on-surface-variant);"
+                                    class="tc-text-sm"
                                     data-target="active-user"
                                 >
                                     {user_name}
@@ -655,8 +749,7 @@ pub fn AppShell(children: Children) -> impl IntoView {
                                 >
                                     <button
                                         type="button"
-                                        class="tc-tab-close"
-                                        style="color: inherit; font-size: 12px;"
+                                        class="tc-tab-label"
                                         on:click=move |_| ctx.active_tab.set(Some(tab_id_select.clone()))
                                     >
                                         {tab.title.clone()}
@@ -676,7 +769,8 @@ pub fn AppShell(children: Children) -> impl IntoView {
                     />
                 </nav>
 
-                <aside class="tc-sidebar" aria-label="Modules" data-target="module-nav">
+                <div class="tc-nav-backdrop" aria-hidden="true" on:click=move |_| nav_open.set(false)></div>
+                <aside class="tc-sidebar" id="module-nav" aria-label="Modules" data-target="module-nav">
                     {move || {
                         ctx.session
                             .with(|s| visible_nav_groups(s.as_ref()))
@@ -704,7 +798,10 @@ pub fn AppShell(children: Children) -> impl IntoView {
                                                         href=href
                                                         attr:class=active_class
                                                         attr:data-target=item.id
-                                                        on:click=move |_| ctx.active_tab.set(None)
+                                                        on:click=move |_| {
+                                                            ctx.active_tab.set(None);
+                                                            nav_open.set(false);
+                                                        }
                                                     >
                                                         <span>{move || tr(&nav_key(item.id), item.label)}</span>
                                                         {if !item.live {
@@ -776,9 +873,9 @@ fn WorkspaceTabView(tab_id: String, route: String) -> impl IntoView {
                 }
                 None => view! {
                     <div class="tc-card" style="max-width: 680px;" data-target="workspace-tab-fallback">
-                        <div class="tc-page-header" style="margin-bottom: var(--space-md);">
+                        <div class="tc-page-header tc-mb-md">
                             <div>
-                                <h2 class="tc-page-title" style="font-size: 18px;">{route_fallback}</h2>
+                                <h2 class="tc-page-title tc-fs-18">{route_fallback}</h2>
                             </div>
                             <button
                                 type="button"

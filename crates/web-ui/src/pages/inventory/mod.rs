@@ -1135,13 +1135,13 @@ pub fn InventoryPage() -> impl IntoView {
     });
 
     view! {
-        <div data-target="stock-page" style="display: flex; flex-direction: column; gap: var(--space-md);">
+        <div data-target="stock-page" class="tc-stack-md">
             <div class="tc-page-header">
                 <div>
                     <h1 class="tc-page-title">"Inventory"</h1>
                     <p class="tc-page-subtitle">"Real-time stock balances, warehouses, lots, moves ledger, and cycle counts"</p>
                 </div>
-                <div class="tc-header-actions" style="flex-wrap: wrap;">
+                <div class="tc-header-actions tc-wrap">
                     <A href=app_href("/stock/warehouses") attr:class="tc-btn tc-btn-sm" attr:data-target="stock-nav-warehouses">
                         "Warehouses & UoMs"
                     </A>
@@ -1211,7 +1211,7 @@ pub fn InventoryPage() -> impl IntoView {
                 when=move || is_signed_in.get() && can_read.get()
                 fallback=move || view! {
                     <div class="tc-card">
-                        <p style="margin: 0; color: var(--on-surface-variant);">
+                        <p class="tc-m-0 tc-muted">
                             "Sign in with inventory.read permission to view stock."
                         </p>
                     </div>
@@ -1233,8 +1233,7 @@ pub fn InventoryPage() -> impl IntoView {
                             <div class="tc-toolbar">
                                 <input
                                     type="search"
-                                    class="tc-input"
-                                    style="max-width: 240px;"
+                                    class="tc-input tc-maxw-240"
                                     placeholder="Search product or location..."
                                     data-target="stock-loc-search"
                                     prop:value=move || filter_q.get()
@@ -1256,7 +1255,7 @@ pub fn InventoryPage() -> impl IntoView {
                                         view! { <option value=id>{format!("{} · {}", w.code, w.name)}</option> }
                                     }).collect_view()}
                                 </select>
-                                <label class="tc-checkbox-row" style="margin: 0;">
+                                <label class="tc-checkbox-row tc-m-0">
                                     <input
                                         type="checkbox"
                                         data-target="stock-include-zero"
@@ -1285,7 +1284,7 @@ pub fn InventoryPage() -> impl IntoView {
                                                 let list = stock_rows.get();
                                                 if list.is_empty() {
                                                     return view! {
-                                                        <tr><td colspan="7" style="color: var(--on-surface-variant);">
+                                                        <tr><td colspan="7" class="tc-muted">
                                                             {if loading.get() { "Loading location balances..." } else { "No stock rows match." }}
                                                         </td></tr>
                                                     }.into_any();
@@ -1323,7 +1322,7 @@ pub fn InventoryPage() -> impl IntoView {
                     "lots" => view! {
                         <>
                             <div class="tc-toolbar">
-                                <label class="tc-checkbox-row" style="margin: 0;">
+                                <label class="tc-checkbox-row tc-m-0">
                                     <input
                                         type="checkbox"
                                         data-target="lots-in-stock"
@@ -1351,7 +1350,7 @@ pub fn InventoryPage() -> impl IntoView {
                                                 let list = lots.get();
                                                 if list.is_empty() {
                                                     return view! {
-                                                        <tr><td colspan="6" style="color: var(--on-surface-variant);">"No lots match."</td></tr>
+                                                        <tr><td colspan="6" class="tc-muted">"No lots match."</td></tr>
                                                     }.into_any();
                                                 }
                                                 list.into_iter().map(|l| {
@@ -1426,7 +1425,7 @@ pub fn InventoryPage() -> impl IntoView {
                                                 let list = moves.get();
                                                 if list.is_empty() {
                                                     return view! {
-                                                        <tr><td colspan="8" style="color: var(--on-surface-variant);">"No stock moves found."</td></tr>
+                                                        <tr><td colspan="8" class="tc-muted">"No stock moves found."</td></tr>
                                                     }.into_any();
                                                 }
                                                 list.into_iter().map(|m| {
@@ -1472,7 +1471,7 @@ pub fn InventoryPage() -> impl IntoView {
                                                                         </button>
                                                                     }.into_any()
                                                                 } else {
-                                                                    view! { <span style="color: var(--on-surface-variant);">"—"</span> }.into_any()
+                                                                    view! { <span class="tc-muted">"—"</span> }.into_any()
                                                                 }}
                                                             </td>
                                                         </tr>
@@ -1493,8 +1492,7 @@ pub fn InventoryPage() -> impl IntoView {
                             <div class="tc-toolbar">
                                 <input
                                     type="search"
-                                    class="tc-input"
-                                    style="max-width: 240px;"
+                                    class="tc-input tc-maxw-240"
                                     placeholder="Search products..."
                                     data-target="stock-search"
                                     prop:value=move || filter_q.get()
@@ -1513,7 +1511,7 @@ pub fn InventoryPage() -> impl IntoView {
                                         view! { <option value=id>{format!("{} · {}", w.code, w.name)}</option> }
                                     }).collect_view()}
                                 </select>
-                                <label class="tc-checkbox-row" style="margin: 0;">
+                                <label class="tc-checkbox-row tc-m-0">
                                     <input
                                         type="checkbox"
                                         data-target="stock-in-stock"
@@ -1522,7 +1520,7 @@ pub fn InventoryPage() -> impl IntoView {
                                     />
                                     <span>"In stock only"</span>
                                 </label>
-                                <label class="tc-checkbox-row" style="margin: 0;">
+                                <label class="tc-checkbox-row tc-m-0">
                                     <input
                                         type="checkbox"
                                         data-target="stock-below-reorder"
@@ -1550,7 +1548,7 @@ pub fn InventoryPage() -> impl IntoView {
                                                 let list = product_rows.get();
                                                 if list.is_empty() {
                                                     return view! {
-                                                        <tr><td colspan="6" style="color: var(--on-surface-variant);">
+                                                        <tr><td colspan="6" class="tc-muted">
                                                             {if loading.get() { "Loading stock balances..." } else { "No stock rows match." }}
                                                         </td></tr>
                                                     }.into_any();
@@ -1646,7 +1644,7 @@ pub fn InventoryPage() -> impl IntoView {
                         }.into_any()
                     } else {
                         view! {
-                            <div style="display: flex; flex-direction: column; gap: var(--space-sm);">
+                            <div class="tc-stack-sm">
                                 <div class="tc-alert-error">
                                     {format!("Found {} balance mismatches against the ledger.", rep.differences.len())}
                                 </div>

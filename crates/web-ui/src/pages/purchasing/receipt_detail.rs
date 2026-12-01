@@ -69,7 +69,7 @@ pub fn GoodsReceiptDetailPage() -> impl IntoView {
                 when=move || gr_id.get().is_some()
                 fallback=|| view! {
                     <div class="tc-card" data-target="gr-invalid-id">
-                        <h2 class="tc-page-title" style="font-size: 16px;">"Invalid goods receipt ID"</h2>
+                        <h2 class="tc-page-title tc-fs-16">"Invalid goods receipt ID"</h2>
                         <A href=app_href("/purchasing?tab=orders") attr:class="tc-btn tc-btn-primary tc-btn-sm">
                             "Back to Purchase Orders"
                         </A>
@@ -80,7 +80,7 @@ pub fn GoodsReceiptDetailPage() -> impl IntoView {
                     when=move || is_signed_in.get()
                     fallback=|| view! {
                         <div class="tc-card">
-                            <p style="margin: 0 0 var(--space-md);">"Sign in to view this goods receipt."</p>
+                            <p class="tc-m-0 tc-mb-md">"Sign in to view this goods receipt."</p>
                             <A href=app_href("/login") attr:class="tc-btn tc-btn-primary">"Go to sign in"</A>
                         </div>
                     }
@@ -125,7 +125,7 @@ pub fn GoodsReceiptDetailPage() -> impl IntoView {
                         };
                         let text_or_dash = |s: String| if s.trim().is_empty() { "—".to_string() } else { s };
                         view! {
-                            <div style="display: flex; flex-direction: column; gap: var(--space-lg);">
+                            <div class="tc-stack-lg">
                                 <div class="tc-card">
                                     <div class="tc-detail-grid">
                                         <div class="tc-detail-kv">
@@ -175,7 +175,7 @@ pub fn GoodsReceiptDetailPage() -> impl IntoView {
                                                     <tr data-target=format!("gr-line-{}", line.id)>
                                                         <td>
                                                             <div class="tc-mono">{line.product_code}</div>
-                                                            <div style="font-size: 11px; color: var(--on-surface-variant);">{line.product_name}</div>
+                                                            <div class="tc-text-xs">{line.product_name}</div>
                                                         </td>
                                                         <td class="tc-num tc-mono">{line.quantity_received.normalize().to_string()}</td>
                                                         <td class="tc-mono">{line.lot_number.unwrap_or_else(|| "—".to_string())}</td>

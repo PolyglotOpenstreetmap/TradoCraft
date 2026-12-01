@@ -310,7 +310,7 @@ pub fn FieldJobsPage() -> impl IntoView {
     });
 
     view! {
-        <div data-target="field-jobs-page" style="display: flex; flex-direction: column; gap: var(--space-md);">
+        <div data-target="field-jobs-page" class="tc-stack-md">
             <div class="tc-page-header">
                 <div>
                     <h1 class="tc-page-title">"Field Service Jobs"</h1>
@@ -318,7 +318,7 @@ pub fn FieldJobsPage() -> impl IntoView {
                         "Manage on-site installations, preventive maintenance visits, repairs, and inspections."
                     </p>
                 </div>
-                <div class="tc-header-actions" style="flex-wrap: wrap;">
+                <div class="tc-header-actions tc-wrap">
                     <A href=app_href("/jobs/contracts") attr:class="tc-btn tc-btn-sm" attr:data-target="field-contracts-link">
                         "Maintenance contracts"
                     </A>
@@ -357,7 +357,7 @@ pub fn FieldJobsPage() -> impl IntoView {
                 when=move || is_signed_in.get()
                 fallback=|| view! {
                     <div class="tc-card">
-                        <p style="margin: 0 0 var(--space-md);">"Sign in to access Field Service."</p>
+                        <p class="tc-m-0 tc-mb-md">"Sign in to access Field Service."</p>
                         <A href=app_href("/login") attr:class="tc-btn tc-btn-primary">"Go to sign in"</A>
                     </div>
                 }
@@ -372,19 +372,17 @@ pub fn FieldJobsPage() -> impl IntoView {
                 >
                     <div class="tc-card">
                         <Show when=move || !my_jobs_only.get()>
-                            <div class="tc-toolbar" style="flex-wrap: wrap;">
+                            <div class="tc-toolbar tc-wrap">
                                 <input
                                     type="search"
-                                    class="tc-input"
-                                    style="min-width: 220px;"
+                                    class="tc-input tc-minw-220"
                                     placeholder="Search job #, title, customer, city…"
                                     data-target="field-jobs-search"
                                     prop:value=move || q.get()
                                     on:input=move |ev| q.set(event_target_value(&ev))
                                 />
                                 <select
-                                    class="tc-select"
-                                    style="width: auto;"
+                                    class="tc-select tc-w-auto"
                                     data-target="field-jobs-status-filter"
                                     prop:value=move || status_filter.get()
                                     on:change=move |ev| status_filter.set(event_target_value(&ev))
@@ -393,7 +391,7 @@ pub fn FieldJobsPage() -> impl IntoView {
                                     <option value="">"All statuses"</option>
                                     {JOB_STATUSES.iter().map(|(c, l)| view! { <option value=*c>{*l}</option> }).collect_view()}
                                 </select>
-                                <div style="min-width: 220px;">
+                                <div class="tc-minw-220">
                                     <SearchPicker
                                         search=search_customers
                                         selected=customer_filter
@@ -404,16 +402,14 @@ pub fn FieldJobsPage() -> impl IntoView {
                                 </div>
                                 <input
                                     type="date"
-                                    class="tc-input"
-                                    style="width: auto;"
+                                    class="tc-input tc-w-auto"
                                     aria-label="Scheduled from"
                                     prop:value=move || from_date.get()
                                     on:input=move |ev| from_date.set(event_target_value(&ev))
                                 />
                                 <input
                                     type="date"
-                                    class="tc-input"
-                                    style="width: auto;"
+                                    class="tc-input tc-w-auto"
                                     aria-label="Scheduled to"
                                     prop:value=move || to_date.get()
                                     on:input=move |ev| to_date.set(event_target_value(&ev))
@@ -478,7 +474,7 @@ pub fn FieldJobsPage() -> impl IntoView {
                                                             <td>
                                                                 <div>{j.title}</div>
                                                                 {(!j.city.is_empty()).then(|| view! {
-                                                                    <div class="tc-muted" style="font-size: 12px;">{j.city}</div>
+                                                                    <div class="tc-muted tc-fs-12">{j.city}</div>
                                                                 })}
                                                             </td>
                                                             <td>

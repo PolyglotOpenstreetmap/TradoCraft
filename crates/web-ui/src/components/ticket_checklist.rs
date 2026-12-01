@@ -204,7 +204,7 @@ fn checklist_row(
         }
     };
     view! {
-        <li style="margin-bottom: var(--space-xs);" data-target=format!("ticket-checklist-item-{id}")>
+        <li class="tc-mb-xs" data-target=format!("ticket-checklist-item-{id}")>
             <div class="tc-toolbar">
                 <label>
                     <input type="checkbox" node_ref=checkbox prop:checked=done

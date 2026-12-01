@@ -415,7 +415,7 @@ pub fn AnswersPage() -> impl IntoView {
                 </div>
             </div>
 
-            <p style="color: var(--on-surface-variant);" data-target="answers-help">
+            <p class="tc-muted" data-target="answers-help">
                 "Reusable answers to recurring questions, one text per language. Placeholders such as {{quotation.number}} are filled in for the ticket; the text can still be edited before sending."
             </p>
 
@@ -423,7 +423,7 @@ pub fn AnswersPage() -> impl IntoView {
                 when=move || is_signed_in.get()
                 fallback=|| view! {
                     <div class="tc-card">
-                        <p style="margin: 0 0 var(--space-md);">
+                        <p class="tc-m-0 tc-mb-md">
                             "Sign in to load the standard answers from GET /api/v1/prepared-answers."
                         </p>
                         <A href=crate::components::shell::app_href("/login") attr:class="tc-btn tc-btn-primary" attr:data-target="answers-go-login">
@@ -445,21 +445,21 @@ pub fn AnswersPage() -> impl IntoView {
                 </div>
 
                 {move || error.get().map(|msg| view! {
-                    <div class="tc-alert-error" style="margin-bottom: var(--space-md);" role="alert" data-target="answers-error">
+                    <div class="tc-alert-error tc-mb-md" role="alert" data-target="answers-error">
                         {msg}
                     </div>
                 })}
 
                 <Show when=move || editor.get().is_some() && can_write.get()>
-                    <form class="tc-card" data-target="answers-editor" on:submit=on_save style="margin-bottom: var(--space-md);">
-                        <h2 style="margin-top: 0;" data-target="answers-editor-title">
+                    <form class="tc-card tc-mb-md" data-target="answers-editor" on:submit=on_save>
+                        <h2 class="tc-mt-0" data-target="answers-editor-title">
                             {move || if editor.get() == Some(EditorTarget::New) { "New answer" } else { "Edit answer" }}
                         </h2>
                         <div class="tc-toolbar">
                             <input data-target="answers-code" class="tc-input" type="text" placeholder="Code" aria-label="Code"
                                 prop:value=move || f_code.get()
                                 on:input=move |ev| f_code.set(event_target_value(&ev)) />
-                            <input data-target="answers-name" class="tc-input" style="min-width: 240px;" type="text" placeholder="Name" aria-label="Name"
+                            <input data-target="answers-name" class="tc-input tc-minw-240" type="text" placeholder="Name" aria-label="Name"
                                 prop:value=move || f_name.get()
                                 on:input=move |ev| f_name.set(event_target_value(&ev)) />
                             <input data-target="answers-category" class="tc-input" type="text" placeholder="Category" aria-label="Category"
@@ -546,11 +546,11 @@ pub fn AnswersPage() -> impl IntoView {
                         </div>
 
                         {move || editor_error.get().map(|msg| view! {
-                            <div class="tc-alert-error" style="margin-top: var(--space-md);" role="alert" data-target="answers-editor-error">
+                            <div class="tc-alert-error tc-mt-md" role="alert" data-target="answers-editor-error">
                                 {msg}
                             </div>
                         })}
-                        <div class="tc-toolbar" style="margin-top: var(--space-md);">
+                        <div class="tc-toolbar tc-mt-md">
                             <button type="submit" data-target="answers-save" class="tc-btn tc-btn-primary" disabled=move || saving.get()>
                                 {move || if saving.get() { "Saving..." } else { "Save" }}
                             </button>
@@ -570,7 +570,7 @@ pub fn AnswersPage() -> impl IntoView {
                         </p>
                     }
                 >
-                    <ul data-target="answers-list" style="list-style: none; margin: 0; padding: 0;">
+                    <ul data-target="answers-list" class="tc-unstyled-list">
                         <For
                             each=move || visible.get()
                             key=|a| format!("{}:{}", a.id, a.updated_at)
@@ -581,8 +581,8 @@ pub fn AnswersPage() -> impl IntoView {
                                 let name = a.name.clone();
                                 let edit_answer = a.clone();
                                 view! {
-                                    <li class="tc-card" style="margin-bottom: var(--space-sm);" data-target=format!("answers-item-{id}")>
-                                        <div style="display: flex; align-items: center; gap: var(--space-sm); flex-wrap: wrap;">
+                                    <li class="tc-card tc-mb-sm" data-target=format!("answers-item-{id}")>
+                                        <div class="tc-row">
                                             <div style="flex: 1; min-width: 200px;">
                                                 <strong data-target=format!("answers-name-{id}")>{name}</strong>
                                                 <div class="tc-label" data-target=format!("answers-meta-{id}")>{subtitle}</div>
