@@ -297,7 +297,7 @@ class _RootList extends ConsumerWidget {
         order.insert(to, order.removeAt(from));
         final ids = [
           for (final n in order)
-            if (n.item.parentId == null) n.item.id,
+            if (n.item.parentId == null && n.item.mine) n.item.id,
         ];
         _run(
           context,
@@ -344,7 +344,7 @@ class _RootTile extends ConsumerWidget {
     );
     final actions = [
       _ItemMenu(item: item, canAddSub: isRoot),
-      if (isRoot) handle,
+      if (isRoot && item.mine) handle,
     ];
     if (node.children.isEmpty) {
       return Card(
