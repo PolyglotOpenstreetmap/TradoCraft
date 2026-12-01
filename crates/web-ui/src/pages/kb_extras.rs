@@ -573,6 +573,7 @@ pub fn KbEntryExtras(active: RwSignal<Option<KbEntry>>, reload: RwSignal<u64>) -
                                     <span class="tc-badge" style="display: inline-flex; align-items: center; gap: 4px;">
                                         <span>{format!("{fname} (image:{fid})")}</span>
                                         <button type="button" class="tc-btn tc-btn-sm tc-btn-danger"
+                                            aria-label=format!("Remove image {fname}")
                                             data-target=format!("kb-delete-image-{fid}")
                                             disabled=move || { busy.try_get().unwrap_or(0) > 0 }
                                             on:click=move |_| {

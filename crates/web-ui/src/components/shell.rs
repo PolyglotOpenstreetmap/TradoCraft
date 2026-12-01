@@ -441,6 +441,12 @@ pub fn AppShell(children: Children) -> impl IntoView {
     let tutorial_state = RwSignal::new(crate::tutorial::TutorialState::new());
     let search_open = RwSignal::new(false);
     let inbox_open = RwSignal::new(false);
+    // Off-canvas module drawer on narrow viewports; closed on navigation and Escape.
+    let nav_open = RwSignal::new(false);
+    Effect::new(move |_| {
+        location.pathname.track();
+        nav_open.set(false);
+    });
 
     #[cfg(target_arch = "wasm32")]
     {
@@ -450,6 +456,9 @@ pub fn AppShell(children: Children) -> impl IntoView {
             let target: web_sys::EventTarget = win.into();
             let cb = Closure::<dyn FnMut(web_sys::KeyboardEvent)>::new(
                 move |ev: web_sys::KeyboardEvent| {
+                    if ev.key() == "Escape" {
+                        nav_open.set(false);
+                    }
                     let is_shortcut =
                         (ev.ctrl_key() || ev.meta_key()) && ev.key().eq_ignore_ascii_case("k");
                     if is_shortcut && ctx.session.with_untracked(Option::is_some) {
@@ -527,9 +536,22 @@ pub fn AppShell(children: Children) -> impl IntoView {
         <div class="tc-app-frame">
             <EnvironmentBanner />
             <WorkerBanner />
-            <div class="tc-shell">
+            <div class="tc-shell" data-nav-open=move || nav_open.get().to_string()>
                 <header class="tc-topbar">
                     <div class="tc-brand">
+                        <button
+                            type="button"
+                            class="tc-btn tc-btn-ghost tc-btn-sm tc-nav-toggle"
+                            data-target="nav-toggle"
+                            aria-controls="module-nav"
+                            aria-expanded=move || nav_open.get().to_string()
+                            aria-label=move || tr("shell.menu", "Menu")
+                            on:click=move |_| nav_open.update(|v| *v = !*v)
+                        >
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                                <path d="M4 6h16M4 12h16M4 18h16" />
+                            </svg>
+                        </button>
                         <span class="tc-brand-mark">"TC"</span>
                         <span>"TradoCraft"</span>
                         <span class="tc-badge tc-badge-primary">"Web UI Spike"</span>
@@ -655,8 +677,7 @@ pub fn AppShell(children: Children) -> impl IntoView {
                                 >
                                     <button
                                         type="button"
-                                        class="tc-tab-close"
-                                        style="color: inherit; font-size: 12px;"
+                                        class="tc-tab-label"
                                         on:click=move |_| ctx.active_tab.set(Some(tab_id_select.clone()))
                                     >
                                         {tab.title.clone()}
@@ -676,7 +697,8 @@ pub fn AppShell(children: Children) -> impl IntoView {
                     />
                 </nav>
 
-                <aside class="tc-sidebar" aria-label="Modules" data-target="module-nav">
+                <div class="tc-nav-backdrop" aria-hidden="true" on:click=move |_| nav_open.set(false)></div>
+                <aside class="tc-sidebar" id="module-nav" aria-label="Modules" data-target="module-nav">
                     {move || {
                         ctx.session
                             .with(|s| visible_nav_groups(s.as_ref()))
@@ -704,7 +726,10 @@ pub fn AppShell(children: Children) -> impl IntoView {
                                                         href=href
                                                         attr:class=active_class
                                                         attr:data-target=item.id
-                                                        on:click=move |_| ctx.active_tab.set(None)
+                                                        on:click=move |_| {
+                                                            ctx.active_tab.set(None);
+                                                            nav_open.set(false);
+                                                        }
                                                     >
                                                         <span>{move || tr(&nav_key(item.id), item.label)}</span>
                                                         {if !item.live {

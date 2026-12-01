@@ -1122,7 +1122,7 @@ pub fn PortalPage() -> impl IntoView {
                                                     {staged_attachments.get().into_iter().map(|(fid, fname)| view! {
                                                         <span class="tc-badge">
                                                             {format!("Attached to next reply: {fname}")}
-                                                            <button type="button" class="tc-btn tc-btn-sm"
+                                                            <button type="button" class="tc-btn tc-btn-sm" aria-label=format!("Remove attachment {fname}")
                                                                 on:click=move |_| staged_attachments.update(|l| l.retain(|(id, _)| *id != fid))>"×"</button>
                                                         </span>
                                                     }).collect_view()}

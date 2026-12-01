@@ -66,7 +66,7 @@
   --on-surface: #181c1d;
   --on-surface-variant: #444d4e;
 
-  --outline: #70797a;
+  --outline: #5f6869;
   --outline-variant: #c3cdce;
   --inverse-surface: #2d3131;
   --on-inverse-surface: #eff1f1;
@@ -1415,4 +1415,360 @@ select {
 .tc-proofreading-suggestions {
   max-height: 12rem;
   overflow: auto;
+}
+
+/* Classes referenced in markup that previously had no rules */
+.tc-muted {
+  color: var(--on-surface-variant);
+}
+
+.tc-error {
+  color: var(--error);
+}
+
+.tc-link {
+  border: none;
+  background: transparent;
+  padding: 0;
+  font: inherit;
+  color: var(--primary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.tc-link:hover,
+.tc-link:focus-visible {
+  text-decoration: underline;
+}
+
+.tc-notice {
+  background: var(--surface-container-high);
+  color: var(--on-surface);
+  border: 1px solid var(--outline-variant);
+  border-left: 3px solid var(--primary);
+  border-radius: var(--radius-sm);
+  padding: var(--space-sm) var(--space-md);
+  font-size: 13px;
+}
+
+div.tc-error {
+  background: var(--error-container);
+  color: var(--on-error-container);
+  border: 1px solid var(--error);
+  border-radius: var(--radius-sm);
+  padding: var(--space-sm) var(--space-md);
+  font-size: 13px;
+}
+
+.tc-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  margin-bottom: var(--space-md);
+}
+
+.tc-form,
+.tc-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+
+.tc-form-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: var(--space-md);
+}
+
+.tc-checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.tc-checkbox input,
+.tc-checkbox-row input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--primary);
+}
+
+.tc-btn-secondary {
+  background: transparent;
+  color: var(--primary);
+  border-color: var(--primary);
+}
+
+.tc-btn-secondary:hover:not(:disabled) {
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+}
+
+.tc-select-sm {
+  min-height: 28px;
+  padding: 3px var(--space-sm);
+  font-size: 12px;
+}
+
+.tc-inline-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.tc-table tbody tr.tc-clickable-row {
+  cursor: pointer;
+}
+
+.tc-table tbody tr.tc-clickable-row:hover {
+  background: var(--surface-container);
+}
+
+.tc-grid-2,
+.tc-grid-3 {
+  display: grid;
+  gap: var(--space-md);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.tc-grid-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.tc-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.tc-table-range {
+  font-variant-numeric: tabular-nums;
+}
+
+.tc-inbox-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+/* Utilities for common layout patterns (prefer these to inline styles) */
+.tc-stack-sm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.tc-stack-md {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+
+.tc-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.tc-text-sm {
+  font-size: 12px;
+  color: var(--on-surface-variant);
+}
+
+.tc-empty {
+  padding: var(--space-xl);
+  text-align: center;
+  color: var(--on-surface-variant);
+}
+
+.tc-m-0 {
+  margin: 0;
+}
+
+/* Workspace tab title button */
+.tc-tab-label {
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  padding: 0;
+  cursor: pointer;
+}
+
+/* Keyboard focus: visible ring on every interactive element. Inputs keep their own focus style. */
+:where(button, a, summary, [role="button"], [role="tab"], [tabindex]:not([tabindex="-1"]), tr.tc-row-clickable, tr.tc-clickable-row):focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+:where(tr.tc-row-clickable, tr.tc-clickable-row):focus-visible {
+  outline-offset: -2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Customer portal and public shells */
+.tc-portal-shell,
+.tc-public-shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.tc-portal-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-md);
+  border-bottom: 1px solid var(--outline-variant);
+  background: var(--surface-container);
+}
+
+.tc-portal-header-start {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-md);
+  min-width: 0;
+}
+
+.tc-portal-header-end {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.tc-portal-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+}
+
+.tc-portal-main {
+  flex: 1;
+  width: 100%;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: var(--space-md);
+}
+
+.tc-portal-main-narrow {
+  max-width: 640px;
+  padding: var(--space-lg);
+}
+
+/* Responsive shell: the module sidebar becomes an off-canvas drawer */
+.tc-nav-toggle,
+.tc-nav-backdrop {
+  display: none;
+}
+
+@media (max-width: 900px) {
+  .tc-shell {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 36px 1fr;
+    grid-template-areas:
+      "topbar"
+      "tabbar"
+      "main";
+    position: relative;
+  }
+
+  .tc-topbar {
+    flex-wrap: wrap;
+    padding: var(--space-xs) var(--space-md);
+    min-height: 48px;
+  }
+
+  .tc-topbar-meta {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  .tc-nav-toggle {
+    display: inline-flex;
+    padding: 4px;
+  }
+
+  .tc-sidebar {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 50;
+    width: min(280px, 85vw);
+    transform: translateX(-100%);
+    transition: transform 200ms ease;
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.42);
+  }
+
+  .tc-shell[data-nav-open="true"] .tc-sidebar {
+    transform: none;
+  }
+
+  .tc-shell[data-nav-open="true"] .tc-nav-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 49;
+    background: rgba(0, 0, 0, 0.56);
+  }
+
+  .tc-main {
+    padding: var(--space-md);
+  }
+
+  .tc-grid-3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .tc-brand .tc-badge,
+  [data-target="active-user"],
+  .tc-topbar .tc-kbd {
+    display: none;
+  }
+
+  .tc-form-grid,
+  .tc-detail-grid,
+  .tc-checkbox-grid,
+  .tc-grid-2,
+  .tc-grid-3 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tc-form-span-2 {
+    grid-column: auto;
+  }
+
+  .tc-page-header {
+    flex-wrap: wrap;
+  }
+
+  /* 16px controls stop iOS from zooming the page on focus */
+  .tc-input,
+  .tc-select {
+    font-size: 16px;
+  }
 }

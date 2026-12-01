@@ -348,6 +348,57 @@ async fn app_shell_gates_navigation_by_session_and_permissions() {
 }
 
 #[wasm_bindgen_test]
+async fn app_shell_nav_drawer_toggles_and_closes_on_escape() {
+    let guard = ContainerGuard::new();
+    let ctx = AppContext::new();
+    let _handle = leptos::mount::mount_to(guard.el().clone(), move || {
+        provide_context(ctx);
+        view! {
+            <Router>
+                <AppShell>
+                    <div>"body"</div>
+                </AppShell>
+            </Router>
+        }
+    });
+    tick().await;
+
+    let shell_open = |guard: &ContainerGuard| {
+        guard
+            .query(".tc-shell")
+            .and_then(|el| el.get_attribute("data-nav-open"))
+    };
+    let toggle_expanded = |guard: &ContainerGuard| {
+        guard
+            .query("[data-target=\"nav-toggle\"]")
+            .and_then(|el| el.get_attribute("aria-expanded"))
+    };
+
+    assert_eq!(shell_open(&guard).as_deref(), Some("false"));
+    assert_eq!(toggle_expanded(&guard).as_deref(), Some("false"));
+    let toggle = guard
+        .query("[data-target=\"nav-toggle\"]")
+        .expect("nav toggle");
+    assert_eq!(
+        toggle.get_attribute("aria-controls").as_deref(),
+        Some("module-nav")
+    );
+
+    guard.click("[data-target=\"nav-toggle\"]");
+    tick().await;
+    assert_eq!(shell_open(&guard).as_deref(), Some("true"));
+    assert_eq!(toggle_expanded(&guard).as_deref(), Some("true"));
+
+    let init = KeyboardEventInit::new();
+    init.set_key("Escape");
+    init.set_bubbles(true);
+    let ev = KeyboardEvent::new_with_keyboard_event_init_dict("keydown", &init).unwrap();
+    web_sys::window().unwrap().dispatch_event(&ev).unwrap();
+    tick().await;
+    assert_eq!(shell_open(&guard).as_deref(), Some("false"));
+}
+
+#[wasm_bindgen_test]
 async fn home_page_renders_only_permitted_cards_and_empty_fallback() {
     let guard = ContainerGuard::new();
     let ctx = AppContext::new();
