@@ -592,9 +592,12 @@ async fn delete_note(
     let mut tx = state.db.begin().await?;
     let (kind, record_id) = lock_own_note(&mut tx, &user, id).await?;
     let file_ids: Vec<Uuid> = sqlx::query_scalar(
-        "DELETE FROM chatter.message_files WHERE message_id = $1 RETURNING file_id",
+        "DELETE FROM chatter.message_files
+         WHERE message_id = $1 AND company_id = $2
+         RETURNING file_id",
     )
     .bind(id)
+    .bind(user.company_id)
     .fetch_all(&mut *tx)
     .await?;
     sqlx::query("DELETE FROM chatter.messages WHERE id = $1")
