@@ -378,7 +378,7 @@ pub fn GlobalSearchModal(open: RwSignal<bool>) -> impl IntoView {
             return;
         }
 
-        let gen = guard.bump();
+        let generation = guard.bump();
         loading.set(true);
         let answered = trimmed.clone();
         spawn_api(
@@ -389,7 +389,7 @@ pub fn GlobalSearchModal(open: RwSignal<bool>) -> impl IntoView {
                 )
             },
             move |res| {
-                if !guard.is_current(gen) {
+                if !guard.is_current(generation) {
                     return;
                 }
                 let _ = set_alive(loading, false);

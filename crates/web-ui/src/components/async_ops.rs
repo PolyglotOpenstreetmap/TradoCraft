@@ -75,9 +75,9 @@ pub fn bump(v: StoredValue<u64>) -> u64 {
     .unwrap_or(0)
 }
 
-/// Returns whether `gen` is still the newest generation of `v` (`false` once disposed).
-pub fn is_current(v: StoredValue<u64>, gen: u64) -> bool {
-    v.try_get_value() == Some(gen)
+/// Returns whether `generation` is still the newest generation of `v` (`false` once disposed).
+pub fn is_current(v: StoredValue<u64>, generation: u64) -> bool {
+    v.try_get_value() == Some(generation)
 }
 
 /// Monotonic per-view request-generation guard preventing stale out-of-order async responses from
@@ -96,9 +96,9 @@ impl RequestGuard {
         bump(self.0)
     }
 
-    /// Returns `true` only if `gen` matches the latest generation and the owner is still alive.
-    pub fn is_current(self, gen: u64) -> bool {
-        is_current(self.0, gen)
+    /// Returns `true` only if `generation` matches the latest generation and the owner is still alive.
+    pub fn is_current(self, generation: u64) -> bool {
+        is_current(self.0, generation)
     }
 }
 
@@ -120,12 +120,12 @@ pub fn refresh_me(ctx: AppContext) {
     else {
         return;
     };
-    let gen = next_generation(REFRESH_ME_GEN.fetch_add(1, Ordering::Relaxed));
+    let generation = next_generation(REFRESH_ME_GEN.fetch_add(1, Ordering::Relaxed));
     spawn_api(
         ctx,
         |c| async move { c.me().await },
         move |res| {
-            if REFRESH_ME_GEN.load(Ordering::Relaxed) != gen {
+            if REFRESH_ME_GEN.load(Ordering::Relaxed) != generation {
                 return;
             }
             if let Ok(me) = res {

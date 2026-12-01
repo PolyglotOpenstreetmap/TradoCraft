@@ -302,7 +302,7 @@ async fn publish_blob(source: &Path, dest: &Path) -> std::io::Result<()> {
     use std::os::windows::ffi::OsStrExt;
 
     #[link(name = "kernel32")]
-    extern "system" {
+    unsafe extern "system" {
         fn MoveFileExW(source: *const u16, dest: *const u16, flags: u32) -> i32;
     }
 

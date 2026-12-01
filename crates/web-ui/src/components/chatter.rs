@@ -96,12 +96,12 @@ pub fn setup_inbox_probe(ctx: AppContext) {
             ctx.inbox.set(None);
             return;
         }
-        let gen = guard.bump();
+        let generation = guard.bump();
         spawn_api(
             ctx,
             |client| async move { client.chatter_inbox().await },
             move |res| {
-                if !guard.is_current(gen) {
+                if !guard.is_current(generation) {
                     return;
                 }
                 if let Ok(inbox) = res {
@@ -155,7 +155,7 @@ pub fn ChatterPanel(kind: &'static str, record_id: Uuid) -> impl IntoView {
             loading_older.set(false);
             return;
         }
-        let gen = guard.bump();
+        let generation = guard.bump();
         let _ = older_guard.bump();
         loading_older.set(false);
         loading.set(true);
@@ -176,7 +176,7 @@ pub fn ChatterPanel(kind: &'static str, record_id: Uuid) -> impl IntoView {
             },
             move |res| {
                 // A superseded refresh leaves `loading` alone: the newer one set it and clears it.
-                if !guard.is_current(gen) {
+                if !guard.is_current(generation) {
                     return;
                 }
                 let _ = set_alive(loading, false);
@@ -363,7 +363,7 @@ pub fn ChatterPanel(kind: &'static str, record_id: Uuid) -> impl IntoView {
         if loading_older.get_untracked() || loading.get_untracked() {
             return;
         }
-        let gen = older_guard.bump();
+        let generation = older_guard.bump();
         loading_older.set(true);
         let params = ListThreadParams {
             before_id: Some(cursor),
@@ -374,7 +374,7 @@ pub fn ChatterPanel(kind: &'static str, record_id: Uuid) -> impl IntoView {
             move |client| async move { client.chatter_thread(kind, record_id, &params).await },
             move |res| {
                 // Superseded by a refresh (which already cleared the flag) or a newer request.
-                if !older_guard.is_current(gen) {
+                if !older_guard.is_current(generation) {
                     return;
                 }
                 let _ = set_alive(loading_older, false);

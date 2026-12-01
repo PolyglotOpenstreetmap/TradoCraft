@@ -470,7 +470,7 @@ pub fn PurchaseOrdersList() -> impl IntoView {
             return;
         }
 
-        let gen = guard.bump();
+        let generation = guard.bump();
         loading.set(true);
         fb.clear();
         let params = ListPurchaseOrdersParams {
@@ -481,7 +481,7 @@ pub fn PurchaseOrdersList() -> impl IntoView {
             ctx,
             move |client| async move { client.list_purchase_orders(&params).await },
             move |res| {
-                if !guard.is_current(gen) {
+                if !guard.is_current(generation) {
                     return;
                 }
                 let _ = set_alive(loading, false);
@@ -725,14 +725,14 @@ fn NewPurchaseOrderModal(open: RwSignal<bool>, on_created: Callback<Uuid>) -> im
         if currency.get_untracked().trim().is_empty() {
             currency.set(sup.currency.clone());
         }
-        let gen = catalog_guard.bump();
+        let generation = catalog_guard.bump();
         loading_catalog.set(true);
         let sid = sup.id;
         spawn_api(
             ctx,
             move |client| async move { client.list_supplier_products(sid).await },
             move |res| {
-                if !catalog_guard.is_current(gen) {
+                if !catalog_guard.is_current(generation) {
                     return;
                 }
                 let _ = set_alive(loading_catalog, false);

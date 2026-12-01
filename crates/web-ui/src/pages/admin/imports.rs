@@ -600,10 +600,10 @@ impl Wizard {
         self.restart(false);
     }
 
-    /// A response for job `id` asked for in generation `gen` still belongs to the slot (and the
+    /// A response for job `id` asked for in generation `generation` still belongs to the slot (and the
     /// page is still there).
-    fn owns(self, dry: bool, gen: u64, id: Uuid) -> bool {
-        self.generation(dry).try_get_value() == Some(gen)
+    fn owns(self, dry: bool, generation: u64, id: Uuid) -> bool {
+        self.generation(dry).try_get_value() == Some(generation)
             && self
                 .slot(dry)
                 .try_with_untracked(|r| r.job.as_ref().map(|j| j.id) == Some(id))
@@ -724,10 +724,10 @@ impl Wizard {
         self.apply.set(RunState::default());
     }
 
-    /// Uploads the file of the choice `gen` (from [`Self::upload_seq`]), unless a newer file was
+    /// Uploads the file of the choice `generation` (from [`Self::upload_seq`]), unless a newer file was
     /// chosen meanwhile.
-    fn upload(self, picked: PickedFile, gen: u64) {
-        if !is_current(self.upload_seq, gen) {
+    fn upload(self, picked: PickedFile, generation: u64) {
+        if !is_current(self.upload_seq, generation) {
             return;
         }
         if picked.bytes.is_empty() {
@@ -742,7 +742,7 @@ impl Wizard {
             self.ctx,
             move |c| async move { c.upload_import_file(&name, bytes).await },
             move |res| {
-                if !is_current(self.upload_seq, gen) || !set_alive(self.uploading, false) {
+                if !is_current(self.upload_seq, generation) || !set_alive(self.uploading, false) {
                     return;
                 }
                 match res {
@@ -880,13 +880,13 @@ impl Wizard {
         };
         self.saved_error.set(None);
         let key_check = key.clone();
-        let gen = bump(self.saved_seq);
+        let generation = bump(self.saved_seq);
         spawn_api(
             self.ctx,
             move |c| async move { c.list_import_mappings(&key).await },
             move |res| {
                 // A newer request (another entity, a save or a delete) answers instead.
-                if !is_current(self.saved_seq, gen) {
+                if !is_current(self.saved_seq, generation) {
                     return;
                 }
                 let current = self
@@ -1057,7 +1057,7 @@ impl Wizard {
             match_on: rules.match_on,
             skip_unmatched_products: self.skip_unmatched_products.get_untracked(),
         };
-        let gen = self.restart(dry);
+        let generation = self.restart(dry);
         self.slot(dry).set(RunState {
             starting: true,
             ..RunState::default()
@@ -1067,7 +1067,7 @@ impl Wizard {
             move |c| async move { c.create_import_job(&body).await },
             move |res| {
                 // The settings changed or another run was started meanwhile.
-                if self.generation(dry).try_get_value() != Some(gen) {
+                if self.generation(dry).try_get_value() != Some(generation) {
                     return;
                 }
                 match res {
@@ -1094,21 +1094,21 @@ impl Wizard {
     }
 
     fn schedule_poll(self, dry: bool, id: Uuid) {
-        let Some(gen) = self.generation(dry).try_get_value() else {
+        let Some(generation) = self.generation(dry).try_get_value() else {
             return;
         };
-        set_timeout(move || self.poll(dry, id, gen), POLL);
+        set_timeout(move || self.poll(dry, id, generation), POLL);
     }
 
-    fn poll(self, dry: bool, id: Uuid, gen: u64) {
-        if !self.owns(dry, gen, id) {
+    fn poll(self, dry: bool, id: Uuid, generation: u64) {
+        if !self.owns(dry, generation, id) {
             return;
         }
         spawn_api(
             self.ctx,
             move |c| async move { c.get_import_job(id).await },
             move |res| {
-                if !self.owns(dry, gen, id) {
+                if !self.owns(dry, generation, id) {
                     return;
                 }
                 match res {
@@ -1142,12 +1142,12 @@ impl Wizard {
             return;
         };
         // A poll still on its way would bring back the job as it was before the cancellation.
-        let gen = self.restart(dry);
+        let generation = self.restart(dry);
         spawn_api(
             self.ctx,
             move |c| async move { c.cancel_import_job(id).await },
             move |res| {
-                if !self.owns(dry, gen, id) {
+                if !self.owns(dry, generation, id) {
                     return;
                 }
                 match res {
@@ -1343,13 +1343,13 @@ fn Step(
 #[component]
 fn FileStep(w: Wizard) -> impl IntoView {
     let on_choose = move |ev: leptos::ev::Event| {
-        let gen = bump(w.upload_seq);
+        let generation = bump(w.upload_seq);
         begin_file_read(ev, MAX_FILE_BYTES, TOO_LARGE, move |res| {
-            if !is_current(w.upload_seq, gen) {
+            if !is_current(w.upload_seq, generation) {
                 return;
             }
             match res {
-                Ok(picked) => w.upload(picked, gen),
+                Ok(picked) => w.upload(picked, generation),
                 Err(msg) if msg.is_empty() => {}
                 Err(msg) => {
                     set_alive(w.upload_error, Some(msg));

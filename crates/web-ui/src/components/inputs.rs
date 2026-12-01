@@ -483,7 +483,7 @@ where
         if disabled.get_untracked() {
             return;
         }
-        let gen = guard.bump();
+        let generation = guard.bump();
         loading.set(true);
         error.set(None);
         open.set(true);
@@ -492,7 +492,7 @@ where
         results.set(Vec::new());
         highlighted.set(0);
         let reply = Callback::new(move |res: Result<Vec<T>, String>| {
-            if !guard.is_current(gen) {
+            if !guard.is_current(generation) {
                 return;
             }
             let _ = set_alive(loading, false);
