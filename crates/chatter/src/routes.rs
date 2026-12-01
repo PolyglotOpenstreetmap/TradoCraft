@@ -591,10 +591,20 @@ async fn delete_note(
 ) -> AppResult<StatusCode> {
     let mut tx = state.db.begin().await?;
     let (kind, record_id) = lock_own_note(&mut tx, &user, id).await?;
+    let file_ids: Vec<Uuid> = sqlx::query_scalar(
+        "DELETE FROM chatter.message_files
+         WHERE message_id = $1 AND company_id = $2
+         RETURNING file_id",
+    )
+    .bind(id)
+    .bind(user.company_id)
+    .fetch_all(&mut *tx)
+    .await?;
     sqlx::query("DELETE FROM chatter.messages WHERE id = $1")
         .bind(id)
         .execute(&mut *tx)
         .await?;
+    crate::cleanup::release_files(&mut tx, &file_ids).await?;
     tx.commit().await?;
     publish(&state, &user, kind, record_id, "chatter_note");
     Ok(StatusCode::NO_CONTENT)
@@ -672,6 +682,11 @@ async fn upload_file(
     let mut tx = state.db.begin().await?;
     let kind = open(&mut tx, &user, &kind, id, true).await?;
     if let Some(client_id) = p.client_id {
+        // Keep the ownership checks and insert serialized until the retry can see both rows.
+        sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+            .bind(format!("chatter_upload:{client_id}"))
+            .execute(&mut *tx)
+            .await?;
         // A retry may only meet its own earlier upload. A file id that exists for any other
         // reason (a ticket attachment, a photo, another record's upload) is never adopted.
         let known: Option<(String, Uuid, Uuid)> = sqlx::query_as(

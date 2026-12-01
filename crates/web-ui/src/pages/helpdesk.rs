@@ -617,6 +617,7 @@ pub fn HelpdeskPage() -> impl IntoView {
     let items = RwSignal::new(Vec::<TicketSummary>::new());
     let total = RwSignal::new(0_i64);
     let reload_nonce = RwSignal::new(0_u64);
+    let fetch_generation = StoredValue::new(0_u64);
 
     let customers = RwSignal::new(Vec::<Customer>::new());
     let prepared_answers = RwSignal::new(Vec::<PreparedAnswer>::new());
@@ -626,7 +627,7 @@ pub fn HelpdeskPage() -> impl IntoView {
     watch_ticket_drafts(ctx, open_tabs);
     let active_tab_id = RwSignal::new(Option::<String>::None);
 
-    let fetch_tickets = move |connection: ConnectionMode, params: ListTicketsParams| {
+    let fetch_tickets = move |connection: ConnectionMode, params: ListTicketsParams, request| {
         loading.set(true);
         error.set(None);
         spawn_local(async move {
@@ -634,6 +635,9 @@ pub fn HelpdeskPage() -> impl IntoView {
                 Ok(client) => client.list_tickets(&params).await,
                 Err(err) => Err(err),
             };
+            if fetch_generation.try_get_value() != Some(request) {
+                return;
+            }
             match result {
                 Ok(page) => {
                     items.set(page.items);
@@ -680,10 +684,13 @@ pub fn HelpdeskPage() -> impl IntoView {
         let active_session = ctx.session.get();
         let q = search.get();
         let status = status_filter.get();
+        let request = fetch_generation.get_value() + 1;
+        fetch_generation.set_value(request);
 
         let Some(session) = active_session else {
             items.set(Vec::new());
             total.set(0);
+            loading.set(false);
             error.set(None);
             open_tabs.set(Vec::new());
             active_tab_id.set(None);
@@ -697,7 +704,7 @@ pub fn HelpdeskPage() -> impl IntoView {
             offset: Some(0),
             ..ListTicketsParams::default()
         };
-        fetch_tickets(session.connection, params);
+        fetch_tickets(session.connection, params, request);
     });
 
     let is_signed_in = Memo::new(move |_| ctx.session.with(|s| s.is_some()));
