@@ -238,7 +238,7 @@ pub fn ProofreadingEditor(
             }
         />
         </div>
-        <div class="tc-header-actions" style="flex-wrap: wrap;">
+        <div class="tc-header-actions tc-wrap">
             <Show when=move || settings.with(|s| s.as_ref().is_some_and(|s| s.proofreading))>
                 <select class="tc-select" aria-label="Proofreading language" disabled=move || busy.get()
                     on:change=move |ev| {
@@ -278,7 +278,7 @@ pub fn ProofreadingEditor(
         <Show when=move || selected.with(Option::is_some)>
             <div class="tc-card">
                 <p>"Copies the selected text. Paste it yourself if you want to share it with the external site."</p>
-                <div class="tc-header-actions" style="flex-wrap: wrap;">
+                <div class="tc-header-actions tc-wrap">
                     {move || settings.get().into_iter().flat_map(|s| s.tools).map(|tool| view! {
                         <a class="tc-btn tc-btn-sm" href=tool.url target="_blank" rel="noopener noreferrer"
                             on:click=move |ev| {

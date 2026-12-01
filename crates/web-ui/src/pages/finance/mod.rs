@@ -216,7 +216,7 @@ pub fn FinancePage() -> impl IntoView {
                 when=move || is_signed_in.get()
                 fallback=|| view! {
                     <div class="tc-card">
-                        <p style="margin: 0 0 var(--space-md);">"Sign in to access Finance."</p>
+                        <p class="tc-m-0 tc-mb-md">"Sign in to access Finance."</p>
                         <A href=app_href("/login") attr:class="tc-btn tc-btn-primary">"Go to sign in"</A>
                     </div>
                 }
@@ -533,11 +533,11 @@ fn SupplierInvoicesSection(initial_po_id: Memo<Option<Uuid>>) -> impl IntoView {
 
     view! {
         <div data-target="supplier-invoices-section">
-            <div class="tc-card" style="margin-bottom: var(--space-md);">
+            <div class="tc-card tc-mb-md">
                 <div class="tc-card-header">
                     <div>
                         <h2 class="tc-page-title" style="font-size: 17px; margin: 0;">"Supplier Invoices"</h2>
-                        <p class="tc-muted" style="margin: 4px 0 0;">
+                        <p class="tc-muted tc-m-0 tc-mt-xs">
                             "Register supplier bills, run 3-way matches against POs & goods receipts, approve, and mark paid."
                         </p>
                     </div>
@@ -593,10 +593,9 @@ fn SupplierInvoicesSection(initial_po_id: Memo<Option<Uuid>>) -> impl IntoView {
 
                 <div class="tc-toolbar" style="margin-top: var(--space-sm); flex-wrap: wrap;">
                     <input
-                        class="tc-input"
+                        class="tc-input tc-minw-220"
                         type="search"
                         placeholder="Search invoice or PO number…"
-                        style="min-width: 220px;"
                         data-target="supplier-invoices-search"
                         prop:value=move || q.get()
                         on:input=move |ev| {
@@ -604,7 +603,7 @@ fn SupplierInvoicesSection(initial_po_id: Memo<Option<Uuid>>) -> impl IntoView {
                             q.set(event_target_value(&ev));
                         }
                     />
-                    <div style="min-width: 240px;">
+                    <div class="tc-minw-240">
                         <SearchPicker
                             search=search_suppliers
                             selected=supplier_filter
@@ -614,7 +613,7 @@ fn SupplierInvoicesSection(initial_po_id: Memo<Option<Uuid>>) -> impl IntoView {
                             target="supplier-invoices-supplier-filter"
                         />
                     </div>
-                    <div class="tc-header-actions" style="flex-wrap: wrap;">
+                    <div class="tc-header-actions tc-wrap">
                         <button
                             type="button"
                             class=move || if status_filter.get().is_empty() { "tc-btn tc-btn-primary tc-btn-sm" } else { "tc-btn tc-btn-sm" }
@@ -670,7 +669,7 @@ fn SupplierInvoicesSection(initial_po_id: Memo<Option<Uuid>>) -> impl IntoView {
                                         <th>"Status"</th>
                                         <th>"Invoice date"</th>
                                         <th>"Due date"</th>
-                                        <th style="text-align: right;">"Gross total"</th>
+                                        <th class="tc-text-right">"Gross total"</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -702,7 +701,7 @@ fn SupplierInvoicesSection(initial_po_id: Memo<Option<Uuid>>) -> impl IntoView {
                                                     <td><span class=badge_cls>{st_label}</span></td>
                                                     <td>{i.invoice_date.to_string()}</td>
                                                     <td>{i.due_date.to_string()}</td>
-                                                    <td style="text-align: right;"><strong>{format!("{} {cur}", i.gross_total)}</strong></td>
+                                                    <td class="tc-text-right"><strong>{format!("{} {cur}", i.gross_total)}</strong></td>
                                                 </tr>
                                             }
                                         }
@@ -711,7 +710,7 @@ fn SupplierInvoicesSection(initial_po_id: Memo<Option<Uuid>>) -> impl IntoView {
                             </table>
                         </div>
                         <div class="tc-toolbar" style="justify-content: space-between; margin-top: var(--space-sm);">
-                            <span class="tc-muted" style="font-size: 13px;">
+                            <span class="tc-muted tc-fs-13">
                                 {move || format!("Total matching: {}", total.get())}
                             </span>
                             <div class="tc-header-actions">

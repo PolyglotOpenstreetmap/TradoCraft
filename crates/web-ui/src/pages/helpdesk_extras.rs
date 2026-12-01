@@ -39,7 +39,7 @@ pub fn HelpdeskBoard(
     let reset_nonce = RwSignal::new(0_u64);
 
     view! {
-        <div data-target="helpdesk-kanban-board" style="display: flex; flex-direction: column; gap: var(--space-sm);">
+        <div data-target="helpdesk-kanban-board" class="tc-stack-sm">
             <FeedbackView fb prefix="helpdesk-kanban" />
             <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: var(--space-sm); align-items: start;">
                 {KANBAN_COLUMNS.iter().map(|&(col_key, col_label)| {
@@ -51,7 +51,7 @@ pub fn HelpdeskBoard(
                                     {move || tickets.with(|list| list.iter().filter(|t| t.status == col_key).count())}
                                 </span>
                             </div>
-                            <div style="display: flex; flex-direction: column; gap: var(--space-xs);">
+                            <div class="tc-stack-xs">
                                 {move || tickets.get().into_iter().filter(|t| t.status == col_key).map(|t| {
                                     let tid = t.id;
                                     let version = t.version;
@@ -59,7 +59,7 @@ pub fn HelpdeskBoard(
                                     let current_status = t.status.clone();
                                     view! {
                                         <div class="tc-card" style="padding: var(--space-xs); font-size: 12px;" data-target=format!("kanban-card-{}", t.number)>
-                                            <div style="display: flex; justify-content: space-between; align-items: center;">
+                                            <div class="tc-between">
                                                 <button type="button" class="tc-link tc-mono"
                                                     on:click=move |_| on_open.run(t_open.clone())>
                                                     {t.number.clone()}
@@ -241,7 +241,7 @@ pub fn TicketDeepExtras(
 
     view! {
         <div class="tc-card" style="padding: var(--space-sm); display: flex; flex-direction: column; gap: var(--space-sm);" data-target="ticket-deep-extras">
-            <div style="display: flex; justify-content: space-between; align-items: center;">
+            <div class="tc-between">
                 <strong>"Links, Presence & Suggestions"</strong>
                 <div style="display: flex; gap: 4px; align-items: center;">
                     <span class="tc-muted" style="font-size: 11px;">
@@ -304,7 +304,7 @@ pub fn TicketDeepExtras(
             })}
 
             // Watch / Delegate / Convert to Lead / Call / Merge / Links / Bundle
-            <div class="tc-toolbar" style="flex-wrap: wrap;">
+            <div class="tc-toolbar tc-wrap">
                 <button type="button" class="tc-btn tc-btn-sm" data-target="ticket-watch-btn"
                     on:click=move |_| {
                         spawn_api(ctx, move |c| async move { c.watch_ticket(ticket_id).await }, move |res| match res {
@@ -473,7 +473,7 @@ pub fn TicketDeepExtras(
             </div>
 
             {move || links.get().map(|l| view! {
-                <div style="font-size: 12px;" data-target="ticket-links-list">
+                <div class="tc-fs-12" data-target="ticket-links-list">
                     <div class="tc-label">"Linked tickets"</div>
                     <div>
                         {l.parent.into_iter().chain(l.duplicate_of).chain(l.related).chain(l.children).chain(l.duplicates).map(|x| view! {
@@ -484,7 +484,7 @@ pub fn TicketDeepExtras(
             })}
 
             {move || (!events.get().is_empty()).then(|| view! {
-                <div style="font-size: 12px;" data-target="ticket-events-timeline">
+                <div class="tc-fs-12" data-target="ticket-events-timeline">
                     <div class="tc-label">"Events"</div>
                     <ul style="margin: 0; padding-left: 16px;">
                         {let evs = events.get();

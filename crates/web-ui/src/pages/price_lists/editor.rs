@@ -851,8 +851,8 @@ pub fn PriceListEditorPage() -> impl IntoView {
     });
 
     view! {
-        <div data-target="price-list-editor-page" style="display: flex; flex-direction: column; gap: var(--space-md);">
-            <div style="display: flex; align-items: center; gap: var(--space-sm);">
+        <div data-target="price-list-editor-page" class="tc-stack-md">
+            <div class="tc-flex-center">
                 <A href=app_href("/price-lists") attr:class="tc-btn tc-btn-ghost tc-btn-sm" attr:data-target="pl-editor-back">
                     "← Price Lists"
                 </A>
@@ -863,7 +863,7 @@ pub fn PriceListEditorPage() -> impl IntoView {
             {move || match price_list.get() {
                 None => view! {
                     <div class="tc-card">
-                        <p style="margin: 0; color: var(--on-surface-variant);">
+                        <p class="tc-m-0 tc-muted">
                             {if loading.get() { "Loading price list..." } else { "Price list not found or inaccessible." }}
                         </p>
                     </div>
@@ -902,16 +902,16 @@ pub fn PriceListEditorPage() -> impl IntoView {
                                         .filter(|z| !assigned_ids.contains(&z.id))
                                         .collect();
                                     view! {
-                                        <div class="tc-card" style="display: flex; flex-direction: column; gap: var(--space-md);" data-target="pl-zones-panel">
-                                            <div class="tc-page-header" style="margin-bottom: 0;">
-                                                <h2 style="margin: 0; font-size: 16px;">"Assigned Price Zones & Languages"</h2>
+                                        <div class="tc-card tc-stack-md" data-target="pl-zones-panel">
+                                            <div class="tc-page-header tc-mb-0">
+                                                <h2 class="tc-m-0 tc-fs-16">"Assigned Price Zones & Languages"</h2>
                                             </div>
                                             {if cur_zones.is_empty() {
-                                                view! { <p style="margin: 0; color: var(--on-surface-variant);">"No price zones assigned yet."</p> }.into_any()
+                                                view! { <p class="tc-m-0 tc-muted">"No price zones assigned yet."</p> }.into_any()
                                             } else {
                                                 let total_z = cur_zones.len();
                                                 view! {
-                                                    <div style="display: flex; flex-direction: column; gap: var(--space-sm);">
+                                                    <div class="tc-stack-sm">
                                                         {cur_zones.iter().enumerate().map(|(idx, z)| {
                                                             let z_code = z.price_zone_code.clone();
                                                             let z_name = z.price_zone_name.clone();
@@ -1038,10 +1038,9 @@ pub fn PriceListEditorPage() -> impl IntoView {
                                                 let free_sv = StoredValue::new(free_zones);
                                                 view! {
                                                     <Show when=move || can_write.get()>
-                                                        <div style="display: flex; align-items: center; gap: var(--space-sm); flex-wrap: wrap;">
+                                                        <div class="tc-row">
                                                             <select
-                                                                class="tc-select"
-                                                                style="max-width: 240px;"
+                                                                class="tc-select tc-maxw-240"
                                                                 data-target="pl-zone-pick"
                                                                 prop:value=move || add_zone_id.get()
                                                                 on:change=move |ev| add_zone_id.set(event_target_value(&ev))
@@ -1090,10 +1089,10 @@ pub fn PriceListEditorPage() -> impl IntoView {
                                     }.into_any()
                                 }
                                 "exports" => view! {
-                                    <div style="display: flex; flex-direction: column; gap: var(--space-md);" data-target="pl-exports-panel">
+                                    <div class="tc-stack-md" data-target="pl-exports-panel">
                                         <div class="tc-card">
-                                            <div class="tc-page-header" style="margin-bottom: var(--space-sm);">
-                                                <h2 style="margin: 0; font-size: 16px;">"Export Profiles"</h2>
+                                            <div class="tc-page-header tc-mb-sm">
+                                                <h2 class="tc-m-0 tc-fs-16">"Export Profiles"</h2>
                                                 <Show when=move || can_write.get()>
                                                     <div class="tc-header-actions">
                                                         <button
@@ -1132,7 +1131,7 @@ pub fn PriceListEditorPage() -> impl IntoView {
                                                             let list = exports.get();
                                                             if list.is_empty() {
                                                                 return view! {
-                                                                    <tr><td colspan="6" style="color: var(--on-surface-variant);">"No export profiles configured (renders whole list)."</td></tr>
+                                                                    <tr><td colspan="6" class="tc-muted">"No export profiles configured (renders whole list)."</td></tr>
                                                                 }.into_any();
                                                             }
                                                             list.into_iter().map(|ex| {
@@ -1148,7 +1147,7 @@ pub fn PriceListEditorPage() -> impl IntoView {
                                                                         <td class="tc-num">{if ex.group_ids.is_empty() { "All".to_string() } else { ex.group_ids.len().to_string() }}</td>
                                                                         <Show when=move || can_write.get()>
                                                                             <td>
-                                                                                <div style="display: flex; gap: 4px;">
+                                                                                <div class="tc-flex-gap-xs">
                                                                                     <button
                                                                                         type="button"
                                                                                         class="tc-btn tc-btn-sm"
@@ -1176,8 +1175,8 @@ pub fn PriceListEditorPage() -> impl IntoView {
                                         </div>
 
                                         <div class="tc-card" data-target="pl-export-plan-card">
-                                            <div class="tc-page-header" style="margin-bottom: var(--space-sm);">
-                                                <h2 style="margin: 0; font-size: 16px;">"Export Plan & Render"</h2>
+                                            <div class="tc-page-header tc-mb-sm">
+                                                <h2 class="tc-m-0 tc-fs-16">"Export Plan & Render"</h2>
                                                 <div class="tc-header-actions">
                                                     <select
                                                         class="tc-select"
@@ -1218,7 +1217,7 @@ pub fn PriceListEditorPage() -> impl IntoView {
                                                             let list = plan.get();
                                                             if list.is_empty() {
                                                                 return view! {
-                                                                    <tr><td colspan="5" style="color: var(--on-surface-variant);">"Assign at least one zone to generate an export plan."</td></tr>
+                                                                    <tr><td colspan="5" class="tc-muted">"Assign at least one zone to generate an export plan."</td></tr>
                                                                 }.into_any();
                                                             }
                                                             list.into_iter().map(|entry| {
@@ -1253,10 +1252,10 @@ pub fn PriceListEditorPage() -> impl IntoView {
                                     let def_lang_items = default_lang.clone();
                                     let def_lang_groups = default_lang.clone();
                                     view! {
-                                        <div style="display: flex; flex-direction: column; gap: var(--space-md);">
+                                        <div class="tc-stack-md">
                                             <div class="tc-card" data-target="pl-groups-card">
-                                                <div class="tc-page-header" style="margin-bottom: var(--space-sm);">
-                                                    <h2 style="margin: 0; font-size: 16px;">"Chapters & Groups"</h2>
+                                                <div class="tc-page-header tc-mb-sm">
+                                                    <h2 class="tc-m-0 tc-fs-16">"Chapters & Groups"</h2>
                                                     <Show when=move || can_write.get()>
                                                         <button
                                                             type="button"
@@ -1283,7 +1282,7 @@ pub fn PriceListEditorPage() -> impl IntoView {
                                                                 let tree = flatten_groups(&groups.get());
                                                                 if tree.is_empty() {
                                                                     return view! {
-                                                                        <tr><td colspan="4" style="color: var(--on-surface-variant);">"No chapters yet."</td></tr>
+                                                                        <tr><td colspan="4" class="tc-muted">"No chapters yet."</td></tr>
                                                                     }.into_any();
                                                                 }
                                                                 tree.into_iter().map(|node| {
@@ -1307,7 +1306,7 @@ pub fn PriceListEditorPage() -> impl IntoView {
                                                                             </td>
                                                                             <Show when=move || can_write.get()>
                                                                                 <td>
-                                                                                    <div style="display: flex; gap: 4px;">
+                                                                                    <div class="tc-flex-gap-xs">
                                                                                         <button
                                                                                             type="button"
                                                                                             class="tc-btn tc-btn-sm tc-btn-ghost"
@@ -1342,8 +1341,8 @@ pub fn PriceListEditorPage() -> impl IntoView {
                                             </div>
 
                                             <div class="tc-card" data-target="pl-items-card">
-                                                <div class="tc-page-header" style="margin-bottom: var(--space-sm);">
-                                                    <h2 style="margin: 0; font-size: 16px;">"Line Items"</h2>
+                                                <div class="tc-page-header tc-mb-sm">
+                                                    <h2 class="tc-m-0 tc-fs-16">"Line Items"</h2>
                                                     <Show when=move || can_write.get()>
                                                         <button
                                                             type="button"
@@ -1377,7 +1376,7 @@ pub fn PriceListEditorPage() -> impl IntoView {
                                                                 let list = items.get();
                                                                 if list.is_empty() {
                                                                     return view! {
-                                                                        <tr><td colspan="5" style="color: var(--on-surface-variant);">"No items in this price list."</td></tr>
+                                                                        <tr><td colspan="5" class="tc-muted">"No items in this price list."</td></tr>
                                                                     }.into_any();
                                                                 }
                                                                 list.into_iter().map(|it| {
@@ -1404,7 +1403,7 @@ pub fn PriceListEditorPage() -> impl IntoView {
                                                                             </td>
                                                                             <Show when=move || can_write.get()>
                                                                                 <td>
-                                                                                    <div style="display: flex; gap: 4px;">
+                                                                                    <div class="tc-flex-gap-xs">
                                                                                         <button
                                                                                             type="button"
                                                                                             class="tc-btn tc-btn-sm"

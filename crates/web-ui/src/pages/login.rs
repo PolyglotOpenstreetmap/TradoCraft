@@ -145,7 +145,7 @@ pub fn LoginPage() -> impl IntoView {
                     <span class="tc-brand-mark">"TC"</span>
                     <div>
                         <div style="font-size: 18px; font-weight: 600;">"TradoCraft"</div>
-                        <div style="font-size: 12px; color: var(--on-surface-variant);">
+                        <div class="tc-text-sm">
                             "Sign in to start a session (GET /api/v1/me)"
                         </div>
                     </div>
@@ -256,7 +256,7 @@ pub fn LoginPage() -> impl IntoView {
                 </Show>
 
                 <Show when=move || mode.get() == LoginMode::DemoMock>
-                    <div style="font-size: 12px; color: var(--on-surface-variant);">
+                    <div class="tc-text-sm">
                         "Uses the local MockApiClient seeded with demo products and customers from seed/dev_seed.sql."
                     </div>
                 </Show>

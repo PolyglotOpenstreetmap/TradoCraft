@@ -81,10 +81,10 @@ pub fn CustomerEquipmentPage() -> impl IntoView {
     });
 
     view! {
-        <div data-target="customer-equipment-page" style="display: flex; flex-direction: column; gap: var(--space-md);">
+        <div data-target="customer-equipment-page" class="tc-stack-md">
             <div class="tc-page-header">
                 <div>
-                    <div style="margin-bottom: var(--space-xs);">
+                    <div class="tc-mb-xs">
                         <A href=app_href("/jobs") attr:class="tc-btn tc-btn-ghost tc-btn-sm">
                             "← Field jobs"
                         </A>
@@ -123,7 +123,7 @@ pub fn CustomerEquipmentPage() -> impl IntoView {
                         </div>
                     }
                 >
-                    <div style="display: flex; flex-direction: column; gap: var(--space-md);">
+                    <div class="tc-stack-md">
                         <For
                             each=move || equipment.get()
                             key=|u| u.serial_unit_id
@@ -137,7 +137,7 @@ pub fn CustomerEquipmentPage() -> impl IntoView {
                                     <div class="tc-card" data-target=format!("equipment-unit-{}", u.serial_number)>
                                         <div class="tc-card-header">
                                             <div>
-                                                <h2 class="tc-page-title tc-mono" style="font-size: 16px; margin: 0;">
+                                                <h2 class="tc-page-title tc-mono tc-m-0 tc-fs-16">
                                                     {format!("{} · {}", u.serial_number, u.product_name)}
                                                 </h2>
                                                 <p class="tc-muted" style="margin: 2px 0 0;">
@@ -151,10 +151,10 @@ pub fn CustomerEquipmentPage() -> impl IntoView {
                                         {(!u.warranty_note.is_empty()).then(|| view! {
                                             <p class="tc-muted" style="margin: var(--space-xs) 0 0;">{u.warranty_note}</p>
                                         })}
-                                        <div style="margin-top: var(--space-sm);">
+                                        <div class="tc-mt-sm">
                                             <strong>"Service history"</strong>
                                             {if u.jobs.is_empty() {
-                                                view! { <p class="tc-muted" style="margin: 4px 0 0;">"No service jobs recorded."</p> }.into_any()
+                                                view! { <p class="tc-muted tc-m-0 tc-mt-xs">"No service jobs recorded."</p> }.into_any()
                                             } else {
                                                 view! {
                                                     <div style="display: flex; flex-direction: column; gap: 4px; margin-top: 4px;">
@@ -163,12 +163,12 @@ pub fn CustomerEquipmentPage() -> impl IntoView {
                                                             let st_cls = job_status_badge_class(&ej.status);
                                                             let st_lbl = job_status_label(&ej.status).to_string();
                                                             view! {
-                                                                <div style="display: flex; justify-content: space-between; align-items: center;">
+                                                                <div class="tc-between">
                                                                     <A href=app_href(&format!("/jobs/{jid}")) attr:class="tc-link tc-mono">
                                                                         {format!("{} · {} ({})", ej.number, ej.title, ej.kind)}
                                                                     </A>
                                                                     <div style="display: flex; gap: 8px; align-items: center;">
-                                                                        <span class="tc-muted tc-mono" style="font-size: 12px;">
+                                                                        <span class="tc-muted tc-mono tc-fs-12">
                                                                             {ej.scheduled_start.map(format_timestamp).unwrap_or_default()}
                                                                         </span>
                                                                         <span class=st_cls>{st_lbl}</span>

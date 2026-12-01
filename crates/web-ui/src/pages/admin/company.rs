@@ -301,8 +301,8 @@ pub fn CompanySection() -> impl IntoView {
 
     view! {
         <section data-target="admin-company" aria-labelledby="admin-company-title">
-            <h2 id="admin-company-title" class="tc-page-title" style="font-size: 18px;">"Company logo"</h2>
-            <p style="color: var(--on-surface-variant);">
+            <h2 id="admin-company-title" class="tc-page-title tc-fs-18">"Company logo"</h2>
+            <p class="tc-muted">
                 "PNG, JPEG or SVG, at most 512 KB. Printed in the header of price lists."
             </p>
             <FeedbackView fb prefix="admin-company" />
@@ -333,7 +333,7 @@ pub fn CompanySection() -> impl IntoView {
                     </div>
                 }.into_any(),
             }}
-            <div class="tc-toolbar" style="margin-top: var(--space-md);">
+            <div class="tc-toolbar tc-mt-md">
                 <label class="tc-label" for="admin-logo-choose">"Choose file"</label>
                 <input
                     id="admin-logo-choose"
@@ -382,12 +382,12 @@ pub fn CompanySection() -> impl IntoView {
                 />
                 "Single line per item"
             </label>
-            <p id="admin-quotation-single-line-help" class="tc-label" style="margin-top: 0;">
+            <p id="admin-quotation-single-line-help" class="tc-label tc-mt-0">
                 "Show each item on one compact row with remarks in a dialog; turn off to show remark fields on a second line."
             </p>
 
             <h2 class="tc-page-title" style="font-size: 18px; margin-top: var(--space-xl);">"Draft autosave"</h2>
-            <p style="color: var(--on-surface-variant);">
+            <p class="tc-muted">
                 "Default interval for autosaving open drafts (users can override this in their preferences)."
             </p>
             <div class="tc-field" style="max-width: 320px;">

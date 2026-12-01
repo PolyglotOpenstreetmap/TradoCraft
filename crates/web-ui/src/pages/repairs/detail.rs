@@ -558,8 +558,8 @@ pub fn RepairDetailPage() -> impl IntoView {
     };
 
     view! {
-        <div data-target="repair-detail-page" style="display: flex; flex-direction: column; gap: var(--space-md);">
-            <div style="display: flex; align-items: center; gap: var(--space-sm);">
+        <div data-target="repair-detail-page" class="tc-stack-md">
+            <div class="tc-flex-center">
                 <A href=app_href("/repairs") attr:class="tc-btn tc-btn-ghost tc-btn-sm" attr:data-target="repair-detail-back">
                     "← Repairs"
                 </A>
@@ -586,10 +586,10 @@ pub fn RepairDetailPage() -> impl IntoView {
                     view! {
                         <>
                             <div class="tc-card">
-                                <div class="tc-card-header" style="flex-wrap: wrap;">
+                                <div class="tc-card-header tc-wrap">
                                     <div>
-                                        <div style="display: flex; align-items: center; gap: var(--space-sm); flex-wrap: wrap;">
-                                            <h1 class="tc-page-title tc-mono" style="margin: 0;">{r.number.clone()}</h1>
+                                        <div class="tc-row">
+                                            <h1 class="tc-page-title tc-mono tc-m-0">{r.number.clone()}</h1>
                                             <span class=status_cls data-target="repair-detail-status">{status_lbl}</span>
                                             <span class=w_cls data-target="repair-detail-warranty">{w_lbl}</span>
                                             <span class=prio_cls>{r.priority.clone()}</span>
@@ -598,7 +598,7 @@ pub fn RepairDetailPage() -> impl IntoView {
                                             {format!("Customer: {} · Source: {}", r.customer_name, r.source)}
                                         </p>
                                     </div>
-                                    <div class="tc-header-actions" style="flex-wrap: wrap;">
+                                    <div class="tc-header-actions tc-wrap">
                                         <Show when=move || can_route.get() && routable>
                                             <button
                                                 type="button"
@@ -640,7 +640,7 @@ pub fn RepairDetailPage() -> impl IntoView {
                                     </div>
                                 </div>
 
-                                <div class="tc-detail-grid" style="margin-top: var(--space-md);">
+                                <div class="tc-detail-grid tc-mt-md">
                                     <div><strong>"Product: "</strong>{if r.product_description.is_empty() { r.product_code.clone().unwrap_or_else(|| "—".to_string()) } else { r.product_description.clone() }}</div>
                                     <div><strong>"Serial #: "</strong><span class="tc-mono">{if r.serial_number.is_empty() { "—".to_string() } else { r.serial_number.clone() }}</span></div>
                                     <div><strong>"Customer ref: "</strong>{if r.customer_reference.is_empty() { "—".to_string() } else { r.customer_reference.clone() }}</div>
@@ -655,7 +655,7 @@ pub fn RepairDetailPage() -> impl IntoView {
                             </div>
 
                             <div class="tc-card" data-target="repair-findings-card">
-                                <h2 class="tc-page-title" style="font-size: 16px; margin: 0 0 var(--space-sm);">"Findings & Diagnosis"</h2>
+                                <h2 class="tc-page-title tc-fs-16 tc-m-0 tc-mb-sm">"Findings & Diagnosis"</h2>
                                 <form class="tc-form" on:submit=save_findings>
                                     <label class="tc-field">
                                         <span>"Workshop findings"</span>
@@ -694,7 +694,7 @@ pub fn RepairDetailPage() -> impl IntoView {
 
                             <div class="tc-card" data-target="repair-warranty-card">
                                 <div class="tc-card-header">
-                                    <h2 class="tc-page-title" style="font-size: 16px; margin: 0;">"Warranty"</h2>
+                                    <h2 class="tc-page-title tc-m-0 tc-fs-16">"Warranty"</h2>
                                     <div class="tc-header-actions">
                                         <Show when=move || can_write.get()>
                                             <button
@@ -750,7 +750,7 @@ pub fn RepairDetailPage() -> impl IntoView {
                                             <div><strong>"Override reason: "</strong>{if w.override_reason.is_empty() { "—".to_string() } else { w.override_reason.clone() }}</div>
                                         </div>
                                         {w.serial_unit.map(|su| view! {
-                                            <div class="tc-notice" style="display: flex; justify-content: space-between; align-items: center;">
+                                            <div class="tc-notice tc-between">
                                                 <span>
                                                     {format!("Linked unit: {} · {} ({})", su.serial_number, su.product_name, su.product_code)}
                                                 </span>
@@ -772,7 +772,7 @@ pub fn RepairDetailPage() -> impl IntoView {
                                                     {w.candidates.into_iter().map(|cand| {
                                                         let uid = cand.id;
                                                         view! {
-                                                            <div style="display: flex; justify-content: space-between; align-items: center;">
+                                                            <div class="tc-between">
                                                                 <span class="tc-mono">{format!("{} · {} ({})", cand.serial_number, cand.product_name, cand.product_code)}</span>
                                                                 <Show when=move || can_write.get()>
                                                                     <button
@@ -795,7 +795,7 @@ pub fn RepairDetailPage() -> impl IntoView {
 
                             <div class="tc-card" data-target="repair-packages-card">
                                 <div class="tc-card-header">
-                                    <h2 class="tc-page-title" style="font-size: 16px; margin: 0;">"Packages"</h2>
+                                    <h2 class="tc-page-title tc-m-0 tc-fs-16">"Packages"</h2>
                                     <A href=app_href("/packages") attr:class="tc-btn tc-btn-sm">"Open packages"</A>
                                 </div>
                                 {move || {
@@ -823,8 +823,8 @@ pub fn RepairDetailPage() -> impl IntoView {
                             </div>
 
                             <div class="tc-card" data-target="repair-photos-card">
-                                <div class="tc-card-header" style="flex-wrap: wrap;">
-                                    <h2 class="tc-page-title" style="font-size: 16px; margin: 0;">"Photos"</h2>
+                                <div class="tc-card-header tc-wrap">
+                                    <h2 class="tc-page-title tc-m-0 tc-fs-16">"Photos"</h2>
                                     <Show when=move || can_write.get()>
                                         <div class="tc-header-actions">
                                             <input
@@ -848,7 +848,7 @@ pub fn RepairDetailPage() -> impl IntoView {
                                     </Show>
                                 </div>
                                 {if d.photos.is_empty() {
-                                    view! { <p class="tc-muted" style="margin-top: var(--space-sm);">"No photos attached."</p> }.into_any()
+                                    view! { <p class="tc-muted tc-mt-sm">"No photos attached."</p> }.into_any()
                                 } else {
                                     view! {
                                         <div style="display: flex; flex-direction: column; gap: 6px; margin-top: var(--space-sm);">
@@ -864,7 +864,7 @@ pub fn RepairDetailPage() -> impl IntoView {
                                                     "image/jpeg"
                                                 };
                                                 view! {
-                                                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                                                    <div class="tc-between">
                                                         <span>
                                                             <strong>{fname}</strong>
                                                             {(!ph.caption.is_empty()).then(|| format!(" — {}", ph.caption))}
@@ -894,14 +894,13 @@ pub fn RepairDetailPage() -> impl IntoView {
                             </div>
 
                             <div class="tc-card" data-target="repair-events-card">
-                                <h2 class="tc-page-title" style="font-size: 16px; margin: 0 0 var(--space-sm);">"Notes & Timeline"</h2>
+                                <h2 class="tc-page-title tc-fs-16 tc-m-0 tc-mb-sm">"Notes & Timeline"</h2>
                                 <Show when=move || can_write.get()>
-                                    <form class="tc-toolbar" on:submit=submit_note style="margin-bottom: var(--space-md);">
+                                    <form class="tc-toolbar tc-mb-md" on:submit=submit_note>
                                         <input
-                                            class="tc-input"
+                                            class="tc-input tc-flex-1"
                                             type="text"
                                             placeholder="Add an internal repair note…"
-                                            style="flex: 1;"
                                             data-target="repair-note-input"
                                             prop:value=move || note_text.get()
                                             on:input=move |ev| note_text.set(event_target_value(&ev))
@@ -927,7 +926,7 @@ pub fn RepairDetailPage() -> impl IntoView {
                                         };
                                         view! {
                                             <div style="border-left: 2px solid var(--outline-variant); padding-left: 10px;">
-                                                <div style="font-size: 13px;">
+                                                <div class="tc-fs-13">
                                                     <strong>{ev.kind}</strong>{transition}
                                                     " · "
                                                     <span class="tc-muted">{format!("{} · {}", ev.actor_name, format_timestamp(ev.created_at))}</span>

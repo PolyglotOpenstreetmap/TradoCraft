@@ -314,7 +314,7 @@ pub fn RepairsPage() -> impl IntoView {
     });
 
     view! {
-        <div data-target="repairs-page" style="display: flex; flex-direction: column; gap: var(--space-md);">
+        <div data-target="repairs-page" class="tc-stack-md">
             <div class="tc-page-header">
                 <div>
                     <h1 class="tc-page-title">"Repairs"</h1>
@@ -322,7 +322,7 @@ pub fn RepairsPage() -> impl IntoView {
                         "Track workshop repairs from announcement and intake through routing, diagnosis, and return shipment."
                     </p>
                 </div>
-                <div class="tc-header-actions" style="flex-wrap: wrap;">
+                <div class="tc-header-actions tc-wrap">
                     <A href=app_href("/repairs/departments") attr:class="tc-btn tc-btn-sm" attr:data-target="repairs-departments-link">
                         "Departments"
                     </A>
@@ -356,7 +356,7 @@ pub fn RepairsPage() -> impl IntoView {
                 when=move || is_signed_in.get()
                 fallback=|| view! {
                     <div class="tc-card">
-                        <p style="margin: 0 0 var(--space-md);">"Sign in to access Repairs."</p>
+                        <p class="tc-m-0 tc-mb-md">"Sign in to access Repairs."</p>
                         <A href=app_href("/login") attr:class="tc-btn tc-btn-primary">"Go to sign in"</A>
                     </div>
                 }
@@ -370,11 +370,10 @@ pub fn RepairsPage() -> impl IntoView {
                     }
                 >
                     <div class="tc-card">
-                        <div class="tc-toolbar" style="flex-wrap: wrap;">
+                        <div class="tc-toolbar tc-wrap">
                             <input
                                 type="search"
-                                class="tc-input"
-                                style="min-width: 220px;"
+                                class="tc-input tc-minw-220"
                                 placeholder="Search repair #, customer, serial…"
                                 data-target="repairs-search"
                                 prop:value=move || q.get()
@@ -384,8 +383,7 @@ pub fn RepairsPage() -> impl IntoView {
                                 }
                             />
                             <select
-                                class="tc-select"
-                                style="width: auto;"
+                                class="tc-select tc-w-auto"
                                 data-target="repairs-status-filter"
                                 prop:value=move || status_filter.get()
                                 on:change=move |ev| {
@@ -400,8 +398,7 @@ pub fn RepairsPage() -> impl IntoView {
                                 }).collect_view()}
                             </select>
                             <select
-                                class="tc-select"
-                                style="width: auto;"
+                                class="tc-select tc-w-auto"
                                 data-target="repairs-dept-filter"
                                 prop:value=move || dept_filter.get()
                                 on:change=move |ev| {
@@ -416,7 +413,7 @@ pub fn RepairsPage() -> impl IntoView {
                                     view! { <option value=id>{format!("{} · {}", d.code, d.name)}</option> }
                                 }).collect_view()}
                             </select>
-                            <div style="min-width: 220px;">
+                            <div class="tc-minw-220">
                                 <SearchPicker
                                     search=search_customers
                                     selected=customer_filter
@@ -426,7 +423,7 @@ pub fn RepairsPage() -> impl IntoView {
                                     target="repairs-customer-filter"
                                 />
                             </div>
-                            <label class="tc-checkbox-row" style="margin: 0;">
+                            <label class="tc-checkbox-row tc-m-0">
                                 <input
                                     type="checkbox"
                                     data-target="repairs-assigned-me"
@@ -498,7 +495,7 @@ pub fn RepairsPage() -> impl IntoView {
                                                             <td>
                                                                 <div>{prod_label}</div>
                                                                 {(!r.serial_number.trim().is_empty()).then(|| view! {
-                                                                    <div class="tc-muted tc-mono" style="font-size: 12px;">{r.serial_number}</div>
+                                                                    <div class="tc-muted tc-mono tc-fs-12">{r.serial_number}</div>
                                                                 })}
                                                             </td>
                                                             <td><span class=prio_cls>{r.priority}</span></td>
@@ -514,7 +511,7 @@ pub fn RepairsPage() -> impl IntoView {
                                     </table>
                                 </div>
                                 <div class="tc-toolbar" style="justify-content: space-between; margin-top: var(--space-sm);">
-                                    <span class="tc-muted" style="font-size: 13px;">
+                                    <span class="tc-muted tc-fs-13">
                                         {move || format!("Total matching: {}", total.get())}
                                     </span>
                                     <div class="tc-header-actions">

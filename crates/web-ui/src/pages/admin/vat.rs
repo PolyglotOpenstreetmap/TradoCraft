@@ -332,8 +332,8 @@ pub fn VatSection() -> impl IntoView {
 
     view! {
         <section data-target="admin-vat" aria-labelledby="admin-vat-title">
-            <div class="tc-page-header" style="margin-bottom: var(--space-sm);">
-                <h2 id="admin-vat-title" class="tc-page-title" style="font-size: 18px;">"Country VAT rates"</h2>
+            <div class="tc-page-header tc-mb-sm">
+                <h2 id="admin-vat-title" class="tc-page-title tc-fs-18">"Country VAT rates"</h2>
                 <Show when=move || can_edit.get()>
                     <button
                         type="button"
@@ -352,8 +352,8 @@ pub fn VatSection() -> impl IntoView {
             <FeedbackView fb prefix="admin-vat" />
 
             <Show when=move || editor.with(Option::is_some)>
-                <form class="tc-card" data-target="admin-vat-editor" on:submit=on_save style="margin-bottom: var(--space-md);" aria-labelledby="admin-vat-editor-title">
-                    <h3 id="admin-vat-editor-title" style="margin-top: 0;">
+                <form class="tc-card tc-mb-md" data-target="admin-vat-editor" on:submit=on_save aria-labelledby="admin-vat-editor-title">
+                    <h3 id="admin-vat-editor-title" class="tc-mt-0">
                         {move || if editor.get() == Some(Editor::New) { "Add VAT rate" } else { "Edit VAT rate" }}
                     </h3>
                     // Disabled while saving, so no edit is made after the request was sent and then lost.
@@ -409,7 +409,7 @@ pub fn VatSection() -> impl IntoView {
                             </div>
                         </div>
                         <Show when=move || editor.get() == Some(Editor::New)>
-                            <label class="tc-checkbox-row" style="margin-top: var(--space-sm);">
+                            <label class="tc-checkbox-row tc-mt-sm">
                                 <input type="checkbox" data-target="admin-vat-close-previous"
                                     prop:checked=move || draft.with(|d| d.close_previous)
                                     on:change=move |ev| {
@@ -421,9 +421,9 @@ pub fn VatSection() -> impl IntoView {
                         </Show>
                     </fieldset>
                     {move || editor_error.get().map(|msg| view! {
-                        <div class="tc-alert-error" style="margin-top: var(--space-md);" role="alert" data-target="admin-vat-editor-error">{msg}</div>
+                        <div class="tc-alert-error tc-mt-md" role="alert" data-target="admin-vat-editor-error">{msg}</div>
                     })}
-                    <div class="tc-toolbar" style="margin-top: var(--space-md);">
+                    <div class="tc-toolbar tc-mt-md">
                         <button type="submit" data-target="admin-vat-save" class="tc-btn tc-btn-primary" disabled=move || saving.get()>
                             {move || if saving.get() { "Saving..." } else { "Save" }}
                         </button>
@@ -433,7 +433,7 @@ pub fn VatSection() -> impl IntoView {
             </Show>
 
             {move || load_error.get().map(|msg| view! {
-                <div class="tc-alert-error" role="alert" data-target="admin-vat-load-error" style="margin-bottom: var(--space-md);">
+                <div class="tc-alert-error tc-mb-md" role="alert" data-target="admin-vat-load-error">
                     {msg}
                     " "
                     <button type="button" class="tc-btn tc-btn-sm" on:click=move |_| reload.update(|n| *n += 1)>"Retry"</button>
@@ -457,7 +457,7 @@ pub fn VatSection() -> impl IntoView {
                 when=move || rules.with(Option::is_some)
                 fallback=|| view! { <p class="tc-label">"Loading VAT rates..."</p> }
             >
-                <ul data-target="admin-vat-list" style="list-style: none; margin: 0; padding: 0;">
+                <ul data-target="admin-vat-list" class="tc-unstyled-list">
                     <For
                         each=move || visible.get()
                         key=|r| format!("{}:{}", r.id, r.updated_at)
@@ -472,8 +472,8 @@ pub fn VatSection() -> impl IntoView {
                                 category_label(&r.category)
                             );
                             view! {
-                                <li class="tc-card" style="margin-bottom: var(--space-sm);" data-target=format!("admin-vat-rate-{id}")>
-                                    <div style="display: flex; align-items: center; gap: var(--space-sm); flex-wrap: wrap;">
+                                <li class="tc-card tc-mb-sm" data-target=format!("admin-vat-rate-{id}")>
+                                    <div class="tc-row">
                                         <div style="flex: 1; min-width: 200px;">
                                             <strong data-target="admin-vat-rate-title">{title.clone()}</strong>
                                             <div class="tc-label">{subtitle}</div>
@@ -498,7 +498,7 @@ pub fn VatSection() -> impl IntoView {
                                         </Show>
                                     </div>
                                     <Show when=move || confirm_delete.get() == Some(id)>
-                                        <div class="tc-toolbar" role="alert" style="margin-top: var(--space-sm);">
+                                        <div class="tc-toolbar tc-mt-sm" role="alert">
                                             <span>{question.clone()}</span>
                                             <button type="button" class="tc-btn tc-btn-primary tc-btn-sm" data-target=format!("admin-vat-delete-confirm-{id}")
                                                 on:click=move |_| on_delete(id)>

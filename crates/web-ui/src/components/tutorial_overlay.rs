@@ -120,7 +120,7 @@ pub fn TutorialOverlay(state: RwSignal<TutorialState>) -> impl IntoView {
                             </div>
                         </div>
 
-                        <div style="display: flex; flex-direction: column; gap: 4px;">
+                        <div class="tc-stack-xs">
                             <div style="font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--outline);">
                                 {chapter.title}
                             </div>
@@ -188,7 +188,7 @@ pub fn TutorialOverlay(state: RwSignal<TutorialState>) -> impl IntoView {
                                 "Prev"
                             </button>
 
-                            <div style="display: flex; align-items: center; gap: var(--space-xs);">
+                            <div class="tc-flex-center-xs">
                                 <button
                                     type="button"
                                     class="tc-btn tc-btn-ghost tc-btn-sm"
@@ -234,7 +234,7 @@ pub fn TutorialOverlay(state: RwSignal<TutorialState>) -> impl IntoView {
                         >
                             <div style="display: flex; align-items: center; justify-content: space-between; gap: var(--space-md);">
                                 <div>
-                                    <h2 class="tc-page-title" style="font-size: 18px;">"Tutorial Chapters"</h2>
+                                    <h2 class="tc-page-title tc-fs-18">"Tutorial Chapters"</h2>
                                     <p class="tc-page-subtitle">
                                         {format!("{completed_count} of {total_chapters} chapters completed")}
                                     </p>
@@ -280,7 +280,7 @@ pub fn TutorialOverlay(state: RwSignal<TutorialState>) -> impl IntoView {
                                                         view! { <span class="tc-badge">{format!("{} steps", chapter.steps.len())}</span> }.into_any()
                                                     }}
                                                 </div>
-                                                <p style="margin: 0; font-size: 12px; color: var(--on-surface-variant);">
+                                                <p class="tc-m-0 tc-text-sm">
                                                     {chapter.goal}
                                                 </p>
                                             </div>

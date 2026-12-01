@@ -811,8 +811,8 @@ pub fn FieldJobDetailPage() -> impl IntoView {
     });
 
     view! {
-        <div data-target="field-job-detail-page" style="display: flex; flex-direction: column; gap: var(--space-md);">
-            <div style="display: flex; align-items: center; gap: var(--space-sm);">
+        <div data-target="field-job-detail-page" class="tc-stack-md">
+            <div class="tc-flex-center">
                 <A href=app_href("/jobs") attr:class="tc-btn tc-btn-ghost tc-btn-sm" attr:data-target="field-job-back">
                     "← Field jobs"
                 </A>
@@ -840,17 +840,17 @@ pub fn FieldJobDetailPage() -> impl IntoView {
                     view! {
                         <>
                             <div class="tc-card">
-                                <div class="tc-card-header" style="flex-wrap: wrap;">
+                                <div class="tc-card-header tc-wrap">
                                     <div>
                                         <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-                                            <h1 class="tc-page-title tc-mono" style="margin: 0;">{j.number.clone()}</h1>
+                                            <h1 class="tc-page-title tc-mono tc-m-0">{j.number.clone()}</h1>
                                             <span class=st_cls data-target="field-job-status">{st_lbl}</span>
                                             <span class="tc-badge">{j.kind.clone()}</span>
                                             <span class="tc-badge">{j.priority.clone()}</span>
                                         </div>
-                                        <p class="tc-page-subtitle" style="margin: 4px 0 0;">{j.title.clone()}</p>
+                                        <p class="tc-page-subtitle tc-m-0 tc-mt-xs">{j.title.clone()}</p>
                                     </div>
-                                    <div class="tc-header-actions" style="flex-wrap: wrap;">
+                                    <div class="tc-header-actions tc-wrap">
                                         <Show when=move || is_planned && (can_work.get() || can_plan.get())>
                                             <button
                                                 type="button"
@@ -934,7 +934,7 @@ pub fn FieldJobDetailPage() -> impl IntoView {
                                     </div>
                                 </div>
 
-                                <div class="tc-detail-grid" style="margin-top: var(--space-md);">
+                                <div class="tc-detail-grid tc-mt-md">
                                     <div>
                                         <strong>"Customer: "</strong>
                                         <A href=app_href(&format!("/jobs/equipment/{cid}")) attr:class="tc-link" attr:data-target="field-job-equipment-link">
@@ -961,14 +961,13 @@ pub fn FieldJobDetailPage() -> impl IntoView {
                             </div>
 
                             <div class="tc-card" data-target="field-job-tasks">
-                                <h2 class="tc-page-title" style="font-size: 16px; margin: 0 0 var(--space-sm);">"Tasks Checklist"</h2>
+                                <h2 class="tc-page-title tc-fs-16 tc-m-0 tc-mb-sm">"Tasks Checklist"</h2>
                                 <Show when=move || !is_closed && (can_work.get() || can_plan.get())>
-                                    <form class="tc-toolbar" on:submit=submit_task style="margin-bottom: var(--space-sm);">
+                                    <form class="tc-toolbar tc-mb-sm" on:submit=submit_task>
                                         <input
-                                            class="tc-input"
+                                            class="tc-input tc-flex-1"
                                             type="text"
                                             placeholder="Add checklist task…"
-                                            style="flex: 1;"
                                             data-target="field-task-input"
                                             prop:value=move || new_task_desc.get()
                                             on:input=move |ev| new_task_desc.set(event_target_value(&ev))
@@ -985,7 +984,7 @@ pub fn FieldJobDetailPage() -> impl IntoView {
                                                 let tid = t.id;
                                                 let done_now = t.done;
                                                 view! {
-                                                    <label class="tc-checkbox-row" style="margin: 0;" data-target=format!("field-task-row-{tid}")>
+                                                    <label class="tc-checkbox-row tc-m-0" data-target=format!("field-task-row-{tid}")>
                                                         <input
                                                             type="checkbox"
                                                             checked=done_now
@@ -1003,12 +1002,11 @@ pub fn FieldJobDetailPage() -> impl IntoView {
                             </div>
 
                             <div class="tc-card" data-target="field-job-work-logs">
-                                <h2 class="tc-page-title" style="font-size: 16px; margin: 0 0 var(--space-sm);">"Work & Travel Logs"</h2>
+                                <h2 class="tc-page-title tc-fs-16 tc-m-0 tc-mb-sm">"Work & Travel Logs"</h2>
                                 <Show when=move || !is_closed && (can_work.get() || can_plan.get())>
                                     <form class="tc-toolbar" style="flex-wrap: wrap; margin-bottom: var(--space-sm);" on:submit=submit_work_log>
                                         <select
-                                            class="tc-select"
-                                            style="width: auto;"
+                                            class="tc-select tc-w-auto"
                                             data-target="field-worklog-kind"
                                             prop:value=move || log_kind.get()
                                             on:change=move |ev| log_kind.set(event_target_value(&ev))
@@ -1017,19 +1015,17 @@ pub fn FieldJobDetailPage() -> impl IntoView {
                                             <option value="travel">"Travel"</option>
                                         </select>
                                         <input
-                                            class="tc-input"
+                                            class="tc-input tc-w-auto"
                                             type="datetime-local"
                                             title="UTC start time"
-                                            style="width: auto;"
                                             data-target="field-worklog-start"
                                             prop:value=move || log_start.get()
                                             on:input=move |ev| log_start.set(event_target_value(&ev))
                                         />
                                         <input
-                                            class="tc-input"
+                                            class="tc-input tc-w-auto"
                                             type="datetime-local"
                                             title="UTC end time"
-                                            style="width: auto;"
                                             data-target="field-worklog-end"
                                             prop:value=move || log_end.get()
                                             on:input=move |ev| log_end.set(event_target_value(&ev))
@@ -1050,7 +1046,7 @@ pub fn FieldJobDetailPage() -> impl IntoView {
                                     view! { <p class="tc-muted">"No work logs yet."</p> }.into_any()
                                 } else {
                                     view! {
-                                        <div style="display: flex; flex-direction: column; gap: 4px;">
+                                        <div class="tc-stack-xs">
                                             {d.work_logs.into_iter().map(|wl| view! {
                                                 <div>
                                                     <span class="tc-badge">{wl.kind}</span>
@@ -1066,9 +1062,9 @@ pub fn FieldJobDetailPage() -> impl IntoView {
                             </div>
 
                             <div class="tc-card" data-target="field-job-parts">
-                                <h2 class="tc-page-title" style="font-size: 16px; margin: 0 0 var(--space-sm);">"Parts Used"</h2>
+                                <h2 class="tc-page-title tc-fs-16 tc-m-0 tc-mb-sm">"Parts Used"</h2>
                                 <Show when=move || !is_closed && (can_work.get() || can_plan.get())>
-                                    <form class="tc-form" style="margin-bottom: var(--space-sm);" on:submit=submit_part>
+                                    <form class="tc-form tc-mb-sm" on:submit=submit_part>
                                         <div class="tc-form-row">
                                             <SearchPicker
                                                 search=search_products
@@ -1104,8 +1100,8 @@ pub fn FieldJobDetailPage() -> impl IntoView {
                                                 />
                                             </label>
                                         </div>
-                                        <div style="display: flex; justify-content: space-between; align-items: center;">
-                                            <label class="tc-checkbox-row" style="margin: 0;">
+                                        <div class="tc-between">
+                                            <label class="tc-checkbox-row tc-m-0">
                                                 <input
                                                     type="checkbox"
                                                     prop:checked=move || part_billable.get()
@@ -1148,9 +1144,9 @@ pub fn FieldJobDetailPage() -> impl IntoView {
                             </div>
 
                             <div class="tc-card" data-target="field-job-equipment">
-                                <h2 class="tc-page-title" style="font-size: 16px; margin: 0 0 var(--space-sm);">"Equipment Serviced"</h2>
+                                <h2 class="tc-page-title tc-fs-16 tc-m-0 tc-mb-sm">"Equipment Serviced"</h2>
                                 {move || units_error.get().map(|err| view! {
-                                    <div class="tc-toolbar" style="margin-bottom: var(--space-sm);" data-target="field-job-units-error">
+                                    <div class="tc-toolbar tc-mb-sm" data-target="field-job-units-error">
                                         <span class="tc-muted">{format!("Could not load customer equipment: {err}")}</span>
                                         <button
                                             type="button"
@@ -1162,10 +1158,9 @@ pub fn FieldJobDetailPage() -> impl IntoView {
                                     </div>
                                 })}
                                 <Show when=move || !is_closed && (can_work.get() || can_plan.get()) && !customer_units.with(|u| u.is_empty())>
-                                    <form class="tc-toolbar" on:submit=add_equipment style="margin-bottom: var(--space-sm);">
+                                    <form class="tc-toolbar tc-mb-sm" on:submit=add_equipment>
                                         <select
-                                            class="tc-select"
-                                            style="flex: 1;"
+                                            class="tc-select tc-flex-1"
                                             prop:value=move || eq_select.get()
                                             on:change=move |ev| eq_select.set(event_target_value(&ev))
                                         >
@@ -1186,7 +1181,7 @@ pub fn FieldJobDetailPage() -> impl IntoView {
                                             {d.equipment.into_iter().map(|eq| {
                                                 let suid = eq.serial_unit_id;
                                                 view! {
-                                                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                                                    <div class="tc-between">
                                                         <span>
                                                             <strong class="tc-mono">{eq.serial_number}</strong>
                                                             {format!(" · {} ({}) — {}", eq.product_name, eq.product_code, eq.warranty_status)}
@@ -1203,8 +1198,8 @@ pub fn FieldJobDetailPage() -> impl IntoView {
                             </div>
 
                             <div class="tc-card" data-target="field-job-photos">
-                                <div class="tc-card-header" style="flex-wrap: wrap;">
-                                    <h2 class="tc-page-title" style="font-size: 16px; margin: 0;">"Photos"</h2>
+                                <div class="tc-card-header tc-wrap">
+                                    <h2 class="tc-page-title tc-m-0 tc-fs-16">"Photos"</h2>
                                     <Show when=move || !is_closed && (can_work.get() || can_plan.get())>
                                         <div class="tc-header-actions">
                                             <input
@@ -1228,7 +1223,7 @@ pub fn FieldJobDetailPage() -> impl IntoView {
                                     </Show>
                                 </div>
                                 {if d.photos.is_empty() {
-                                    view! { <p class="tc-muted" style="margin-top: var(--space-sm);">"No photos attached."</p> }.into_any()
+                                    view! { <p class="tc-muted tc-mt-sm">"No photos attached."</p> }.into_any()
                                 } else {
                                     view! {
                                         <div style="display: flex; flex-direction: column; gap: 4px; margin-top: var(--space-sm);">
@@ -1236,7 +1231,7 @@ pub fn FieldJobDetailPage() -> impl IntoView {
                                                 let pid = ph.id;
                                                 let fname = ph.filename.clone();
                                                 view! {
-                                                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                                                    <div class="tc-between">
                                                         <span>{format!("{} ({})", ph.filename, ph.uploader_name)}</span>
                                                         <button
                                                             type="button"
@@ -1262,10 +1257,10 @@ pub fn FieldJobDetailPage() -> impl IntoView {
                             </div>
 
                             <div class="tc-card" data-target="field-job-signature">
-                                <div class="tc-card-header" style="flex-wrap: wrap;">
-                                    <h2 class="tc-page-title" style="font-size: 16px; margin: 0;">"Customer Signature"</h2>
+                                <div class="tc-card-header tc-wrap">
+                                    <h2 class="tc-page-title tc-m-0 tc-fs-16">"Customer Signature"</h2>
                                     <Show when=move || !is_closed && (can_work.get() || can_plan.get())>
-                                        <div class="tc-header-actions" style="flex-wrap: wrap;">
+                                        <div class="tc-header-actions tc-wrap">
                                             <input
                                                 class="tc-input"
                                                 type="text"
@@ -1300,9 +1295,9 @@ pub fn FieldJobDetailPage() -> impl IntoView {
                                     </Show>
                                 </div>
                                 {match d.signature {
-                                    None => view! { <p class="tc-muted" style="margin-top: var(--space-sm);">"No signature captured yet."</p> }.into_any(),
+                                    None => view! { <p class="tc-muted tc-mt-sm">"No signature captured yet."</p> }.into_any(),
                                     Some(sig) if sig.declined => view! {
-                                        <div class="tc-notice" style="margin-top: var(--space-sm);" data-target="field-sig-declined-info">
+                                        <div class="tc-notice tc-mt-sm" data-target="field-sig-declined-info">
                                             {format!("Signature declined ({}) — Reason: {}", sig.signer_name, sig.decline_reason)}
                                         </div>
                                     }.into_any(),

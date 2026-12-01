@@ -223,7 +223,7 @@ pub fn PoLinesEditor(
     };
 
     view! {
-        <div style="display: flex; flex-direction: column; gap: var(--space-sm);" data-target=move || target_sv.get_value()>
+        <div class="tc-stack-sm" data-target=move || target_sv.get_value()>
             <div style="display: flex; justify-content: flex-end;">
                 <button
                     type="button"
@@ -234,7 +234,7 @@ pub fn PoLinesEditor(
                     "+ Add line"
                 </button>
             </div>
-            <div style="display: flex; flex-direction: column; gap: var(--space-sm);">
+            <div class="tc-stack-sm">
                 <For
                     each=move || lines.get()
                     key=|d| d.key
@@ -377,7 +377,7 @@ pub fn PurchasingPage() -> impl IntoView {
     view! {
         <div data-target="purchasing-hub">
             <Show when=move || is_signed_in.get() && can_read.get()>
-                <div style="margin-bottom: var(--space-md);">
+                <div class="tc-mb-md">
                     <SegmentedTabs
                         tabs=visible_tabs
                         active=active_tab
@@ -392,7 +392,7 @@ pub fn PurchasingPage() -> impl IntoView {
                 when=move || !is_signed_in.get() || can_read.get()
                 fallback=|| view! {
                     <div class="tc-card" data-target="purchasing-no-access">
-                        <h2 class="tc-page-title" style="font-size: 16px;">"Purchasing"</h2>
+                        <h2 class="tc-page-title tc-fs-16">"Purchasing"</h2>
                         <p style="margin: var(--space-xs) 0 0; color: var(--on-surface-variant);">
                             "You do not have permission (purchasing.read) to view Purchasing."
                         </p>
@@ -557,8 +557,7 @@ pub fn PurchaseOrdersList() -> impl IntoView {
             <div class="tc-toolbar">
                 <input
                     type="search"
-                    class="tc-input"
-                    style="min-width: 220px;"
+                    class="tc-input tc-minw-220"
                     placeholder="Search PO number or supplier…"
                     data-target="po-search"
                     prop:value=move || search.get()
@@ -630,7 +629,7 @@ pub fn PurchaseOrdersList() -> impl IntoView {
                                 let msg = if loading.get() { "Loading…" } else { "No purchase orders match these filters." };
                                 return view! {
                                     <tr>
-                                        <td colspan="6" style="text-align: center; color: var(--on-surface-variant);">
+                                        <td colspan="6" class="tc-text-center tc-muted">
                                             {msg}
                                         </td>
                                     </tr>
@@ -898,7 +897,7 @@ fn NewPurchaseOrderModal(open: RwSignal<bool>, on_created: Callback<Uuid>) -> im
             target="po-new-modal"
             footer=footer
         >
-            <div style="display: flex; flex-direction: column; gap: var(--space-md);">
+            <div class="tc-stack-md">
                 <FeedbackView fb prefix="po-new" />
 
                 <SearchPicker<Supplier>
@@ -952,21 +951,21 @@ fn NewPurchaseOrderModal(open: RwSignal<bool>, on_created: Callback<Uuid>) -> im
                 {move || {
                     if selected_supplier.with(Option::is_none) {
                         return view! {
-                            <p style="margin: 0; font-size: 12px; color: var(--on-surface-variant);" data-target="po-goods-pick-supplier">
+                            <p class="tc-m-0 tc-text-sm" data-target="po-goods-pick-supplier">
                                 "Choose a supplier above to load its catalog prices or add lines."
                             </p>
                         }.into_any();
                     }
                     view! {
-                        <div style="display: flex; flex-direction: column; gap: var(--space-sm);">
+                        <div class="tc-stack-sm">
                             <div class="tc-label">"Supplier catalog items"</div>
                             {move || {
                                 if loading_catalog.get() {
-                                    return view! { <div style="font-size: 12px; color: var(--on-surface-variant);">"Loading supplier catalog…"</div> }.into_any();
+                                    return view! { <div class="tc-text-sm">"Loading supplier catalog…"</div> }.into_any();
                                 }
                                 let rows = catalog_rows.get();
                                 if rows.is_empty() {
-                                    return view! { <div style="font-size: 12px; color: var(--on-surface-variant);">"No supplier price entries configured; add lines below."</div> }.into_any();
+                                    return view! { <div class="tc-text-sm">"No supplier price entries configured; add lines below."</div> }.into_any();
                                 }
                                 view! {
                                     <div class="tc-table-wrap" data-target="po-goods-picker">
@@ -997,7 +996,7 @@ fn NewPurchaseOrderModal(open: RwSignal<bool>, on_created: Callback<Uuid>) -> im
                                                             </td>
                                                             <td>
                                                                 <div class="tc-mono">{code}</div>
-                                                                <div style="font-size: 11px; color: var(--on-surface-variant);">{name}</div>
+                                                                <div class="tc-text-xs">{name}</div>
                                                             </td>
                                                             <td class="tc-num tc-mono">{price_label}</td>
                                                             <td style="width: 110px;">
@@ -1015,7 +1014,7 @@ fn NewPurchaseOrderModal(open: RwSignal<bool>, on_created: Callback<Uuid>) -> im
                                 }.into_any()
                             }}
 
-                            <div class="tc-label" style="margin-top: var(--space-sm);">"Additional product lines"</div>
+                            <div class="tc-label tc-mt-sm">"Additional product lines"</div>
                             <PoLinesEditor
                                 lines=extra_lines
                                 next_key=next_key

@@ -296,7 +296,7 @@ pub fn PurchaseOrderDetailPage() -> impl IntoView {
                 when=move || po_id.get().is_some()
                 fallback=|| view! {
                     <div class="tc-card" data-target="po-invalid-id">
-                        <h2 class="tc-page-title" style="font-size: 16px;">"Invalid purchase order ID"</h2>
+                        <h2 class="tc-page-title tc-fs-16">"Invalid purchase order ID"</h2>
                         <A href=app_href("/purchasing?tab=orders") attr:class="tc-btn tc-btn-primary tc-btn-sm">
                             "Back to Purchase Orders"
                         </A>
@@ -307,7 +307,7 @@ pub fn PurchaseOrderDetailPage() -> impl IntoView {
                     when=move || is_signed_in.get()
                     fallback=|| view! {
                         <div class="tc-card">
-                            <p style="margin: 0 0 var(--space-md);">"Sign in to view this purchase order."</p>
+                            <p class="tc-m-0 tc-mb-md">"Sign in to view this purchase order."</p>
                             <A href=app_href("/login") attr:class="tc-btn tc-btn-primary">"Go to sign in"</A>
                         </div>
                     }
@@ -442,7 +442,7 @@ pub fn PurchaseOrderDetailPage() -> impl IntoView {
                         };
                         let currency = d.currency.clone();
                         view! {
-                            <div style="display: flex; flex-direction: column; gap: var(--space-lg);">
+                            <div class="tc-stack-lg">
                                 <div class="tc-card">
                                     <div class="tc-detail-grid">
                                         <div class="tc-detail-kv">
@@ -511,7 +511,7 @@ pub fn PurchaseOrderDetailPage() -> impl IntoView {
                                                                         <td class="tc-mono">{line.line_number}</td>
                                                                         <td>
                                                                             <div class="tc-mono">{line.product_code}</div>
-                                                                            <div style="font-size: 11px; color: var(--on-surface-variant);">{line.product_name}</div>
+                                                                            <div class="tc-text-xs">{line.product_name}</div>
                                                                         </td>
                                                                         <td class="tc-num tc-mono">{line.quantity.normalize().to_string()}</td>
                                                                         <td class="tc-num tc-mono" data-target=format!("po-received-{}", line.line_number)>
@@ -530,8 +530,8 @@ pub fn PurchaseOrderDetailPage() -> impl IntoView {
                                         }
                                     }
                                 >
-                                    <div class="tc-card" style="display: flex; flex-direction: column; gap: var(--space-md);" data-target="po-edit-panel">
-                                        <h2 class="tc-page-title" style="font-size: 16px;">"Edit draft"</h2>
+                                    <div class="tc-card tc-stack-md" data-target="po-edit-panel">
+                                        <h2 class="tc-page-title tc-fs-16">"Edit draft"</h2>
                                         <div class="tc-form-grid">
                                             <div class="tc-field">
                                                 <label class="tc-label" for="po-edit-expected">"Expected delivery date"</label>
@@ -608,7 +608,7 @@ pub fn PurchaseOrderDetailPage() -> impl IntoView {
                                                     <li>
                                                         <A href=href attr:class="tc-home-list-item tc-home-list-btn" attr:data-target=number_target>
                                                             <span class="tc-mono">{number_label}</span>
-                                                            <span style="font-size: 12px; color: var(--on-surface-variant);">
+                                                            <span class="tc-text-sm">
                                                                 {format_timestamp(gr.received_date)}
                                                             </span>
                                                         </A>
@@ -888,7 +888,7 @@ fn ReceiveGoodsModal(
             target="po-receive-modal"
             footer=footer
         >
-            <div style="display: flex; flex-direction: column; gap: var(--space-md);">
+            <div class="tc-stack-md">
                 <FeedbackView fb prefix="po-receive" />
 
                 <div class="tc-field">
@@ -960,7 +960,7 @@ fn ReceiveGoodsModal(
                     </div>
                 </div>
 
-                <div style="display: flex; flex-direction: column; gap: var(--space-sm);">
+                <div class="tc-stack-sm">
                     <div class="tc-label">"Lines to receive"</div>
                     {move || rows.get().into_iter().map(|r| {
                         let code = r.product_code.clone();
@@ -970,7 +970,7 @@ fn ReceiveGoodsModal(
                         let rem = r.remaining.normalize().to_string();
                         view! {
                             <div class="tc-card" style="padding: var(--space-sm); display: flex; flex-direction: column; gap: var(--space-xs);" data-target=format!("po-receive-line-{code}")>
-                                <div style="display: flex; justify-content: space-between; align-items: center;">
+                                <div class="tc-between">
                                     <span><strong class="tc-mono">{code.clone()}</strong>" · "{name}</span>
                                     <span class="tc-badge tc-mono">{format!("Open: {rem}")}</span>
                                 </div>

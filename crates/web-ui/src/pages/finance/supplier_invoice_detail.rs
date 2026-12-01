@@ -502,7 +502,7 @@ pub fn SupplierInvoiceDetailPage() -> impl IntoView {
                 when=move || inv_id.get().is_some()
                 fallback=|| view! {
                     <div class="tc-card" data-target="supplier-invoice-invalid-id">
-                        <h2 class="tc-page-title" style="font-size: 16px;">"Invalid supplier invoice ID"</h2>
+                        <h2 class="tc-page-title tc-fs-16">"Invalid supplier invoice ID"</h2>
                         <A href=app_href("/finance?tab=invoices") attr:class="tc-btn tc-btn-primary tc-btn-sm">
                             "Back to Finance"
                         </A>
@@ -513,7 +513,7 @@ pub fn SupplierInvoiceDetailPage() -> impl IntoView {
                     when=move || is_signed_in.get()
                     fallback=|| view! {
                         <div class="tc-card">
-                            <p style="margin: 0 0 var(--space-md);">"Sign in to view this supplier invoice."</p>
+                            <p class="tc-m-0 tc-mb-md">"Sign in to view this supplier invoice."</p>
                             <A href=app_href("/login") attr:class="tc-btn tc-btn-primary">"Go to sign in"</A>
                         </div>
                     }.into_any()
@@ -596,8 +596,8 @@ pub fn SupplierInvoiceDetailPage() -> impl IntoView {
                                 let po_link = d.purchase_order_id.map(|po_id| (po_id, d.purchase_order_number.clone().unwrap_or_else(|| "Purchase Order".to_string())));
 
                                 view! {
-                                    <div class="tc-card" style="margin-bottom: var(--space-md);">
-                                        <div class="tc-header-actions" style="flex-wrap: wrap;">
+                                    <div class="tc-card tc-mb-md">
+                                        <div class="tc-header-actions tc-wrap">
                                             <Show when=move || is_draft && can_write.get() && !editing.get()>
                                                 <button
                                                     type="button"
@@ -710,13 +710,13 @@ pub fn SupplierInvoiceDetailPage() -> impl IntoView {
                                             </p>
                                         })}
                                         {(!d.dispute_reason.trim().is_empty()).then(|| view! {
-                                            <div class="tc-error" style="margin-top: var(--space-sm);" data-target="inv-dispute-banner">
+                                            <div class="tc-error tc-mt-sm" data-target="inv-dispute-banner">
                                                 <strong>"Dispute reason: "</strong>
                                                 {d.dispute_reason.clone()}
                                             </div>
                                         })}
                                         {(!d.override_reason.trim().is_empty()).then(|| view! {
-                                            <div class="tc-notice" style="margin-top: var(--space-sm);" data-target="inv-override-banner">
+                                            <div class="tc-notice tc-mt-sm" data-target="inv-override-banner">
                                                 <strong>"Approval override reason: "</strong>
                                                 {d.override_reason.clone()}
                                             </div>
@@ -739,7 +739,7 @@ pub fn SupplierInvoiceDetailPage() -> impl IntoView {
                                         let lines_sv = StoredValue::new(d.lines.clone());
                                         let match_sv = StoredValue::new(match_by_line);
                                         view! {
-                                            <div class="tc-card" style="margin-bottom: var(--space-md);" data-target="supplier-invoice-match-report">
+                                            <div class="tc-card tc-mb-md" data-target="supplier-invoice-match-report">
                                                 <div class=banner_cls style="margin-bottom: var(--space-sm);">
                                                     <strong>
                                                         {if rep.matched {
@@ -882,12 +882,12 @@ pub fn SupplierInvoiceDetailPage() -> impl IntoView {
                                                                     <tr>
                                                                         <th>"#"</th>
                                                                         <th>"Description"</th>
-                                                                        <th style="text-align: right;">"Ordered / Recv / Invoiced"</th>
-                                                                        <th style="text-align: right;">"Qty"</th>
-                                                                        <th style="text-align: right;">"PO price"</th>
-                                                                        <th style="text-align: right;">"Inv price"</th>
-                                                                        <th style="text-align: right;">"Var %"</th>
-                                                                        <th style="text-align: right;">"Gross"</th>
+                                                                        <th class="tc-text-right">"Ordered / Recv / Invoiced"</th>
+                                                                        <th class="tc-text-right">"Qty"</th>
+                                                                        <th class="tc-text-right">"PO price"</th>
+                                                                        <th class="tc-text-right">"Inv price"</th>
+                                                                        <th class="tc-text-right">"Var %"</th>
+                                                                        <th class="tc-text-right">"Gross"</th>
                                                                         <th>"Match"</th>
                                                                     </tr>
                                                                 </thead>
@@ -919,12 +919,12 @@ pub fn SupplierInvoiceDetailPage() -> impl IntoView {
                                                                             <tr>
                                                                                 <td>{line.line_number}</td>
                                                                                 <td>{line.description}</td>
-                                                                                <td style="text-align: right;">{po_counts}</td>
-                                                                                <td style="text-align: right;">{line.quantity.to_string()}</td>
-                                                                                <td style="text-align: right;">{po_price}</td>
-                                                                                <td style="text-align: right;">{line.unit_price.to_string()}</td>
-                                                                                <td style="text-align: right;">{var_pct}</td>
-                                                                                <td style="text-align: right;"><strong>{line.line_gross.to_string()}</strong></td>
+                                                                                <td class="tc-text-right">{po_counts}</td>
+                                                                                <td class="tc-text-right">{line.quantity.to_string()}</td>
+                                                                                <td class="tc-text-right">{po_price}</td>
+                                                                                <td class="tc-text-right">{line.unit_price.to_string()}</td>
+                                                                                <td class="tc-text-right">{var_pct}</td>
+                                                                                <td class="tc-text-right"><strong>{line.line_gross.to_string()}</strong></td>
                                                                                 <td><span class=chip.0>{chip.1}</span></td>
                                                                             </tr>
                                                                         }
@@ -953,7 +953,7 @@ pub fn SupplierInvoiceDetailPage() -> impl IntoView {
                 target="inv-override-modal"
             >
                 <form class="tc-form" on:submit=move |ev| submit_override.run(ev)>
-                    <p class="tc-muted" style="margin: 0 0 var(--space-sm);">
+                    <p class="tc-muted tc-m-0 tc-mb-sm">
                         "This invoice has 3-way match variances outside company tolerances. Explain why payment should still be approved."
                     </p>
                     <label class="tc-field">

@@ -211,7 +211,7 @@ pub fn OrderDetailExtras(
 
                 view! {
                     <div class="tc-card" style="padding: var(--space-sm); display: flex; flex-direction: column; gap: var(--space-sm);" data-target="order-extras">
-                        <div class="tc-toolbar" style="flex-wrap: wrap;">
+                        <div class="tc-toolbar tc-wrap">
                             {(rev_status == "draft" && !is_cancelled).then(|| view! {
                                 <button type="button" class="tc-btn tc-btn-sm" data-target="order-edit-toggle"
                                     on:click=move |_| show_edit.update(|v| *v = !*v)>
@@ -284,16 +284,16 @@ pub fn OrderDetailExtras(
                         </Show>
 
                         {(!revisions.is_empty()).then(|| view! {
-                            <div style="font-size: 12px;" data-target="order-revisions-actions">
-                                <div class="tc-label" style="margin-bottom: var(--space-xs);">"Revisions & PDFs"</div>
-                                <div style="display: flex; flex-direction: column; gap: 4px;">
+                            <div class="tc-fs-12" data-target="order-revisions-actions">
+                                <div class="tc-label tc-mb-xs">"Revisions & PDFs"</div>
+                                <div class="tc-stack-xs">
                                     {revisions.into_iter().map(|rev| {
                                         let rnum = rev.revision;
                                         let pdf_name = format!("{}-r{}.pdf", num, rnum);
                                         view! {
-                                            <div style="display: flex; justify-content: space-between; align-items: center;">
+                                            <div class="tc-between">
                                                 <span class="tc-mono">{format!("r{} ({}) · {}", rev.revision, rev.status, rev.total)}</span>
-                                                <div style="display: flex; gap: 4px;">
+                                                <div class="tc-flex-gap-xs">
                                                     <button type="button" class="tc-btn tc-btn-sm"
                                                         data-target=format!("order-rev-view-{rnum}")
                                                         on:click=move |_| {
@@ -340,7 +340,7 @@ pub fn OrderDetailExtras(
                                 <label class="tc-field"><span>"Reason *"</span>
                                     <input class="tc-input" data-target="order-priority-reason" prop:value=move || priority_reason.get()
                                         on:input=move |ev| priority_reason.set(event_target_value(&ev)) /></label>
-                                <div class="tc-form-actions" style="align-self: flex-end;">
+                                <div class="tc-form-actions tc-self-end">
                                     <button type="submit" class="tc-btn tc-btn-sm" data-target="order-priority-save"
                                         disabled=move || busy.get() > 0>"Set Priority"</button>
                                 </div>
@@ -348,7 +348,7 @@ pub fn OrderDetailExtras(
                         </form>
 
                         {move || (!priority_requests.get().is_empty()).then(|| view! {
-                            <div style="font-size: 12px;" data-target="order-priority-requests">
+                            <div class="tc-fs-12" data-target="order-priority-requests">
                                 <div class="tc-label">"Priority requests"</div>
                                 <table class="tc-table">
                                     <thead><tr><th>"Requested"</th><th>"By"</th><th>"Message"</th><th>"Status"</th><th>"Actions"</th></tr></thead>
@@ -401,7 +401,7 @@ pub fn OrderDetailExtras(
                         })}
 
                         {move || (!priority_history.get().is_empty()).then(|| view! {
-                            <div style="font-size: 12px;" data-target="order-priority-history">
+                            <div class="tc-fs-12" data-target="order-priority-history">
                                 <div class="tc-label">"Priority history"</div>
                                 <table class="tc-table">
                                     <thead><tr><th>"When"</th><th>"Change"</th><th>"By"</th><th>"Reason"</th></tr></thead>

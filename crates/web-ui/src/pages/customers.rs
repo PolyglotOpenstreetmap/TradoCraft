@@ -510,7 +510,7 @@ pub fn CustomersPage() -> impl IntoView {
                 when=move || is_signed_in.get()
                 fallback=|| view! {
                     <div class="tc-card">
-                        <p style="margin: 0 0 var(--space-md);">
+                        <p class="tc-m-0 tc-mb-md">
                             "Sign in to load customers from GET /api/v1/customers (or pick Offline Mock on the sign-in screen)."
                         </p>
                         <A href=crate::components::shell::app_href("/login") attr:class="tc-btn tc-btn-primary" attr:data-target="customers-go-login">
@@ -530,8 +530,7 @@ pub fn CustomersPage() -> impl IntoView {
                         <div class="tc-toolbar">
                             <input
                                 data-target="customers-search"
-                                class="tc-input"
-                                style="min-width: 240px;"
+                                class="tc-input tc-minw-240"
                                 type="search"
                                 placeholder="Search code, name, VAT or city..."
                                 prop:value=move || search.get()
@@ -572,7 +571,7 @@ pub fn CustomersPage() -> impl IntoView {
                             })}
                         </div>
                         {move || (!groups.get().is_empty()).then(|| view! {
-                            <div class="tc-toolbar" style="flex-wrap: wrap;" data-target="customers-groups">
+                            <div class="tc-toolbar tc-wrap" data-target="customers-groups">
                                 {groups.get().into_iter().map(|g| {
                                     let val = g.value.clone();
                                     let label = format!("{} ({})", g.value, g.count);
@@ -596,7 +595,7 @@ pub fn CustomersPage() -> impl IntoView {
                         })}
 
                         {move || error.get().map(|msg| view! {
-                            <div class="tc-alert-error" style="margin-bottom: var(--space-md);" role="alert" data-target="customers-error">
+                            <div class="tc-alert-error tc-mb-md" role="alert" data-target="customers-error">
                                 {msg}
                             </div>
                         })}
@@ -619,7 +618,7 @@ pub fn CustomersPage() -> impl IntoView {
                                         when=move || !items.with(Vec::is_empty)
                                         fallback=move || view! {
                                             <tr>
-                                                <td colspan="7" style="text-align: center; color: var(--on-surface-variant); padding: var(--space-xl);">
+                                                <td colspan="7" class="tc-empty">
                                                     {move || if loading.get() {
                                                         "Loading customers..."
                                                     } else {
@@ -832,9 +831,9 @@ pub fn CustomersPage() -> impl IntoView {
                                     />
                                 </div>
 
-                                <div class="tc-page-header" style="margin-bottom: 0;">
+                                <div class="tc-page-header tc-mb-0">
                                     <div>
-                                        <h2 class="tc-page-title" style="font-size: 16px;">
+                                        <h2 class="tc-page-title tc-fs-16">
                                             {
                                                 let tab_id_title = tab_id_for_header.clone();
                                                 move || {
@@ -905,7 +904,7 @@ pub fn CustomersPage() -> impl IntoView {
                                         })
                                 }}
 
-                                <form data-target="customer-form" on:submit=on_submit style="display: flex; flex-direction: column; gap: var(--space-md);">
+                                <form data-target="customer-form" on:submit=on_submit class="tc-stack-md">
                                     <div class="tc-form-grid">
                                         {customer_text_field(&open_tabs, &current_tab_id, "Code *", "customer-form-code", "C0001", false, |t| t.code.clone(), |t, v| t.code = v)}
                                         {customer_text_field(&open_tabs, &current_tab_id, "Country *", "customer-form-country-code", "BE", false, |t| t.country_code.clone(), |t, v| t.country_code = v)}

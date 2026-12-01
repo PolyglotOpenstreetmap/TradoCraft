@@ -102,7 +102,7 @@ pub fn DeliveriesPage() -> impl IntoView {
     });
 
     view! {
-        <div data-target="deliveries-page" style="display: flex; flex-direction: column; gap: var(--space-md);">
+        <div data-target="deliveries-page" class="tc-stack-md">
             <div class="tc-page-header">
                 <div>
                     <h1 class="tc-page-title">"Delivery Notes"</h1>
@@ -121,17 +121,16 @@ pub fn DeliveriesPage() -> impl IntoView {
                 when=move || is_signed_in.get() && can_read.get()
                 fallback=move || view! {
                     <div class="tc-card">
-                        <p style="margin: 0; color: var(--on-surface-variant);">
+                        <p class="tc-m-0 tc-muted">
                             "Sign in with delivery.read permission to view delivery notes."
                         </p>
                     </div>
                 }
             >
-                <div class="tc-toolbar" style="flex-wrap: wrap;">
+                <div class="tc-toolbar tc-wrap">
                     <input
                         type="search"
-                        class="tc-input"
-                        style="max-width: 240px;"
+                        class="tc-input tc-maxw-240"
                         placeholder="Search number, order, customer..."
                         data-target="deliveries-search"
                         prop:value=move || q.get()
@@ -188,7 +187,7 @@ pub fn DeliveriesPage() -> impl IntoView {
                                     let list = items.get();
                                     if list.is_empty() {
                                         return view! {
-                                            <tr><td colspan="7" style="color: var(--on-surface-variant);">
+                                            <tr><td colspan="7" class="tc-muted">
                                                 {if loading.get() { "Loading delivery notes..." } else { "No delivery notes match." }}
                                             </td></tr>
                                         }.into_any();

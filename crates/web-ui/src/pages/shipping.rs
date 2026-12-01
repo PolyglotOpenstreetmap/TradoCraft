@@ -205,7 +205,7 @@ pub fn ShippingPage() -> impl IntoView {
     });
 
     view! {
-        <div data-target="shipping-page" style="display: flex; flex-direction: column; gap: var(--space-md);">
+        <div data-target="shipping-page" class="tc-stack-md">
             <div class="tc-page-header">
                 <div>
                     <h1 class="tc-page-title">"Shipping Requests"</h1>
@@ -219,7 +219,7 @@ pub fn ShippingPage() -> impl IntoView {
                 when=move || is_signed_in.get() && can_manage.get()
                 fallback=move || view! {
                     <div class="tc-card">
-                        <p style="margin: 0; color: var(--on-surface-variant);">
+                        <p class="tc-m-0 tc-muted">
                             "Sign in with shipping.manage permission to manage shipping requests."
                         </p>
                     </div>
@@ -228,8 +228,7 @@ pub fn ShippingPage() -> impl IntoView {
                 <div class="tc-toolbar">
                     <input
                         type="search"
-                        class="tc-input"
-                        style="max-width: 240px;"
+                        class="tc-input tc-maxw-240"
                         placeholder="Search quotation or customer..."
                         data-target="shipping-search"
                         prop:value=move || q.get()
@@ -279,7 +278,7 @@ pub fn ShippingPage() -> impl IntoView {
                                         .collect();
                                     if list.is_empty() {
                                         return view! {
-                                            <tr><td colspan="8" style="color: var(--on-surface-variant);">
+                                            <tr><td colspan="8" class="tc-muted">
                                                 {if loading.get() { "Loading shipping requests..." } else { "No shipping requests match." }}
                                             </td></tr>
                                         }.into_any();

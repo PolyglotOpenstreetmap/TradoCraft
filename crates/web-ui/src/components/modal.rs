@@ -165,7 +165,7 @@ pub fn ConfirmDialog(
             target=target
             footer=footer
         >
-            <p style="margin: 0;">{move || message.get()}</p>
+            <p class="tc-m-0">{move || message.get()}</p>
         </Modal>
     }
 }

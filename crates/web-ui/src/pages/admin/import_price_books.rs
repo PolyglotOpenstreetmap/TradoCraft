@@ -436,7 +436,7 @@ pub(super) fn ImportPriceBooks(
             <p role="status">{format!("Could not look up price lists from this file. {error}")}</p>
         })}
         <Show when=move || scan.with(Option::is_some)>
-            <section class="tc-card" style="margin-bottom: var(--space-md);" aria-labelledby="import-price-books-title" data-target="admin-import-price-books">
+            <section class="tc-card tc-mb-md" aria-labelledby="import-price-books-title" data-target="admin-import-price-books">
                 <h3 id="import-price-books-title">"Price lists from this file"</h3>
                 <p>"Each distinct price-book name can become a price list with the zones shown below. Zone prices are imported in the next step."</p>
                 <ul>

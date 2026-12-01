@@ -458,7 +458,7 @@ pub fn UsersSection() -> impl IntoView {
 
     view! {
         <section data-target="admin-users" aria-labelledby="admin-users-title">
-            <h2 id="admin-users-title" class="tc-page-title" style="font-size: 18px;">"Users"</h2>
+            <h2 id="admin-users-title" class="tc-page-title tc-fs-18">"Users"</h2>
             <div class="tc-toolbar">
                 <input
                     data-target="admin-users-search"
@@ -505,12 +505,12 @@ pub fn UsersSection() -> impl IntoView {
             <FeedbackView fb prefix="admin-users" />
 
             <Show when=move || editor.with(Option::is_some)>
-                <form class="tc-card" data-target="admin-user-editor" on:submit=on_save style="margin-bottom: var(--space-md);" aria-labelledby="admin-user-editor-title">
-                    <h3 id="admin-user-editor-title" style="margin-top: 0;">
+                <form class="tc-card tc-mb-md" data-target="admin-user-editor" on:submit=on_save aria-labelledby="admin-user-editor-title">
+                    <h3 id="admin-user-editor-title" class="tc-mt-0">
                         {move || if creating.get() { "New user" } else { "Edit user" }}
                     </h3>
                     {move || catalogue_error.get().map(|msg| view! {
-                        <div class="tc-alert-error" role="alert" data-target="admin-user-catalogue-error" style="margin-bottom: var(--space-md);">
+                        <div class="tc-alert-error tc-mb-md" role="alert" data-target="admin-user-catalogue-error">
                             {msg}
                             " "
                             <button type="button" class="tc-btn tc-btn-sm" on:click=move |_| load_catalogue()>"Retry"</button>
@@ -592,7 +592,7 @@ pub fn UsersSection() -> impl IntoView {
 
                     <fieldset style="border: none; padding: 0; margin: var(--space-md) 0 0;" data-target="admin-user-modules">
                         <legend class="tc-label">"Modules"</legend>
-                        <p class="tc-label" style="margin-top: 0;">
+                        <p class="tc-label tc-mt-0">
                             "Switch modules off for this person. Modules the company has switched off cannot be turned back on here."
                         </p>
                         {move || match modules.get() {
@@ -621,7 +621,7 @@ pub fn UsersSection() -> impl IntoView {
                                                 />
                                                 <span>
                                                     {module_name(&code).to_string()}
-                                                    <span id=hint_id class="tc-label" style="display: block;">{hint}</span>
+                                                    <span id=hint_id class="tc-label tc-block">{hint}</span>
                                                 </span>
                                             </label>
                                         }
@@ -636,7 +636,7 @@ pub fn UsersSection() -> impl IntoView {
                             let id = u.user_id;
                             let invite = !u.has_signed_in && u.active;
                             view! {
-                                <div style="margin-top: var(--space-md);">
+                                <div class="tc-mt-md">
                                     <label class="tc-checkbox-row">
                                         <input
                                             type="checkbox"
@@ -651,7 +651,7 @@ pub fn UsersSection() -> impl IntoView {
                                         />
                                         "Active"
                                     </label>
-                                    <p id="admin-user-active-help" class="tc-label" style="margin-top: 0;">
+                                    <p id="admin-user-active-help" class="tc-label tc-mt-0">
                                         {move || if editing_self.get() {
                                             "You cannot deactivate yourself."
                                         } else {
@@ -676,11 +676,11 @@ pub fn UsersSection() -> impl IntoView {
                     }}
 
                     {move || editor_error.get().map(|msg| view! {
-                        <div class="tc-alert-error" style="margin-top: var(--space-md);" role="alert" data-target="admin-user-editor-error">
+                        <div class="tc-alert-error tc-mt-md" role="alert" data-target="admin-user-editor-error">
                             {msg}
                         </div>
                     })}
-                    <div class="tc-toolbar" style="margin-top: var(--space-md);">
+                    <div class="tc-toolbar tc-mt-md">
                         <button
                             type="submit"
                             data-target="admin-user-save"
@@ -699,9 +699,9 @@ pub fn UsersSection() -> impl IntoView {
             {move || link_user.get().map(|u| {
                 let title = format!("Link identity of {}", u.display_name);
                 view! {
-                    <form class="tc-card" data-target="admin-link-editor" on:submit=on_link_save style="margin-bottom: var(--space-md);" aria-labelledby="admin-link-title">
-                        <h3 id="admin-link-title" style="margin-top: 0;">{title}</h3>
-                        <p style="color: var(--on-surface-variant);">
+                    <form class="tc-card tc-mb-md" data-target="admin-link-editor" on:submit=on_link_save aria-labelledby="admin-link-title">
+                        <h3 id="admin-link-title" class="tc-mt-0">{title}</h3>
+                        <p class="tc-muted">
                             "Only needed for providers that use the rule 'Only existing subjects'. Choose the provider and enter the subject (the sub claim) this person has there."
                         </p>
                         {move || match providers.get() {
@@ -743,9 +743,9 @@ pub fn UsersSection() -> impl IntoView {
                             }.into_any(),
                         }}
                         {move || link_error.get().map(|msg| view! {
-                            <div class="tc-alert-error" style="margin-top: var(--space-md);" role="alert" data-target="admin-link-error">{msg}</div>
+                            <div class="tc-alert-error tc-mt-md" role="alert" data-target="admin-link-error">{msg}</div>
                         })}
-                        <div class="tc-toolbar" style="margin-top: var(--space-md);">
+                        <div class="tc-toolbar tc-mt-md">
                             <button type="submit" data-target="admin-link-save" class="tc-btn tc-btn-primary" disabled=move || linking.get() || !link_ready.get()>
                                 "Save"
                             </button>

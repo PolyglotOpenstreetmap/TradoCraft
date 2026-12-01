@@ -170,10 +170,10 @@ pub fn RepairDepartmentsPage() -> impl IntoView {
     };
 
     view! {
-        <div data-target="repair-departments-page" style="display: flex; flex-direction: column; gap: var(--space-md);">
+        <div data-target="repair-departments-page" class="tc-stack-md">
             <div class="tc-page-header">
                 <div>
-                    <div style="margin-bottom: var(--space-xs);">
+                    <div class="tc-mb-xs">
                         <A href=app_href("/repairs") attr:class="tc-btn tc-btn-ghost tc-btn-sm" attr:data-target="departments-back">
                             "← Repairs"
                         </A>

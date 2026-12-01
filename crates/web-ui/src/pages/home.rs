@@ -345,7 +345,7 @@ pub fn HomePage() -> impl IntoView {
                                                     on:click=move |_| ctx.active_tab.set(Some(id.clone()))
                                                 >
                                                     <span>{tab.title}</span>
-                                                    <span class="tc-mono" style="color: var(--on-surface-variant);">{tab.route}</span>
+                                                    <span class="tc-mono tc-muted">{tab.route}</span>
                                                 </button>
                                             </li>
                                         }
@@ -367,9 +367,9 @@ pub fn HomePage() -> impl IntoView {
                                     if let Some(err) = st.error {
                                         view! { <div class="tc-alert-error" data-target="home-error-todo">{err}</div> }.into_any()
                                     } else if st.loading {
-                                        view! { <div style="color: var(--on-surface-variant); font-size: 13px;">"Loading..."</div> }.into_any()
+                                        view! { <div class="tc-muted tc-fs-13">"Loading..."</div> }.into_any()
                                     } else if st.items.is_empty() {
-                                        view! { <div style="color: var(--on-surface-variant); font-size: 13px;">"No open to-do items."</div> }.into_any()
+                                        view! { <div class="tc-muted tc-fs-13">"No open to-do items."</div> }.into_any()
                                     } else {
                                         view! {
                                             <ul class="tc-home-list">
@@ -402,9 +402,9 @@ pub fn HomePage() -> impl IntoView {
                                     if let Some(err) = st.error {
                                         view! { <div class="tc-alert-error" data-target="home-error-helpdesk">{err}</div> }.into_any()
                                     } else if st.loading {
-                                        view! { <div style="color: var(--on-surface-variant); font-size: 13px;">"Loading..."</div> }.into_any()
+                                        view! { <div class="tc-muted tc-fs-13">"Loading..."</div> }.into_any()
                                     } else if st.items.is_empty() {
-                                        view! { <div style="color: var(--on-surface-variant); font-size: 13px;">"No open tickets."</div> }.into_any()
+                                        view! { <div class="tc-muted tc-fs-13">"No open tickets."</div> }.into_any()
                                     } else {
                                         view! {
                                             <ul class="tc-home-list">
@@ -454,9 +454,9 @@ pub fn HomePage() -> impl IntoView {
                                     if let Some(err) = st.error {
                                         view! { <div class="tc-alert-error" data-target="home-error-quotations">{err}</div> }.into_any()
                                     } else if st.loading {
-                                        view! { <div style="color: var(--on-surface-variant); font-size: 13px;">"Loading..."</div> }.into_any()
+                                        view! { <div class="tc-muted tc-fs-13">"Loading..."</div> }.into_any()
                                     } else if st.items.is_empty() {
-                                        view! { <div style="color: var(--on-surface-variant); font-size: 13px;">"No quotations yet."</div> }.into_any()
+                                        view! { <div class="tc-muted tc-fs-13">"No quotations yet."</div> }.into_any()
                                     } else {
                                         view! {
                                             <ul class="tc-home-list">
@@ -507,9 +507,9 @@ pub fn HomePage() -> impl IntoView {
                                     if let Some(err) = st.error {
                                         view! { <div class="tc-alert-error" data-target="home-error-purchasing">{err}</div> }.into_any()
                                     } else if st.loading {
-                                        view! { <div style="color: var(--on-surface-variant); font-size: 13px;">"Loading..."</div> }.into_any()
+                                        view! { <div class="tc-muted tc-fs-13">"Loading..."</div> }.into_any()
                                     } else if st.items.is_empty() {
-                                        view! { <div style="color: var(--on-surface-variant); font-size: 13px;">"No purchase orders yet."</div> }.into_any()
+                                        view! { <div class="tc-muted tc-fs-13">"No purchase orders yet."</div> }.into_any()
                                     } else {
                                         view! {
                                             <ul class="tc-home-list">

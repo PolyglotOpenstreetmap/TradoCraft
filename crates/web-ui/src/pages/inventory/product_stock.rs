@@ -228,8 +228,8 @@ pub fn ProductStockPage() -> impl IntoView {
     });
 
     view! {
-        <div data-target="product-stock-page" style="display: flex; flex-direction: column; gap: var(--space-md);">
-            <div style="display: flex; align-items: center; gap: var(--space-sm);">
+        <div data-target="product-stock-page" class="tc-stack-md">
+            <div class="tc-flex-center">
                 <A href=app_href("/stock") attr:class="tc-btn tc-btn-ghost tc-btn-sm" attr:data-target="product-stock-back">
                     "← Inventory"
                 </A>
@@ -240,7 +240,7 @@ pub fn ProductStockPage() -> impl IntoView {
             {move || match product.get() {
                 None => view! {
                     <div class="tc-card">
-                        <p style="margin: 0; color: var(--on-surface-variant);">
+                        <p class="tc-m-0 tc-muted">
                             {if loading.get() { "Loading product stock..." } else { "Product not found or inaccessible." }}
                         </p>
                     </div>
@@ -251,7 +251,7 @@ pub fn ProductStockPage() -> impl IntoView {
                         <>
                             <div class="tc-page-header">
                                 <div>
-                                    <div style="display: flex; align-items: center; gap: var(--space-sm); flex-wrap: wrap;">
+                                    <div class="tc-row">
                                         <h1 class="tc-page-title">{format!("{} · {}", prod.code, prod.name)}</h1>
                                         <span class="tc-badge">{format!("Unit: {}", prod.unit)}</span>
                                         <span class="tc-badge">{format!("Tracking: {}", prod.tracking)}</span>
@@ -316,7 +316,7 @@ pub fn ProductStockPage() -> impl IntoView {
                             })}
 
                             <div class="tc-card">
-                                <h2 style="margin: 0 0 var(--space-sm); font-size: 15px;">"Balances by location"</h2>
+                                <h2 class="tc-m-0 tc-mb-sm tc-fs-15">"Balances by location"</h2>
                                 <div class="tc-table-wrap">
                                     <table class="tc-table">
                                         <thead>
@@ -335,7 +335,7 @@ pub fn ProductStockPage() -> impl IntoView {
                                                 let list = balances.get();
                                                 if list.is_empty() {
                                                     return view! {
-                                                        <tr><td colspan="7" style="color: var(--on-surface-variant);">"No non-zero stock at any location."</td></tr>
+                                                        <tr><td colspan="7" class="tc-muted">"No non-zero stock at any location."</td></tr>
                                                     }.into_any();
                                                 }
                                                 list.into_iter().map(|r| view! {
@@ -356,7 +356,7 @@ pub fn ProductStockPage() -> impl IntoView {
                             </div>
 
                             <div class="tc-card">
-                                <h2 style="margin: 0 0 var(--space-sm); font-size: 15px;">"Lots"</h2>
+                                <h2 class="tc-m-0 tc-mb-sm tc-fs-15">"Lots"</h2>
                                 <div class="tc-table-wrap">
                                     <table class="tc-table">
                                         <thead>
@@ -373,7 +373,7 @@ pub fn ProductStockPage() -> impl IntoView {
                                                 let list = lots.get();
                                                 if list.is_empty() {
                                                     return view! {
-                                                        <tr><td colspan="5" style="color: var(--on-surface-variant);">"No lots recorded."</td></tr>
+                                                        <tr><td colspan="5" class="tc-muted">"No lots recorded."</td></tr>
                                                     }.into_any();
                                                 }
                                                 list.into_iter().map(|l| {
@@ -405,7 +405,7 @@ pub fn ProductStockPage() -> impl IntoView {
                             </div>
 
                             <div class="tc-card" data-target="product-uoms-section">
-                                <div class="tc-page-header" style="margin-bottom: var(--space-sm);">
+                                <div class="tc-page-header tc-mb-sm">
                                     <h2 style="margin: 0; font-size: 15px;">"Alternate Units of Measure"</h2>
                                     <Show when=move || can_write.get()>
                                         <div class="tc-header-actions">
@@ -444,15 +444,15 @@ pub fn ProductStockPage() -> impl IntoView {
                                     let drafts = uom_drafts.get();
                                     if drafts.is_empty() {
                                         return view! {
-                                            <p style="margin: 0; color: var(--on-surface-variant);">"No alternate UoMs configured."</p>
+                                            <p class="tc-m-0 tc-muted">"No alternate UoMs configured."</p>
                                         }.into_any();
                                     }
                                     view! {
-                                        <div style="display: flex; flex-direction: column; gap: var(--space-xs);">
+                                        <div class="tc-stack-xs">
                                             {drafts.into_iter().map(|d| {
                                                 let k = d.key;
                                                 view! {
-                                                    <div style="display: flex; align-items: center; gap: var(--space-sm);">
+                                                    <div class="tc-flex-center">
                                                         <select
                                                             class="tc-select"
                                                             style="max-width: 180px;"
@@ -491,7 +491,7 @@ pub fn ProductStockPage() -> impl IntoView {
                             </div>
 
                             <div class="tc-card">
-                                <h2 style="margin: 0 0 var(--space-sm); font-size: 15px;">"Recent stock moves"</h2>
+                                <h2 class="tc-m-0 tc-mb-sm tc-fs-15">"Recent stock moves"</h2>
                                 <div class="tc-table-wrap">
                                     <table class="tc-table">
                                         <thead>
@@ -511,7 +511,7 @@ pub fn ProductStockPage() -> impl IntoView {
                                                 let list = moves.get();
                                                 if list.is_empty() {
                                                     return view! {
-                                                        <tr><td colspan="8" style="color: var(--on-surface-variant);">"No moves for this product."</td></tr>
+                                                        <tr><td colspan="8" class="tc-muted">"No moves for this product."</td></tr>
                                                     }.into_any();
                                                 }
                                                 list.into_iter().map(|m| {

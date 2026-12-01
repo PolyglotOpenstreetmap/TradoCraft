@@ -638,7 +638,7 @@ pub fn QuotationsPage() -> impl IntoView {
                 when=move || is_signed_in.get()
                 fallback=|| view! {
                     <div class="tc-card">
-                        <p style="margin: 0 0 var(--space-md);">
+                        <p class="tc-m-0 tc-mb-md">
                             "Sign in to load quotations from GET /api/v1/quotations."
                         </p>
                         <A href=crate::components::shell::app_href("/login") attr:class="tc-btn tc-btn-primary" attr:data-target="quotations-go-login">
@@ -658,8 +658,7 @@ pub fn QuotationsPage() -> impl IntoView {
                         <div class="tc-toolbar">
                             <input
                                 data-target="quotations-search"
-                                class="tc-input"
-                                style="min-width: 240px;"
+                                class="tc-input tc-minw-240"
                                 type="search"
                                 placeholder="Search number or customer..."
                                 prop:value=move || search.get()
@@ -681,13 +680,13 @@ pub fn QuotationsPage() -> impl IntoView {
                         </div>
 
                         {move || error.get().map(|msg| view! {
-                            <div class="tc-alert-error" style="margin-bottom: var(--space-md);" role="alert" data-target="quotations-error">
+                            <div class="tc-alert-error tc-mb-md" role="alert" data-target="quotations-error">
                                 {msg}
                             </div>
                         })}
 
                         {move || page_notice.get().map(|msg| view! {
-                            <div class="tc-alert-success" style="margin-bottom: var(--space-md);" role="status" data-target="quotations-notice">
+                            <div class="tc-alert-success tc-mb-md" role="status" data-target="quotations-notice">
                                 {msg}
                             </div>
                         })}
@@ -711,7 +710,7 @@ pub fn QuotationsPage() -> impl IntoView {
                                         when=move || !items.with(Vec::is_empty)
                                         fallback=move || view! {
                                             <tr>
-                                                <td colspan="8" style="text-align: center; color: var(--on-surface-variant); padding: var(--space-xl);">
+                                                <td colspan="8" class="tc-empty">
                                                     {move || if loading.get() {
                                                         "Loading quotations..."
                                                     } else {
@@ -1045,9 +1044,9 @@ pub fn QuotationsPage() -> impl IntoView {
                                     />
                                 </div>
 
-                                <div class="tc-page-header" style="margin-bottom: 0;">
+                                <div class="tc-page-header tc-mb-0">
                                     <div>
-                                        <h2 class="tc-page-title" style="font-size: 16px;">
+                                        <h2 class="tc-page-title tc-fs-16">
                                             {
                                                 let tab_id_title = tab_id_header.clone();
                                                 move || {
@@ -1144,7 +1143,7 @@ pub fn QuotationsPage() -> impl IntoView {
                                         })
                                 }}
 
-                                <form data-target="quotation-form" on:submit=on_save style="display: flex; flex-direction: column; gap: var(--space-md);">
+                                <form data-target="quotation-form" on:submit=on_save class="tc-stack-md">
                                     <div class="tc-form-grid">
                                         <div class="tc-field tc-form-span-2">
                                             <label class="tc-label" for="quotation-form-customer">"Customer *"</label>
@@ -1256,7 +1255,7 @@ pub fn QuotationsPage() -> impl IntoView {
                                         )}
                                     </div>
 
-                                    <div style="display: flex; align-items: center; justify-content: space-between;">
+                                    <div class="tc-between">
                                         <span class="tc-label">"Lines"</span>
                                         <Show when=move || read_quotation_tab(&open_tabs, &tab_id_editable, QuotationTab::is_editable).unwrap_or(false)>
                                             <button
@@ -1293,7 +1292,7 @@ pub fn QuotationsPage() -> impl IntoView {
                                             let tid_list = tab_id_lines_edit.clone();
                                             let tid_item = tab_id_lines_edit.clone();
                                             view! {
-                                                <div style="display: flex; flex-direction: column; gap: var(--space-sm);" data-target="quotation-lines-editor">
+                                                <div class="tc-stack-sm" data-target="quotation-lines-editor">
                                                     <For
                                                         each=move || {
                                                             read_quotation_tab(&open_tabs, &tid_list, |t| t.line_drafts.clone())
@@ -1601,7 +1600,7 @@ pub fn QuotationsPage() -> impl IntoView {
                                                                     <td class="tc-mono">{line.position}</td>
                                                                     <td>
                                                                         <div class="tc-mono">{line.product_code}</div>
-                                                                        <div style="font-size: 11px; color: var(--on-surface-variant);">{line.description}</div>
+                                                                        <div class="tc-text-xs">{line.description}</div>
                                                                     </td>
                                                                     <td class="tc-num tc-mono">{format!("{} {}", line.quantity, line.unit)}</td>
                                                                     <td class="tc-num tc-mono">{line.net_unit_price.to_string()}</td>

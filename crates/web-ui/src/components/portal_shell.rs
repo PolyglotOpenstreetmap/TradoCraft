@@ -108,7 +108,7 @@ pub fn PortalShell(children: Children) -> impl IntoView {
                 </div>
                 <div class="tc-portal-header-end">
                     {move || portal.profile.get().map(|p| view! {
-                        <span class="tc-muted" style="font-size: 12px;" data-target="portal-user-label">
+                        <span class="tc-muted tc-fs-12" data-target="portal-user-label">
                             {format!("{} ({})", p.full_name, p.customer_name)}
                         </span>
                     })}

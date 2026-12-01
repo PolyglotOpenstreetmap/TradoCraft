@@ -692,7 +692,7 @@ pub fn PlanningSettingsPage() -> impl IntoView {
                         <div class="tc-card" data-target="planning-settings-general">
                             <h2>"General Configuration"</h2>
                             {move || settings_error.get().map(|err| view! {
-                                <div class="tc-inline-actions" style="margin-bottom: var(--space-sm);" data-target="planning-settings-error">
+                                <div class="tc-inline-actions tc-mb-sm" data-target="planning-settings-error">
                                     <span class="tc-muted">{err}</span>
                                     <button type="button" class="tc-btn tc-btn-secondary" on:click=move |_| load_settings.run(())>"Retry"</button>
                                 </div>

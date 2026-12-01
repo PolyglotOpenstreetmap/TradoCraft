@@ -78,7 +78,7 @@ pub fn KbPage() -> impl IntoView {
     view! {
         <div data-target="kb-page">
             <Show when=move || has_staff.get()>
-                <div class="tc-inline-tabs" data-target="kb-tabs" role="group" aria-label="Knowledge Base view" style="margin-bottom: var(--space-md);">
+                <div class="tc-inline-tabs tc-mb-md" data-target="kb-tabs" role="group" aria-label="Knowledge Base view">
                     <button
                         type="button"
                         data-target="kb-tab-public"
@@ -323,8 +323,7 @@ fn PublicReader() -> impl IntoView {
             <div class="tc-toolbar">
                 <input
                     data-target="kb-search"
-                    class="tc-input"
-                    style="min-width: 240px;"
+                    class="tc-input tc-minw-240"
                     type="search"
                     placeholder="Search knowledge base..."
                     prop:value=move || search.get()
@@ -372,7 +371,7 @@ fn PublicReader() -> impl IntoView {
             </div>
 
             {move || error.get().map(|msg| view! {
-                <div class="tc-alert-error" style="margin-bottom: var(--space-md);" role="alert" data-target="kb-error">
+                <div class="tc-alert-error tc-mb-md" role="alert" data-target="kb-error">
                     {msg}
                 </div>
             })}
@@ -400,7 +399,7 @@ fn PublicReader() -> impl IntoView {
                                 when=move || !entries.with(Vec::is_empty)
                                 fallback=move || view! {
                                     <tr>
-                                        <td colspan="5" style="text-align: center; color: var(--on-surface-variant); padding: var(--space-xl);">
+                                        <td colspan="5" class="tc-empty">
                                             {move || {
                                                 if company_id_input.with(|s| s.trim().is_empty()) {
                                                     "Enter a Company UUID (or sign in) to browse public KB articles."
@@ -486,7 +485,7 @@ fn PublicReader() -> impl IntoView {
                 {move || selected_article_id.get().map(|_| {
                     view! {
                         <aside class="tc-card tc-detail-drawer" data-target="kb-article-view">
-                            <div class="tc-page-header" style="margin-bottom: 0;">
+                            <div class="tc-page-header tc-mb-0">
                                 <div>
                                     <h2 class="tc-page-title" style="font-size: 17px;">
                                         {move || {
@@ -533,7 +532,7 @@ fn PublicReader() -> impl IntoView {
 
                             {move || active_article.get().map(|entry| {
                                 view! {
-                                    <div style="display: flex; flex-direction: column; gap: var(--space-md);">
+                                    <div class="tc-stack-md">
                                         <div class="tc-chip-row">
                                             {entry.fallback.then(|| view! {
                                                 <span class="tc-badge tc-badge-warning">"Fallback language"</span>
@@ -585,7 +584,7 @@ fn PublicReader() -> impl IntoView {
                                         {(!entry.related.is_empty()).then(|| view! {
                                             <div class="tc-field">
                                                 <span class="tc-label">"Related articles"</span>
-                                                <div style="display: flex; flex-direction: column; gap: var(--space-xs);">
+                                                <div class="tc-stack-xs">
                                                     {entry.related.into_iter().map(|rel| {
                                                         let rel_id = rel.id;
                                                         view! {

@@ -393,8 +393,8 @@ pub fn DeliveryDetailPage() -> impl IntoView {
     });
 
     view! {
-        <div data-target="delivery-detail-page" style="display: flex; flex-direction: column; gap: var(--space-md);">
-            <div style="display: flex; align-items: center; gap: var(--space-sm);">
+        <div data-target="delivery-detail-page" class="tc-stack-md">
+            <div class="tc-flex-center">
                 <A href=app_href("/delivery") attr:class="tc-btn tc-btn-ghost tc-btn-sm" attr:data-target="delivery-back">
                     "← Deliveries"
                 </A>
@@ -405,7 +405,7 @@ pub fn DeliveryDetailPage() -> impl IntoView {
             {move || match note.get() {
                 None => view! {
                     <div class="tc-card">
-                        <p style="margin: 0; color: var(--on-surface-variant);">
+                        <p class="tc-m-0 tc-muted">
                             {if loading.get() { "Loading delivery note..." } else { "Delivery note not found or inaccessible." }}
                         </p>
                     </div>
@@ -421,7 +421,7 @@ pub fn DeliveryDetailPage() -> impl IntoView {
                         <>
                             <div class="tc-page-header">
                                 <div>
-                                    <div style="display: flex; align-items: center; gap: var(--space-sm); flex-wrap: wrap;">
+                                    <div class="tc-row">
                                         <h1 class="tc-page-title tc-mono">{dn.number}</h1>
                                         <span class=badge data-target="delivery-status-badge">{dn.status}</span>
                                         {dn.planned_on_closure.then(|| view! {
@@ -436,7 +436,7 @@ pub fn DeliveryDetailPage() -> impl IntoView {
                                         {dn.shipped_at.map(|ts| format!(" · Shipped {}", format_timestamp(ts))).unwrap_or_default()}
                                     </p>
                                 </div>
-                                <div class="tc-header-actions" style="flex-wrap: wrap;">
+                                <div class="tc-header-actions tc-wrap">
                                     <input
                                         type="text"
                                         class="tc-input"
@@ -498,7 +498,7 @@ pub fn DeliveryDetailPage() -> impl IntoView {
                                 let next_day_btn = next_day.clone();
                                 let cur_pol = policy.get();
                                 view! {
-                                    <div class="tc-alert-error" role="status" data-target="delivery-closure-warning" style="display: flex; flex-direction: column; gap: var(--space-xs);">
+                                    <div class="tc-alert-error tc-stack-xs" role="status" data-target="delivery-closure-warning">
                                         <div>
                                             {format!(
                                                 "Customer closure ({} to {}, {}). Next open day: {}",
@@ -529,7 +529,7 @@ pub fn DeliveryDetailPage() -> impl IntoView {
                             })}
 
                             <div class="tc-card">
-                                <h2 style="margin: 0 0 var(--space-sm); font-size: 15px;">"Dispatch & Ship-To"</h2>
+                                <h2 class="tc-m-0 tc-mb-sm tc-fs-15">"Dispatch & Ship-To"</h2>
                                 <div class="tc-form-grid">
                                     <div class="tc-field">
                                         <label class="tc-label" for="dn-planned">"Planned date (YYYY-MM-DD)"</label>
@@ -655,7 +655,7 @@ pub fn DeliveryDetailPage() -> impl IntoView {
                             </div>
 
                             <div class="tc-card">
-                                <h2 style="margin: 0 0 var(--space-sm); font-size: 15px;">"Picking lines"</h2>
+                                <h2 class="tc-m-0 tc-mb-sm tc-fs-15">"Picking lines"</h2>
                                 <div class="tc-table-wrap">
                                     <table class="tc-table">
                                         <thead>
@@ -673,7 +673,7 @@ pub fn DeliveryDetailPage() -> impl IntoView {
                                                 let list = picks.get();
                                                 if list.is_empty() {
                                                     return view! {
-                                                        <tr><td colspan="6" style="color: var(--on-surface-variant);">"No lines on this delivery note."</td></tr>
+                                                        <tr><td colspan="6" class="tc-muted">"No lines on this delivery note."</td></tr>
                                                     }.into_any();
                                                 }
                                                 list.into_iter().map(|p| {
@@ -792,7 +792,7 @@ pub fn DeliveryDetailPage() -> impl IntoView {
                 target="delivery-serial-modal"
                 on_close=Callback::new(move |()| serial_line.set(None))
             >
-                <div style="display: flex; flex-direction: column; gap: var(--space-sm);">
+                <div class="tc-stack-sm">
                     <input
                         type="search"
                         class="tc-input"
@@ -804,10 +804,10 @@ pub fn DeliveryDetailPage() -> impl IntoView {
                     {move || {
                         let list = serial_choices.get();
                         if serial_loading.get() {
-                            return view! { <p style="margin: 0; color: var(--on-surface-variant);">"Searching serial units..."</p> }.into_any();
+                            return view! { <p class="tc-m-0 tc-muted">"Searching serial units..."</p> }.into_any();
                         }
                         if list.is_empty() {
-                            return view! { <p style="margin: 0; color: var(--on-surface-variant);">"No matching serial units found."</p> }.into_any();
+                            return view! { <p class="tc-m-0 tc-muted">"No matching serial units found."</p> }.into_any();
                         }
                         view! {
                             <div style="display: flex; flex-direction: column; gap: 4px; max-height: 260px; overflow-y: auto;">

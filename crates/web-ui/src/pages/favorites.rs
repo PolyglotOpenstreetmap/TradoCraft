@@ -227,10 +227,10 @@ pub fn FavoritesPage() -> impl IntoView {
     };
 
     view! {
-        <div data-target="favorites-page" style="display: flex; flex-direction: column; gap: var(--space-md);">
+        <div data-target="favorites-page" class="tc-stack-md">
             <div class="tc-page-header">
                 <div>
-                    <div style="margin-bottom: var(--space-xs);">
+                    <div class="tc-mb-xs">
                         <A href=app_href("/quotations") attr:class="tc-btn tc-btn-ghost tc-btn-sm">"← Quotations"</A>
                     </div>
                     <h1 class="tc-page-title">"Quotation favorites"</h1>

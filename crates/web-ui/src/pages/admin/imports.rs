@@ -1241,7 +1241,7 @@ fn JobOutcome(
         .into_any()
     } else if job.status == "failed" {
         view! {
-            <p role="alert" style="color: var(--error);">{job.message.clone().unwrap_or_else(|| "Failed".into())}</p>
+            <p role="alert" class="tc-text-error">{job.message.clone().unwrap_or_else(|| "Failed".into())}</p>
         }
         .into_any()
     } else if job.status == "done" && job.error_count > 0 {
@@ -1263,7 +1263,7 @@ fn JobOutcome(
                         view! {
                             <li data-target=format!("{prefix}-error-row")>
                                 <span>{e.message.clone()}</span>
-                                <span class="tc-label" style="display: block;">{place}</span>
+                                <span class="tc-label tc-block">{place}</span>
                             </li>
                         }
                     }).collect_view()}
@@ -1327,14 +1327,14 @@ fn Step(
 ) -> impl IntoView {
     let heading = format!("{number}. {title}");
     view! {
-        <section class="tc-card" style="margin-bottom: var(--space-md);" data-target=format!("admin-import-step-{number}")
+        <section class="tc-card tc-mb-md" data-target=format!("admin-import-step-{number}")
             aria-labelledby=format!("admin-import-step-{number}-title")>
             <h3 id=format!("admin-import-step-{number}-title") style=move || if active.get() { "margin: 0;" } else { "margin: 0; color: var(--on-surface-variant);" }>
                 {heading}
                 {move || done.get().then(|| view! { " " <span class="tc-badge tc-badge-success">"Done"</span> })}
             </h3>
             <Show when=move || active.get()>
-                <div style="margin-top: var(--space-md);">{children()}</div>
+                <div class="tc-mt-md">{children()}</div>
             </Show>
         </section>
     }
@@ -1377,7 +1377,7 @@ fn FileStep(w: Wizard) -> impl IntoView {
         {move || w.file.get().map(|f| view! {
             <p data-target="admin-import-file-info">
                 <strong>{f.filename.clone()}</strong>
-                <span class="tc-label" style="display: block;">
+                <span class="tc-label tc-block">
                     {format!("Format: {}, size: {}", format_name(&f.format), file_size(f.size_bytes))}
                 </span>
             </p>
@@ -1422,7 +1422,7 @@ fn WhatStep(w: Wizard) -> impl IntoView {
             }.into_any(),
         }}
         {move || w.file.get().filter(|f| !f.sheets.is_empty()).map(|f| view! {
-            <div class="tc-field" style="margin-top: var(--space-sm);">
+            <div class="tc-field tc-mt-sm">
                 <label class="tc-label" for="admin-import-sheet">"Sheet"</label>
                 <select id="admin-import-sheet" data-target="admin-import-sheet" class="tc-select"
                     on:change=move |ev| w.select_sheet(event_target_value(&ev))>
@@ -1434,7 +1434,7 @@ fn WhatStep(w: Wizard) -> impl IntoView {
                 </select>
             </div>
         })}
-        <h4 style="margin-bottom: var(--space-xs);">"Preview"</h4>
+        <h4 class="tc-mb-xs">"Preview"</h4>
         <Show when=move || w.preview_loading.get()>
             <p class="tc-label" role="status">"Loading preview..."</p>
         </Show>
@@ -1816,10 +1816,10 @@ fn MappingStep(w: Wizard) -> impl IntoView {
                 {move || {
                     let list = w.saved.get();
                     if list.is_empty() {
-                        return view! { <p style="margin: 0;">"No saved mappings for this entity yet."</p> }.into_any();
+                        return view! { <p class="tc-m-0">"No saved mappings for this entity yet."</p> }.into_any();
                     }
                     view! {
-                        <ul style="list-style: none; margin: 0; padding: 0;">
+                        <ul class="tc-unstyled-list">
                             {list.into_iter().map(|m| {
                                 let id = m.id;
                                 let name = m.name.clone();
@@ -1827,7 +1827,7 @@ fn MappingStep(w: Wizard) -> impl IntoView {
                                 let del_m = m.clone();
                                 view! {
                                     <li class="tc-toolbar" data-target=format!("admin-import-mapping-{name}")>
-                                        <span style="flex: 1;">{name.clone()}</span>
+                                        <span class="tc-flex-1">{name.clone()}</span>
                                         <button type="button" class="tc-btn tc-btn-sm" data-target=format!("admin-import-mapping-use-{name}")
                                             on:click=move |_| {
                                                 w.use_mapping(&use_m);
@@ -1934,7 +1934,7 @@ fn MappingStep(w: Wizard) -> impl IntoView {
                         <div class="tc-form-grid" style="align-items: start; margin-bottom: var(--space-sm);" data-target=format!("admin-import-row-{i}")>
                             <div>
                                 <strong>{col.clone()}</strong>
-                                <span class="tc-label" style="display: block;">
+                                <span class="tc-label tc-block">
                                     {sample.map(|s| format!("Example: {s}")).unwrap_or_else(|| "\u{2014}".into())}
                                 </span>
                             </div>
@@ -1973,7 +1973,7 @@ fn MappingStep(w: Wizard) -> impl IntoView {
                                     }}
                                 </select>
                                 {move || dup().map(|f| view! {
-                                    <span class="tc-label" style="color: var(--error);">{format!("The field {f} is chosen for more than one column.")}</span>
+                                    <span class="tc-label tc-text-error">{format!("The field {f} is chosen for more than one column.")}</span>
                                 })}
                             </div>
                         </div>
@@ -1997,7 +1997,7 @@ fn MappingStep(w: Wizard) -> impl IntoView {
                 let keys = c.missing_keys.join(", ");
                 view! {
                     {(!c.missing_keys.is_empty()).then(|| view! {
-                        <p style="color: var(--error);" data-target="admin-import-key-missing">
+                        <p class="tc-text-error" data-target="admin-import-key-missing">
                             {format!("Choose a file column or fixed value for the key field(s) {keys}: rows are matched on them.")}
                         </p>
                     })}
@@ -2005,7 +2005,7 @@ fn MappingStep(w: Wizard) -> impl IntoView {
                         <p data-target="admin-import-rules">{text}</p>
                     })}
                     {c.duplicates.iter().map(|f| view! {
-                        <p style="color: var(--error);">{format!("The field {f} is chosen for more than one column.")}</p>
+                        <p class="tc-text-error">{format!("The field {f} is chosen for more than one column.")}</p>
                     }).collect_view()}
                     {(!c.unmapped_required.is_empty()).then(|| view! {
                         <p>{format!("Needed to create new records: {}", c.unmapped_required.join(", "))}</p>
@@ -2087,11 +2087,11 @@ fn ApplyStep(w: Wizard) -> impl IntoView {
             let entity = w.entity.with(|e| e.as_ref().map(|e| entity_label(&e.key).to_string()).unwrap_or_default());
             let (created, updated) = w.dry.with(|r| r.job.as_ref().map(|j| (j.created, j.updated)).unwrap_or((0, 0)));
             view! {
-                <div class="tc-card" role="alertdialog" aria-labelledby="admin-import-confirm-title" data-target="admin-import-apply-confirm-box" style="margin-top: var(--space-sm);">
-                    <h4 id="admin-import-confirm-title" style="margin-top: 0;">{format!("Import {entity}?")}</h4>
+                <div class="tc-card tc-mt-sm" role="alertdialog" aria-labelledby="admin-import-confirm-title" data-target="admin-import-apply-confirm-box">
+                    <h4 id="admin-import-confirm-title" class="tc-mt-0">{format!("Import {entity}?")}</h4>
                     <p>{format!("{created} will be created and {updated} updated. This changes data.")}</p>
                     <Show when=move || !w.checked_clean()>
-                        <p role="status" style="color: var(--error);" data-target="admin-import-apply-confirm-stale">
+                        <p role="status" class="tc-text-error" data-target="admin-import-apply-confirm-stale">
                             "The settings changed after the check. Run the check again before importing."
                         </p>
                     </Show>
@@ -2122,7 +2122,7 @@ fn ApplyStep(w: Wizard) -> impl IntoView {
             <JobOutcome job planned=false on_cancel=Callback::new(move |_| w.cancel(false)) prefix="admin-import-apply" />
         })}
         <Show when=move || w.apply.with(|r| r.job.is_some()) && !busy()>
-            <button type="button" class="tc-btn" style="margin-top: var(--space-sm);" data-target="admin-import-another"
+            <button type="button" class="tc-btn tc-mt-sm" data-target="admin-import-another"
                 on:click=move |_| w.reset()>
                 "Import another file"
             </button>
@@ -2289,8 +2289,8 @@ fn JobHistory() -> impl IntoView {
 
     view! {
         <div data-target="admin-import-history">
-            <div class="tc-page-header" style="margin-bottom: var(--space-sm);">
-                <h3 style="margin: 0;">"History"</h3>
+            <div class="tc-page-header tc-mb-sm">
+                <h3 class="tc-m-0">"History"</h3>
                 <button type="button" class="tc-btn" data-target="admin-import-history-refresh"
                     disabled=move || loading.get() on:click=move |_| reload()>
                     "Refresh"
@@ -2308,7 +2308,7 @@ fn JobHistory() -> impl IntoView {
                 None => view! { <p class="tc-label">"Loading..."</p> }.into_any(),
                 Some(list) if list.is_empty() => view! { <p data-target="admin-import-history-empty">"No imports yet."</p> }.into_any(),
                 Some(list) => view! {
-                    <ul style="list-style: none; margin: 0; padding: 0;" data-target="admin-import-jobs">
+                    <ul class="tc-unstyled-list" data-target="admin-import-jobs">
                         {list.into_iter().map(|j| {
                             let id = j.id;
                             let mut meta = vec![
@@ -2325,15 +2325,15 @@ fn JobHistory() -> impl IntoView {
                                 format!("{} created, {} updated, {} unchanged", j.created, j.updated, j.unchanged)
                             });
                             view! {
-                                <li class="tc-card" style="margin-bottom: var(--space-sm);" data-target=format!("admin-import-job-{id}")>
+                                <li class="tc-card tc-mb-sm" data-target=format!("admin-import-job-{id}")>
                                     <button type="button" class="tc-btn tc-btn-ghost" style="width: 100%; text-align: left; display: block;"
                                         data-target="admin-import-history-open"
                                         aria-label=format!("Details of the import of {}", j.filename)
                                         on:click=move |_| selected.set(Some(id))>
                                         <strong>{j.filename.clone()}</strong>
-                                        <span class="tc-label" style="display: block;">{meta.join(" \u{b7} ")}</span>
+                                        <span class="tc-label tc-block">{meta.join(" \u{b7} ")}</span>
                                         <span class=status_badge(&j) data-target="admin-import-history-status">{job_status_label(&j)}</span>
-                                        {counts.map(|c| view! { <span class="tc-label" style="display: block;" data-target="admin-import-history-counts">{c}</span> })}
+                                        {counts.map(|c| view! { <span class="tc-label tc-block" data-target="admin-import-history-counts">{c}</span> })}
                                     </button>
                                 </li>
                             }
@@ -2423,9 +2423,9 @@ fn JobDetail(id: Uuid, on_close: Callback<()>, on_changed: Callback<()>) -> impl
     });
 
     view! {
-        <div class="tc-card" role="region" aria-labelledby="admin-import-detail-title" data-target="admin-import-detail" style="margin-bottom: var(--space-md);">
-            <div class="tc-page-header" style="margin-bottom: var(--space-sm);">
-                <h4 id="admin-import-detail-title" style="margin: 0;">"Import details"</h4>
+        <div class="tc-card tc-mb-md" role="region" aria-labelledby="admin-import-detail-title" data-target="admin-import-detail">
+            <div class="tc-page-header tc-mb-sm">
+                <h4 id="admin-import-detail-title" class="tc-m-0">"Import details"</h4>
                 <button type="button" class="tc-btn tc-btn-sm" data-target="admin-import-detail-close" on:click=move |_| on_close.run(())>"Close"</button>
             </div>
             {move || error.get().map(|msg| view! {
@@ -2448,7 +2448,7 @@ fn JobDetail(id: Uuid, on_close: Callback<()>, on_changed: Callback<()>) -> impl
                     let planned = j.dry_run;
                     view! {
                         <p><strong>{j.filename.clone()}</strong></p>
-                        <dl style="margin: 0 0 var(--space-sm);">
+                        <dl class="tc-m-0 tc-mb-sm">
                             {rows.into_iter().filter_map(|(label, value)| value.map(|v| view! {
                                 <div><dt style="display: inline; font-weight: 600;">{format!("{label}: ")}</dt><dd style="display: inline; margin: 0;">{v}</dd></div>
                             })).collect_view()}
@@ -2503,8 +2503,8 @@ pub fn ImportsSection() -> impl IntoView {
 
     view! {
         <section data-target="admin-import" aria-labelledby="admin-import-title">
-            <h2 id="admin-import-title" class="tc-page-title" style="font-size: 18px;">"Import"</h2>
-            <div class="tc-inline-tabs" role="group" aria-label="Import view" data-target="admin-import-view" style="margin-bottom: var(--space-md);">
+            <h2 id="admin-import-title" class="tc-page-title tc-fs-18">"Import"</h2>
+            <div class="tc-inline-tabs tc-mb-md" role="group" aria-label="Import view" data-target="admin-import-view">
                 <button type="button" data-target="admin-import-view-new"
                     class=move || if history.get() { "tc-inline-tab-btn" } else { "tc-inline-tab-btn tc-inline-tab-active" }
                     aria-pressed=move || (!history.get()).to_string()

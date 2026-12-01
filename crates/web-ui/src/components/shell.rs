@@ -629,7 +629,7 @@ pub fn AppShell(children: Children) -> impl IntoView {
                             Some((user_name, company_name)) => view! {
                                 <span class="tc-badge" data-target="active-company">{company_name}</span>
                                 <span
-                                    style="font-size: 12px; color: var(--on-surface-variant);"
+                                    class="tc-text-sm"
                                     data-target="active-user"
                                 >
                                     {user_name}
@@ -868,9 +868,9 @@ fn WorkspaceTabView(tab_id: String, route: String) -> impl IntoView {
                 }
                 None => view! {
                     <div class="tc-card" style="max-width: 680px;" data-target="workspace-tab-fallback">
-                        <div class="tc-page-header" style="margin-bottom: var(--space-md);">
+                        <div class="tc-page-header tc-mb-md">
                             <div>
-                                <h2 class="tc-page-title" style="font-size: 18px;">{route_fallback}</h2>
+                                <h2 class="tc-page-title tc-fs-18">{route_fallback}</h2>
                             </div>
                             <button
                                 type="button"

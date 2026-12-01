@@ -284,10 +284,10 @@ pub fn FieldContractsPage() -> impl IntoView {
     });
 
     view! {
-        <div data-target="field-contracts-page" style="display: flex; flex-direction: column; gap: var(--space-md);">
+        <div data-target="field-contracts-page" class="tc-stack-md">
             <div class="tc-page-header">
                 <div>
-                    <div style="margin-bottom: var(--space-xs);">
+                    <div class="tc-mb-xs">
                         <A href=app_href("/jobs") attr:class="tc-btn tc-btn-ghost tc-btn-sm" attr:data-target="contracts-back">
                             "← Field jobs"
                         </A>
@@ -321,19 +321,17 @@ pub fn FieldContractsPage() -> impl IntoView {
 
             <Show when=move || is_signed_in.get() && can_read.get()>
                 <div class="tc-card">
-                    <div class="tc-toolbar" style="flex-wrap: wrap;">
+                    <div class="tc-toolbar tc-wrap">
                         <input
                             type="search"
-                            class="tc-input"
-                            style="min-width: 220px;"
+                            class="tc-input tc-minw-220"
                             placeholder="Search contract #, title, customer…"
                             data-target="contracts-search"
                             prop:value=move || q.get()
                             on:input=move |ev| q.set(event_target_value(&ev))
                         />
                         <select
-                            class="tc-select"
-                            style="width: auto;"
+                            class="tc-select tc-w-auto"
                             data-target="contracts-status-filter"
                             prop:value=move || status_filter.get()
                             on:change=move |ev| status_filter.set(event_target_value(&ev))
@@ -880,8 +878,8 @@ pub fn FieldContractDetailPage() -> impl IntoView {
     };
 
     view! {
-        <div data-target="field-contract-detail-page" style="display: flex; flex-direction: column; gap: var(--space-md);">
-            <div style="display: flex; align-items: center; gap: var(--space-sm);">
+        <div data-target="field-contract-detail-page" class="tc-stack-md">
+            <div class="tc-flex-center">
                 <A href=app_href("/jobs/contracts") attr:class="tc-btn tc-btn-ghost tc-btn-sm">
                     "← Maintenance contracts"
                 </A>
@@ -904,17 +902,17 @@ pub fn FieldContractDetailPage() -> impl IntoView {
                     view! {
                         <>
                             <div class="tc-card">
-                                <div class="tc-card-header" style="flex-wrap: wrap;">
+                                <div class="tc-card-header tc-wrap">
                                     <div>
                                         <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-                                            <h1 class="tc-page-title tc-mono" style="margin: 0;">{d.number.clone()}</h1>
+                                            <h1 class="tc-page-title tc-mono tc-m-0">{d.number.clone()}</h1>
                                             <span class=st_cls data-target="field-contract-status">{d.status.clone()}</span>
                                         </div>
-                                        <p class="tc-page-subtitle" style="margin: 4px 0 0;">
+                                        <p class="tc-page-subtitle tc-m-0 tc-mt-xs">
                                             {format!("{} · {}", d.title, d.customer_name)}
                                         </p>
                                     </div>
-                                    <div class="tc-header-actions" style="flex-wrap: wrap;">
+                                    <div class="tc-header-actions tc-wrap">
                                         <Show when=move || can_plan.get()>
                                             <button type="button" class="tc-btn tc-btn-sm" on:click=move |_| open_edit.run(())>"Edit & templates"</button>
                                         </Show>
@@ -930,7 +928,7 @@ pub fn FieldContractDetailPage() -> impl IntoView {
                                     </div>
                                 </div>
 
-                                <div class="tc-detail-grid" style="margin-top: var(--space-md);">
+                                <div class="tc-detail-grid tc-mt-md">
                                     <div><strong>"Term: "</strong>{format!("{} → {}", d.start_date, d.end_date.map(|e| e.to_string()).unwrap_or_else(|| "Open".to_string()))}</div>
                                     <div><strong>"Auto-renew: "</strong>{if d.auto_renew { "Yes" } else { "No" }}</div>
                                     <div><strong>"Site: "</strong>{format!("{} {} {}", d.site_name, d.street, d.city)}</div>
@@ -944,7 +942,7 @@ pub fn FieldContractDetailPage() -> impl IntoView {
                             </div>
 
                             <div class="tc-card" data-target="contract-templates-card">
-                                <h2 class="tc-page-title" style="font-size: 16px; margin: 0 0 var(--space-sm);">"Visit Templates"</h2>
+                                <h2 class="tc-page-title tc-fs-16 tc-m-0 tc-mb-sm">"Visit Templates"</h2>
                                 {if d.visit_templates.is_empty() {
                                     view! { <p class="tc-muted">"No visit templates defined."</p> }.into_any()
                                 } else {
@@ -970,7 +968,7 @@ pub fn FieldContractDetailPage() -> impl IntoView {
                             </div>
 
                             <div class="tc-card" data-target="contract-upcoming-card">
-                                <h2 class="tc-page-title" style="font-size: 16px; margin: 0 0 var(--space-sm);">"Upcoming Visits"</h2>
+                                <h2 class="tc-page-title tc-fs-16 tc-m-0 tc-mb-sm">"Upcoming Visits"</h2>
                                 {move || {
                                     if let Some(err) = upcoming_error.get() {
                                         return view! {
@@ -1009,7 +1007,7 @@ pub fn FieldContractDetailPage() -> impl IntoView {
                             </div>
 
                             <div class="tc-card" data-target="contract-jobs-card">
-                                <h2 class="tc-page-title" style="font-size: 16px; margin: 0 0 var(--space-sm);">"Generated Jobs"</h2>
+                                <h2 class="tc-page-title tc-fs-16 tc-m-0 tc-mb-sm">"Generated Jobs"</h2>
                                 {move || {
                                     if let Some(err) = jobs_error.get() {
                                         return view! {
