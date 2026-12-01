@@ -63,7 +63,10 @@ pub async fn remove_orphans(db: &PgPool) -> Result<u64, sqlx::Error> {
 /// Deletes the `core.files` rows among `ids` that no table references any more. The referencing
 /// tables are read from the catalog, so a module that starts to keep files is respected without
 /// this list being touched.
-pub(crate) async fn release_files(conn: &mut PgConnection, ids: &[Uuid]) -> Result<(), sqlx::Error> {
+pub(crate) async fn release_files(
+    conn: &mut PgConnection,
+    ids: &[Uuid],
+) -> Result<(), sqlx::Error> {
     if ids.is_empty() {
         return Ok(());
     }
