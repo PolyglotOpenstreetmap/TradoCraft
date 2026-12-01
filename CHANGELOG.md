@@ -12,6 +12,58 @@ changes, not every commit. Items in the roadmap are linked to their ADRs in [doc
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-01
+
+### Added
+- French Helpdesk drafts can be proofread with a self-hosted Grammalecte server
+  (`GRAMMALECTE_CHECK_URL`); when set, French uses it instead of LanguageTool. Suggestions and
+  squiggles appear live in the Leptos composer, and the check is offered only for French.
+- Document library items can be marked customer-shareable. Only published revisions can be shared.
+- Users with the customer-billing post permission can record the verified unit conversion of an order line that
+  shipped before conversions were frozen (`PUT /delivery/order-lines/{id}/shipment-conversion`),
+  with a required note. A recorded conversion cannot be changed, and each recording is audited.
+  Delivery note lines report the order quantity and unit.
+- Leptos web UI: a mobile layout (off-canvas module drawer below 900 px, single-column forms below
+  600 px), visible keyboard focus, reduced-motion support and accessible names for unlabelled
+  buttons.
+
+### Changed
+- **Breaking (invoicing):** shipping a delivery now freezes the order line's stock unit and the
+  ordered quantity converted to it. Customer invoices are drafted from that snapshot, so later edits
+  to inventory units no longer change amounts for goods already shipped. The migration backfills
+  historical shipments whose order unit equals the stock unit. Older shipments in a different unit
+  cannot be invoiced until an operator records the conversion; they fail with
+  `shipment_unit_conversion_unknown` instead of guessing.
+- Helpdesk notices, SLA notices and rule-generated mails are marked as automatic and are not sent in
+  response to automatic messages. Inbound mail carrying `Auto-Submitted`, `X-Auto-Response-Suppress`,
+  an empty `Return-Path` or a delivery-status report no longer triggers customer mail from
+  automation rules, which prevents mail loops. Outgoing automatic mails carry `Auto-Submitted` and
+  `X-Auto-Response-Suppress` headers.
+- **Breaking (API client):** the API client (`crates/api-client`) rejects a development identity or
+  portal token sent over plain `http` to a non-loopback server, and a base URL with a query or
+  fragment. A base path (reverse proxy prefix) is kept. Credentials are redacted in `Debug` output.
+
+### Fixed
+- Security: creating an identity provider rechecks the caller's authorization.
+- Security: chatter note attachment deletion and to-do reordering are scoped to the active company.
+- Helpdesk mail delivery: a library PDF attached to a mail is rechecked as published and
+  customer-shareable at send time, and a missing attachment or invalid sender now fails that one
+  mail instead of aborting the batch.
+- Chatter uploads retry correctly and clean up note attachments that were not saved.
+- To-do reordering keeps each item's slot when several share a position, and concurrent moves are
+  serialized.
+- Helpdesk ticket lists ignore responses from superseded requests, so stale results no longer
+  replace the current filter.
+- Closed navigation drawer content is no longer reachable by keyboard or screen reader.
+- Leptos web UI: 21 CSS classes that were used in markup without rules are now defined; the light
+  theme outline colour reaches a 4.5:1 contrast ratio.
+
+### Upgrade notes
+- Four additive migrations run on start (shipment unit snapshot, customer-shareable documents,
+  automatic-mail flags, to-do ordering ties). Take a backup first
+  ([runbook](docs/runbooks/backup-and-restore.md)).
+- New optional variable `GRAMMALECTE_CHECK_URL`; see `.env.example`.
+
 ## [0.5.0] - 2026-11-30
 
 ### Added
@@ -142,7 +194,8 @@ described in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and the roadmap status
 - Safer defaults ([ADR 0070](docs/adr/0070-safer-defaults.md)): loopback-only CORS and dev
   authentication, non-root Docker user, `.env*` excluded from the Docker build context.
 
-[Unreleased]: https://github.com/TradoCraft/TradoCraft/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/TradoCraft/TradoCraft/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/TradoCraft/TradoCraft/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/TradoCraft/TradoCraft/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/TradoCraft/TradoCraft/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/TradoCraft/TradoCraft/compare/v0.2.0...v0.3.0
