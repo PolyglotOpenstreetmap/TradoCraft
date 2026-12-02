@@ -317,6 +317,76 @@ async fn matching_on_external_ids_updates_the_record_the_id_names(db: PgPool) {
 }
 
 #[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
+async fn contact_reference_updates_contact_without_primary_email(db: PgPool) {
+    let app = setup(db.clone()).await;
+    let columns = json!([
+        {"column": "Email", "field": "email"},
+        {"column": "Customer", "field": "customer_code"},
+        {"column": "Name", "field": "last_name"},
+        {"column": "Old id", "field": "external_id"},
+        {"value": "legacy", "field": "external_source"}
+    ]);
+    let (status, job) = start(
+        &app,
+        "contacts",
+        "Email,Customer,Name,Old id\noriginal-i1@example.com,C0001,Original,I1-1\n",
+        columns.clone(),
+        "key",
+        false,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{job}");
+    assert_eq!(counts(&job), (1, 0, 0), "{job}");
+
+    let (reference_id, contact_id): (Uuid, Uuid) = sqlx::query_as(
+        "SELECT id, record_id FROM core.external_refs
+         WHERE entity = 'contacts' AND source = 'legacy' AND external_id = 'I1-1'",
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    sqlx::query("DELETE FROM crm.contact_emails WHERE contact_id = $1")
+        .bind(contact_id)
+        .execute(&db)
+        .await
+        .unwrap();
+
+    let csv = "Email,Customer,Name,Old id\nreplacement-i1@example.com,C0001,Updated,I1-1\n";
+    for dry_run in [true, false] {
+        let (status, job) = start(
+            &app,
+            "contacts",
+            csv,
+            columns.clone(),
+            "external_id",
+            dry_run,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{job}");
+        assert_eq!(counts(&job), (0, 1, 0), "{job}");
+        assert_eq!(job["error_count"], 0, "{job}");
+        let (last_name, email_count): (String, i64) = sqlx::query_as(
+            "SELECT last_name, (SELECT count(*) FROM crm.contact_emails WHERE contact_id = c.id)
+             FROM crm.contacts c WHERE id = $1",
+        )
+        .bind(contact_id)
+        .fetch_one(&db)
+        .await
+        .unwrap();
+        assert_eq!(last_name, if dry_run { "Original" } else { "Updated" });
+        assert_eq!(email_count, 0);
+    }
+    let reference: (Uuid, Uuid) = sqlx::query_as(
+        "SELECT id, record_id FROM core.external_refs
+         WHERE entity = 'contacts' AND source = 'legacy' AND external_id = 'I1-1'",
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert_eq!(reference, (reference_id, contact_id));
+}
+
+#[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
 async fn conditions_and_the_duplicate_rule_apply_before_rows_are_matched_on_their_ids(db: PgPool) {
     let app = setup(db.clone()).await;
     run(&app, FIRST, "key", false).await;

@@ -8,6 +8,9 @@
 //! * **Lookup** — by e-mail address (incoming mail) and by phone number (calls), see
 //!   [`find_by_email`] and [`find_by_phone`].
 
+mod import;
+pub use import::contacts_import;
+
 use std::collections::{BTreeSet, HashMap};
 
 use axum::extract::{Path, Query, State};
@@ -576,6 +579,78 @@ async fn replace_addresses(conn: &mut PgConnection, id: Uuid, checked: &Checked)
     Ok(())
 }
 
+async fn insert_contact(
+    conn: &mut PgConnection,
+    id: Uuid,
+    customer_id: Uuid,
+    input: &ContactInput,
+    checked: &Checked,
+) -> AppResult<()> {
+    sqlx::query(
+        "INSERT INTO crm.contacts (id, customer_id, first_name, last_name, job_title, title, address_form, language,
+                                   roles, notes, active, portal_access, portal_scope)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)",
+    )
+    .bind(id)
+    .bind(customer_id)
+    .bind(input.first_name.trim())
+    .bind(input.last_name.trim())
+    .bind(input.job_title.trim())
+    .bind(&input.title)
+    .bind(&input.address_form)
+    .bind(&checked.language)
+    .bind(&checked.roles)
+    .bind(&input.notes)
+    .bind(input.active)
+    .bind(input.portal_access)
+    .bind(&input.portal_scope)
+    .execute(&mut *conn)
+    .await?;
+    replace_addresses(conn, id, checked).await
+}
+
+async fn write_contact(
+    conn: &mut PgConnection,
+    id: Uuid,
+    input: &ContactInput,
+    checked: &Checked,
+    addresses_changed: bool,
+) -> AppResult<()> {
+    sqlx::query(
+        "UPDATE crm.contacts SET first_name = $2, last_name = $3, job_title = $4, title = $5, address_form = $6,
+                language = $7, roles = $8, notes = $9, active = $10, portal_access = $11, portal_scope = $12,
+                updated_at = now()
+         WHERE id = $1",
+    )
+    .bind(id)
+    .bind(input.first_name.trim())
+    .bind(input.last_name.trim())
+    .bind(input.job_title.trim())
+    .bind(&input.title)
+    .bind(&input.address_form)
+    .bind(&checked.language)
+    .bind(&checked.roles)
+    .bind(&input.notes)
+    .bind(input.active)
+    .bind(input.portal_access)
+    .bind(&input.portal_scope)
+    .execute(&mut *conn)
+    .await?;
+    if addresses_changed {
+        replace_addresses(conn, id, checked).await?;
+    }
+    if !input.active || !input.portal_access {
+        // Leaving or losing access ends the open portal sessions at once.
+        sqlx::query(
+            "UPDATE portal.sessions SET revoked_at = now() WHERE contact_id = $1 AND revoked_at IS NULL",
+        )
+        .bind(id)
+        .execute(&mut *conn)
+        .await?;
+    }
+    Ok(())
+}
+
 async fn customer_country(conn: &mut PgConnection, customer_id: Uuid) -> AppResult<String> {
     sqlx::query_scalar("SELECT country_code::text FROM crm.customers WHERE id = $1")
         .bind(customer_id)
@@ -632,27 +707,7 @@ async fn create_contact(
     let checked = input.check(&country)?;
     ensure_emails_free(&mut tx, &checked.emails, None).await?;
     let id = new_id();
-    sqlx::query(
-        "INSERT INTO crm.contacts (id, customer_id, first_name, last_name, job_title, title, address_form, language,
-                                   roles, notes, active, portal_access, portal_scope)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)",
-    )
-    .bind(id)
-    .bind(customer_id)
-    .bind(input.first_name.trim())
-    .bind(input.last_name.trim())
-    .bind(input.job_title.trim())
-    .bind(&input.title)
-    .bind(&input.address_form)
-    .bind(&checked.language)
-    .bind(&checked.roles)
-    .bind(&input.notes)
-    .bind(input.active)
-    .bind(input.portal_access)
-    .bind(&input.portal_scope)
-    .execute(&mut *tx)
-    .await?;
-    replace_addresses(&mut tx, id, &checked).await?;
+    insert_contact(&mut tx, id, customer_id, &input, &checked).await?;
     audit::record(
         &mut tx,
         &user,
@@ -690,40 +745,16 @@ async fn update_contact(
 ) -> AppResult<Json<Contact>> {
     user.require(Permission::ContactsWrite)?;
     let mut tx = state.db.begin().await?;
+    sqlx::query_scalar::<_, Uuid>("SELECT id FROM crm.contacts WHERE id = $1 FOR UPDATE")
+        .bind(id)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(AppError::NotFound("contact"))?;
     let existing = get_contact(&mut tx, id).await?;
     let country = customer_country(&mut tx, existing.customer_id).await?;
     let checked = input.check(&country)?;
     ensure_emails_free(&mut tx, &checked.emails, Some(id)).await?;
-    sqlx::query(
-        "UPDATE crm.contacts SET first_name = $2, last_name = $3, job_title = $4, title = $5, address_form = $6,
-                language = $7, roles = $8, notes = $9, active = $10, portal_access = $11, portal_scope = $12,
-                updated_at = now()
-         WHERE id = $1",
-    )
-    .bind(id)
-    .bind(input.first_name.trim())
-    .bind(input.last_name.trim())
-    .bind(input.job_title.trim())
-    .bind(&input.title)
-    .bind(&input.address_form)
-    .bind(&checked.language)
-    .bind(&checked.roles)
-    .bind(&input.notes)
-    .bind(input.active)
-    .bind(input.portal_access)
-    .bind(&input.portal_scope)
-    .execute(&mut *tx)
-    .await?;
-    replace_addresses(&mut tx, id, &checked).await?;
-    if !input.active || !input.portal_access {
-        // Leaving or losing access ends the open portal sessions at once.
-        sqlx::query(
-            "UPDATE portal.sessions SET revoked_at = now() WHERE contact_id = $1 AND revoked_at IS NULL",
-        )
-        .bind(id)
-        .execute(&mut *tx)
-        .await?;
-    }
+    write_contact(&mut tx, id, &input, &checked, true).await?;
     audit::record(
         &mut tx,
         &user,

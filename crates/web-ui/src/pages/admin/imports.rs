@@ -404,6 +404,8 @@ pub(crate) fn run_signature(
 pub(crate) fn entity_label(key: &str) -> &str {
     match key {
         "customers" => "Customers",
+        "contacts" => "Contacts",
+        "suppliers" => "Suppliers",
         "products" => "Products",
         other => other,
     }

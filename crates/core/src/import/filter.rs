@@ -214,6 +214,16 @@ pub fn skip_filtered(raw: &mut RawTable, filters: &[RowFilter]) -> Result<usize,
 /// that row of each key stays. `error` leaves the rows for the import to report. Rows without a
 /// complete key are kept; the import reports them.
 pub fn keep_one_per_key(table: &mut Table, key_columns: &[&str], rule: OnDuplicate) -> usize {
+    keep_one_per_normalized_key(table, key_columns, rule, std::convert::identity)
+}
+
+/// Applies the duplicate rule with the same key normalization as the importer.
+pub fn keep_one_per_normalized_key(
+    table: &mut Table,
+    key_columns: &[&str],
+    rule: OnDuplicate,
+    normalize: impl Fn(String) -> String,
+) -> usize {
     if rule == OnDuplicate::Error || key_columns.is_empty() {
         return 0;
     }
@@ -222,7 +232,7 @@ pub fn keep_one_per_key(table: &mut Table, key_columns: &[&str], rule: OnDuplica
         .iter()
         .map(|row| {
             let parts: Option<Vec<&str>> = key_columns.iter().map(|c| row.get_trimmed(c)).collect();
-            parts.map(|p| composite_key(&p))
+            parts.map(|p| normalize(composite_key(&p)))
         })
         .collect();
     // The position of the row that stays for each key.

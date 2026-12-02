@@ -295,3 +295,27 @@ test('Admin audit trail: filter by record type and action', async ({ page }) => 
 
   errors.assertClean();
 });
+
+for (const entity of ['contacts', 'suppliers'] as const) {
+  test(`Admin import: preview and apply ${entity}`, async ({ page }) => {
+    const id = unique('import').toLowerCase().replace(/[^a-z0-9-]/g, '-');
+    const csv = entity === 'contacts'
+      ? `email,customer_code,last_name\n${id}@example.com,C0001,Imported Contact\n`
+      : `code,name,country\n${id},Imported Supplier,BE\n`;
+    const control = (name: string) => page.locator(`[data-target="admin-import-${name}"]`);
+
+    await signInAsAdmin(page);
+    await openSection(page, 'import');
+    await control('file').setInputFiles({
+      name: `${entity}-e2e.csv`,
+      mimeType: 'text/csv',
+      buffer: Buffer.from(csv),
+    });
+    await control('entity').selectOption(entity);
+    await control('run-check').click();
+    await expect(control('check-count-created')).toHaveText('1');
+    await control('apply').click();
+    await control('apply-confirm').click();
+    await expect(control('apply-count-created')).toHaveText('1');
+  });
+}

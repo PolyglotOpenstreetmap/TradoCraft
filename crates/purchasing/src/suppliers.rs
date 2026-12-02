@@ -1,3 +1,6 @@
+mod import;
+pub use import::suppliers_import;
+
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection};
