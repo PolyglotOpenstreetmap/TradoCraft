@@ -11,6 +11,7 @@ pub mod helpdesk;
 pub mod helpdesk_admin;
 pub mod helpdesk_extras;
 pub mod home;
+pub mod incoming_call;
 pub mod inventory;
 pub mod kb;
 pub mod kb_extras;

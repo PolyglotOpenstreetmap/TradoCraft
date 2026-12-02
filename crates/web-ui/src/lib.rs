@@ -2,6 +2,8 @@ pub mod api;
 pub mod components;
 pub mod i18n;
 pub mod pages;
+pub mod return_to;
+pub mod session_store;
 pub mod state;
 pub mod tutorial;
 
@@ -76,6 +78,29 @@ pub fn App() -> impl IntoView {
             crate::i18n::load_catalogue(ctx, i18n);
         }
     });
+
+    // A remembered session (see `session_store`): confirm it with the server once at start, so a
+    // link opened from another application does not begin signed out.
+    if let Some(stored) = crate::session_store::load() {
+        leptos::task::spawn_local(async move {
+            use crate::api::{ApiClient, ConnectionMode, WebApiClient};
+            let connection = ConnectionMode::Live(stored);
+            match WebApiClient.get_me(&connection).await {
+                Ok(me) => {
+                    if ctx.session.get_untracked().is_none() {
+                        ctx.start_session(connection, me);
+                    }
+                }
+                // The server no longer accepts it (expired or revoked): forget it. A network
+                // failure keeps it, so a brief outage does not sign everyone out.
+                Err(err) if matches!(err.status(), Some(401 | 403)) => {
+                    crate::session_store::clear();
+                }
+                Err(_) => {}
+            }
+            ctx.session_restoring.set(false);
+        });
+    }
 
     spawn_environment_probe(ctx);
     setup_worker_probe(ctx);
@@ -359,6 +384,14 @@ pub fn App() -> impl IntoView {
                     view=|| view! {
                         <AppShell>
                             <HelpdeskPage />
+                        </AppShell>
+                    }
+                />
+                <Route
+                    path=path!("/helpdesk/incoming-call")
+                    view=|| view! {
+                        <AppShell>
+                            <crate::pages::incoming_call::IncomingCallPage />
                         </AppShell>
                     }
                 />

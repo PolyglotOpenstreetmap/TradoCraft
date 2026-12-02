@@ -308,7 +308,44 @@ pub(crate) fn encode_segment(raw: &str) -> String {
     out
 }
 
+/// A customer found through its main phone number or e-mail address (OpenAPI schema
+/// `CustomerMatch`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CustomerMatch {
+    pub id: Uuid,
+    pub code: String,
+    pub name: String,
+    pub language: String,
+    /// `phone` or `email`.
+    pub matched_on: String,
+}
+
+/// Result of `GET /api/v1/contacts/lookup` (OpenAPI schema `LookupResult`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LookupResult {
+    pub contacts: Vec<Contact>,
+    #[serde(default)]
+    pub customers: Vec<CustomerMatch>,
+}
+
+/// Query parameters for `GET /api/v1/contacts/lookup`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct LookupContactsParams {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub phone: Option<String>,
+}
+
 impl Client {
+    /// Finds contacts (and customers) by caller phone number (`GET /api/v1/contacts/lookup`).
+    ///
+    /// A number that cannot be normalised is rejected by the server with a validation error.
+    pub async fn lookup_contacts_by_phone(&self, phone: &str) -> Result<LookupResult, ApiError> {
+        let params = LookupContactsParams {
+            phone: Some(phone.to_string()),
+        };
+        self.get_json("/api/v1/contacts/lookup", &params).await
+    }
+
     /// Lists customer contacts (`GET /api/v1/customers/{id}/contacts`).
     pub async fn list_customer_contacts(
         &self,

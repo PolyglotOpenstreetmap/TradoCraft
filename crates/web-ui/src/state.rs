@@ -45,6 +45,9 @@ pub struct WorkspaceTab {
 #[derive(Clone, Copy)]
 pub struct AppContext {
     pub session: RwSignal<Option<ActiveSession>>,
+    /// True while a remembered session is being checked with the server after a page load. Pages
+    /// that would send a signed-out user to sign in wait for this to turn false first.
+    pub session_restoring: RwSignal<bool>,
     pub draft_connection: RwSignal<ConnectionMode>,
     pub theme: RwSignal<ThemeMode>,
     pub tabs: RwSignal<Vec<WorkspaceTab>>,
@@ -61,6 +64,7 @@ impl AppContext {
     pub fn new() -> Self {
         Self {
             session: RwSignal::new(None),
+            session_restoring: RwSignal::new(crate::session_store::load().is_some()),
             draft_connection: RwSignal::new(ConnectionMode::default()),
             theme: RwSignal::new(ThemeMode::Dark),
             tabs: RwSignal::new(Vec::new()),
@@ -119,7 +123,17 @@ impl AppContext {
         }
     }
 
+    /// Makes `connection` the signed-in session and remembers it for the next page load.
+    pub fn start_session(&self, connection: ConnectionMode, me: Me) {
+        if let ConnectionMode::Live(session) = &connection {
+            crate::session_store::save(session);
+        }
+        self.draft_connection.set(connection.clone());
+        self.session.set(Some(ActiveSession { connection, me }));
+    }
+
     pub fn sign_out(&self) {
+        crate::session_store::clear();
         self.session.set(None);
         self.tabs.set(Vec::new());
         self.active_tab.set(None);

@@ -490,6 +490,8 @@ pub struct ListTicketsParams {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub customer_id: Option<Uuid>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub contact_id: Option<Uuid>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub category: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub team_id: Option<Uuid>,
@@ -535,6 +537,11 @@ impl ListTicketsParams {
 
     pub fn customer_id(mut self, customer_id: Uuid) -> Self {
         self.customer_id = Some(customer_id);
+        self
+    }
+
+    pub fn contact_id(mut self, contact_id: Uuid) -> Self {
+        self.contact_id = Some(contact_id);
         self
     }
 
