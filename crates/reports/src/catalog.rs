@@ -203,8 +203,46 @@ const STOCK_FROM: &str =
     WHERE b.company_id = {company}
     GROUP BY b.product_id, p.id, w.id, l.id) s";
 
+const TICKET_FIELDS: &[Field] = &[
+    records("t.id"),
+    field("number", "Number", Text, "t.number"),
+    field("subject", "Subject", Text, "t.subject"),
+    field("status", "Status", Text, "t.status"),
+    field("priority", "Priority", Text, "t.priority"),
+    field("category", "Category", Text, "t.category"),
+    field("channel", "Channel", Text, "t.channel"),
+    field("internal", "Internal", Bool, "t.internal"),
+    field("backlog", "In backlog", Bool, "(t.status <> 'closed')"),
+    field("created_at", "Created", Datetime, "t.created_at"),
+    field("closed_at", "Closed", Datetime, "t.closed_at"),
+    field(
+        "age_days",
+        "Age in days",
+        Number,
+        "round(extract(epoch FROM (coalesce(t.closed_at, now()) - t.created_at)) / 86400, 2)",
+    ),
+    field("sla_state", "SLA status", Text, "t.sla_state"),
+];
+
+fn ticket_from() -> &'static str {
+    static FROM: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    FROM.get_or_init(|| {
+        use tradocraft_helpdesk::sla::sql;
+        format!(
+            "(SELECT t.*, CASE
+                WHEN t.internal OR (t.first_response_due_at IS NULL AND t.resolution_due_at IS NULL) THEN 'none'
+                WHEN {} THEN 'breached'
+                WHEN {} THEN 'at_risk'
+                ELSE 'on_time'
+             END AS sla_state FROM helpdesk.tickets t) t",
+            sql::breached(),
+            sql::at_risk()
+        )
+    })
+}
+
 /// Every object a report can use.
-pub static OBJECTS: [Object; 5] = [
+pub static OBJECTS: [Object; 6] = [
     Object {
         name: "customer",
         label: "Customers",
@@ -239,6 +277,13 @@ pub static OBJECTS: [Object; 5] = [
         alias: "s",
         permission: Permission::InventoryRead,
         fields: STOCK_FIELDS,
+    },
+    Object {
+        name: "ticket",
+        label: "Helpdesk tickets",
+        alias: "t",
+        permission: Permission::HelpdeskRead,
+        fields: TICKET_FIELDS,
     },
 ];
 
@@ -296,6 +341,7 @@ pub fn base_from(obj: &Object) -> &'static str {
         "order" => "sales.orders o",
         "product" => "products.products p",
         "stock" => STOCK_FROM,
+        "ticket" => ticket_from(),
         _ => unreachable!("uncatalogued report source"),
     }
 }
@@ -318,6 +364,7 @@ pub fn base_filter(obj: &Object) -> Option<&'static str> {
     match obj.name {
         "quotation" => Some("q.company_id = {company}"),
         "order" => Some("o.company_id = {company}"),
+        "ticket" => Some("t.company_id = {company} AND t.merged_into_id IS NULL"),
         _ => None,
     }
 }
@@ -333,7 +380,7 @@ mod tests {
                 let (ro, rf) = resolve(&format!("{}.{}", o.name, f.name)).unwrap();
                 assert_eq!((ro.name, rf.name), (o.name, f.name));
                 assert!(
-                    f.sql.starts_with(o.alias) || f.sql.starts_with("ct."),
+                    f.sql.contains(&format!("{}.", o.alias)) || f.sql.starts_with("ct."),
                     "{}.{}",
                     o.name,
                     f.name

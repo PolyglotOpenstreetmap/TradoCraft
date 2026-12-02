@@ -192,6 +192,72 @@ async fn run(app: &axum::Router, user: &str, definition: Value) -> (StatusCode, 
 }
 
 #[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
+async fn ticket_reports_scope_backlog_and_use_helpdesk_sla_rules(db: PgPool) {
+    let app = setup(db.clone()).await;
+    seed(&db).await;
+    sqlx::query(
+        "INSERT INTO helpdesk.tickets
+            (id, company_id, number, subject, language, status, created_at, first_response_due_at)
+         VALUES (gen_random_uuid(), $1::uuid, 'RPT-OPEN', 'Open', 'en', 'open',
+                 now() - interval '2 days', now() - interval '1 day'),
+                (gen_random_uuid(), $1::uuid, 'RPT-CLOSED', 'Closed', 'en', 'closed', now(), NULL),
+                (gen_random_uuid(), $2::uuid, 'RPT-OTHER', 'Other company', 'en', 'open', now(), NULL)",
+    )
+    .bind(COMPANY)
+    .bind(OTHER_COMPANY)
+    .execute(&db)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO helpdesk.tickets
+            (id, company_id, number, subject, language, status, merged_into_id)
+         SELECT gen_random_uuid(), company_id, 'RPT-MERGED', 'Merged', 'en', 'closed', id
+         FROM helpdesk.tickets WHERE number = 'RPT-OPEN'",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+
+    let definition = json!({
+        "object": "ticket",
+        "columns": [{"field": "ticket.number"}, {"field": "ticket.sla_state"},
+                    {"field": "ticket.age_days"}],
+        "filters": [{"field": "ticket.number", "op": "starts_with", "value": "RPT-"},
+                    {"field": "ticket.backlog", "op": "eq", "value": true}]
+    });
+    let (status, report) = run(&app, ADMIN, definition.clone()).await;
+    assert_eq!(status, StatusCode::OK, "{report}");
+    assert_eq!(report["rows"], json!([["RPT-OPEN", "breached", 2.0]]));
+    assert_eq!(report["total"], 1);
+
+    let (status, saved) = post(
+        &app,
+        ADMIN,
+        "/custom-reports",
+        json!({"name": "Helpdesk backlog", "definition": definition}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{saved}");
+    let id = saved["id"].as_str().unwrap();
+    let (status, saved_run) = get(&app, ADMIN, &format!("/custom-reports/{id}/run")).await;
+    assert_eq!(status, StatusCode::OK, "{saved_run}");
+    assert_eq!(saved_run["rows"], report["rows"]);
+
+    let (status, report) = run(
+        &app,
+        ADMIN,
+        json!({
+            "object": "ticket",
+            "columns": [{"field": "ticket.records", "summary": "count"}],
+            "filters": [{"field": "ticket.number", "op": "starts_with", "value": "RPT-"}]
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{report}");
+    assert_eq!(report["rows"], json!([[2]]));
+}
+
+#[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
 async fn plain_report_filters_sorts_pages_and_stays_in_the_company(db: PgPool) {
     let app = setup(db.clone()).await;
     seed(&db).await;
@@ -595,7 +661,7 @@ async fn running_needs_the_report_permission_and_the_objects_read_permission(db:
         .iter()
         .map(|o| o["name"].as_str().unwrap())
         .collect();
-    assert_eq!(objects, ["customer", "product", "stock"]);
+    assert_eq!(objects, ["customer", "product", "stock", "ticket"]);
     assert!(cat["links"].as_array().unwrap().is_empty());
 }
 
@@ -612,7 +678,14 @@ async fn catalog_lists_objects_fields_and_links(db: PgPool) {
         .collect();
     assert_eq!(
         objects,
-        ["customer", "quotation", "order", "product", "stock"]
+        [
+            "customer",
+            "quotation",
+            "order",
+            "product",
+            "stock",
+            "ticket"
+        ]
     );
     let q = &cat["objects"][1];
     assert!(q["fields"]
