@@ -26,6 +26,13 @@ const COLUMNS: &[Column] = &[
 
 struct Contacts;
 
+// Row keys are lowercased, so this prefix can only come from a saved reference.
+const CONTACT_ID_PREFIX: &str = "ContactId:";
+
+fn contact_key(id: Uuid, email: Option<&str>) -> String {
+    email.map_or_else(|| format!("{CONTACT_ID_PREFIX}{id}"), str::to_owned)
+}
+
 struct Change {
     customer_id: Uuid,
     input: ContactInput,
@@ -73,15 +80,18 @@ impl Importable for Contacts {
         _user: &CurrentUser,
         ids: &[Uuid],
     ) -> AppResult<Option<Vec<(Uuid, String)>>> {
-        Ok(Some(
-            sqlx::query_as(
-                "SELECT c.id, COALESCE(e.email, '') FROM crm.contacts c
+        let rows: Vec<(Uuid, Option<String>)> = sqlx::query_as(
+            "SELECT c.id, e.email FROM crm.contacts c
              LEFT JOIN crm.contact_emails e ON e.contact_id = c.id AND e.is_primary
              WHERE c.id = ANY($1)",
-            )
-            .bind(ids)
-            .fetch_all(conn)
-            .await?,
+        )
+        .bind(ids)
+        .fetch_all(conn)
+        .await?;
+        Ok(Some(
+            rows.into_iter()
+                .map(|(id, email)| (id, contact_key(id, email.as_deref())))
+                .collect(),
         ))
     }
 
@@ -98,22 +108,34 @@ impl Importable for Contacts {
         _user: &CurrentUser,
         keys: &[String],
     ) -> AppResult<Vec<(String, Contact)>> {
+        let mut emails = Vec::new();
+        let mut ids = Vec::new();
+        for key in keys {
+            if let Some(id) = key
+                .strip_prefix(CONTACT_ID_PREFIX)
+                .and_then(|id| Uuid::parse_str(id).ok())
+            {
+                ids.push(id);
+            } else {
+                emails.push(key.as_str());
+            }
+        }
         let rows: Vec<ContactRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "{SELECT} WHERE EXISTS (
-                SELECT 1 FROM crm.contact_emails e
-                WHERE e.contact_id = c.id AND e.is_primary AND e.email = ANY($1)
+            "{SELECT} WHERE c.id IN (
+                SELECT e.contact_id FROM crm.contact_emails e
+                WHERE e.is_primary AND e.email = ANY($1)
+                UNION ALL
+                SELECT unnest($2::uuid[])
              ) ORDER BY c.id FOR UPDATE OF c"
         )))
-        .bind(keys)
+        .bind(&emails)
+        .bind(&ids)
         .fetch_all(&mut *conn)
         .await?;
         Ok(assemble(conn, rows)
             .await?
             .into_iter()
-            .filter_map(|contact| {
-                let key = contact.primary_email()?.to_string();
-                Some((key, contact))
-            })
+            .map(|contact| (contact_key(contact.id, contact.primary_email()), contact))
             .collect())
     }
 
