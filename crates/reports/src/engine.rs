@@ -376,6 +376,17 @@ mod tests {
     }
 
     #[test]
+    fn stock_rows_are_company_scoped_and_have_stable_pagination() {
+        let s = sql(
+            json!({"object": "stock", "columns": [{"field": "stock.available"}]}),
+            ROWS,
+        );
+        assert!(s.contains("SELECT ARRAY[b.product_id, l.id] AS id"));
+        assert!(s.contains("WHERE b.company_id = $1"));
+        assert!(s.ends_with("WHERE TRUE ORDER BY s.id LIMIT $2 OFFSET $3"));
+    }
+
+    #[test]
     fn customers_get_their_terms_of_the_company_and_no_company_filter() {
         let s = sql(
             json!({"object": "customer",

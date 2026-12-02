@@ -271,6 +271,7 @@ pub struct Plan {
     pub chart: Option<ReportChart>,
     /// The date relative dates were resolved against.
     pub as_of: NaiveDate,
+    field_permissions: Vec<Permission>,
 }
 
 impl Plan {
@@ -281,6 +282,11 @@ impl Plan {
         for (o, _) in &self.joins {
             if !v.contains(&o.permission) {
                 v.push(o.permission);
+            }
+        }
+        for permission in &self.field_permissions {
+            if !v.contains(permission) {
+                v.push(*permission);
             }
         }
         v
@@ -441,12 +447,16 @@ fn relative_value(
 /// care about repeats.
 fn summary_sql(s: ReportSummary, o: &Object, f: &catalog::Field, dedup: bool) -> String {
     if !dedup {
-        return match s {
+        let aggregate = match s {
             ReportSummary::Count => format!("count({})", f.sql),
             ReportSummary::Sum => format!("sum({})", f.sql),
             ReportSummary::Avg => format!("round(avg({}), 2)", f.sql),
             ReportSummary::Min => format!("min({})", f.sql),
             ReportSummary::Max => format!("max({})", f.sql),
+        };
+        return match (s, f.unit_sql) {
+            (ReportSummary::Count, _) | (_, None) => aggregate,
+            (_, Some(unit)) => format!("CASE WHEN count(DISTINCT {unit}) = 1 THEN {aggregate} END"),
         };
     }
     let id = format!("{}.id", o.alias);
@@ -500,12 +510,18 @@ pub fn plan(def: &ReportDefinition, today: NaiveDate) -> Result<Plan, String> {
         joins.push((obj, on));
     }
     let included = |o: &Object| o.name == base.name || joins.iter().any(|(j, _)| j.name == o.name);
-    let lookup = |q: &str| -> Result<(&'static Object, &'static catalog::Field), String> {
+    let mut field_permissions = Vec::new();
+    let mut lookup = |q: &str| -> Result<(&'static Object, &'static catalog::Field), String> {
         let (o, f) = catalog::resolve(q).ok_or_else(|| format!("unknown field '{q}'"))?;
         if !included(o) {
             return err(format!(
                 "field '{q}' belongs to an object that is not in the report"
             ));
+        }
+        if let Some(permission) = f.permission
+            && !field_permissions.contains(&permission)
+        {
+            field_permissions.push(permission);
         }
         Ok((o, f))
     };
@@ -720,6 +736,7 @@ pub fn plan(def: &ReportDefinition, today: NaiveDate) -> Result<Plan, String> {
         sort,
         chart: def.chart.clone(),
         as_of: today,
+        field_permissions,
     })
 }
 
@@ -742,6 +759,55 @@ mod tests {
 
     fn problem(v: serde_json::Value) -> String {
         plan(&def(v)).unwrap_err()
+    }
+
+    #[test]
+    fn product_cost_requires_permission_for_columns_summaries_and_filters() {
+        for definition in [
+            json!({"columns": [{"field": "product.standard_cost"}]}),
+            json!({
+                "columns": [{"field": "product.standard_cost", "summary": "avg"}],
+                "group_by": [{"field": "product.product_type"}]
+            }),
+            json!({
+                "columns": [{"field": "product.code"}],
+                "filters": [{"field": "product.standard_cost", "op": "eq", "value": "12.50"}]
+            }),
+        ] {
+            let mut definition = definition;
+            definition["object"] = json!("product");
+            assert!(plan(&def(definition))
+                .unwrap()
+                .permissions()
+                .contains(&Permission::InventoryCost));
+        }
+        let public = plan(&def(json!({
+            "object": "product",
+            "columns": [{"field": "product.code"}]
+        })))
+        .unwrap();
+        assert_eq!(
+            public.permissions(),
+            [Permission::ReportsRead, Permission::ProductsRead]
+        );
+    }
+
+    #[test]
+    fn stock_quantity_summary_requires_a_single_unit() {
+        let stock = plan(&def(json!({
+            "object": "stock",
+            "columns": [{"field": "stock.available", "summary": "sum"}],
+            "group_by": [{"field": "stock.location"}]
+        })))
+        .unwrap();
+        assert_eq!(
+            stock.permissions(),
+            [Permission::ReportsRead, Permission::InventoryRead]
+        );
+        assert_eq!(
+            stock.columns[1].raw,
+            "CASE WHEN count(DISTINCT s.unit) = 1 THEN sum(s.available) END"
+        );
     }
 
     #[test]
