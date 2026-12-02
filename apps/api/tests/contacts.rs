@@ -390,7 +390,7 @@ async fn open_tickets_can_be_listed_for_one_contact(db: PgPool) {
     let (s, t) = get(
         &app,
         SUPPORT,
-        &format!("/api/v1/helpdesk/tickets?contact_id={LUC}&status=active"),
+        &format!("/api/v1/tickets?contact_id={LUC}&status=active"),
     )
     .await;
     assert_eq!(s, StatusCode::OK, "{t}");
@@ -404,7 +404,7 @@ async fn open_tickets_can_be_listed_for_one_contact(db: PgPool) {
     let (s, t) = get(
         &app,
         SUPPORT,
-        &format!("/api/v1/helpdesk/tickets?contact_id={JAN}&status=active"),
+        &format!("/api/v1/tickets?contact_id={JAN}&status=active"),
     )
     .await;
     assert_eq!(s, StatusCode::OK, "{t}");
