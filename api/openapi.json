@@ -34463,6 +34463,19 @@
             }
           },
           {
+            "name": "contact_id",
+            "in": "query",
+            "description": "Tickets raised by this contact.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          },
+          {
             "name": "category",
             "in": "query",
             "required": false,
