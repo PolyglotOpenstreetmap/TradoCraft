@@ -480,6 +480,28 @@ class AppLocalizationsNl extends AppLocalizations {
   String get codeNameRequired => 'Code en naam zijn verplicht.';
 
   @override
+  String get incomingCallNoOpenTickets =>
+      'Geen openstaande tickets voor deze persoon.';
+
+  @override
+  String get incomingCallNoneOfThese => 'Geen van deze';
+
+  @override
+  String get incomingCallOpenTickets => 'Openstaande tickets';
+
+  @override
+  String get incomingCallShared =>
+      'Meerdere personen delen dit nummer. Wie belt er?';
+
+  @override
+  String incomingCallStatusLine(String status, String date) {
+    return '$status · bijgewerkt $date';
+  }
+
+  @override
+  String get incomingCallSwitchAccount => 'Van account wisselen';
+
+  @override
   String get poLineVatInvalid => 'Het btw-tarief moet tussen 0 en 100 liggen.';
 
   @override

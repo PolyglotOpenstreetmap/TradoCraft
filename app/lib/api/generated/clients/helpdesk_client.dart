@@ -368,6 +368,8 @@ abstract class HelpdeskClient {
   ///
   /// [owner] - `me` for my tickets, `none` for unassigned, or a user id.
   ///
+  /// [contactId] - Tickets raised by this contact.
+  ///
   /// [teamId] - Tickets in this team.
   ///
   /// [mine] - Tickets that are mine: I own them, or nobody owns them and they are in one of my teams.
@@ -389,6 +391,7 @@ abstract class HelpdeskClient {
     @Query('status') String? status,
     @Query('owner') String? owner,
     @Query('customer_id') String? customerId,
+    @Query('contact_id') String? contactId,
     @Query('category') String? category,
     @Query('team_id') String? teamId,
     @Query('mine') bool? mine,

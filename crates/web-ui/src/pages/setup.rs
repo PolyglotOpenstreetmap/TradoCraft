@@ -15,7 +15,7 @@ use crate::api::{resolve_base_url, ApiClient, ConnectionMode, WebApiClient};
 use crate::components::shell::app_href;
 use crate::i18n::tr;
 use crate::pages::{opt_trimmed, set_alive};
-use crate::state::{ActiveSession, AppContext};
+use crate::state::AppContext;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SetupStep {
@@ -345,8 +345,7 @@ pub fn SetupPage() -> impl IntoView {
                                     if !active.load(Ordering::Acquire) {
                                         return;
                                     }
-                                    ctx.draft_connection.set(connection.clone());
-                                    ctx.session.set(Some(ActiveSession { connection, me }));
+                                    ctx.start_session(connection, me);
                                     busy.set(false);
                                     nav("/home", NavigateOptions::default());
                                     return;

@@ -992,6 +992,42 @@ abstract class AppLocalizations {
   /// **'Code and name are required.'**
   String get codeNameRequired;
 
+  /// No description provided for @incomingCallNoOpenTickets.
+  ///
+  /// In en, this message translates to:
+  /// **'No open tickets for this person.'**
+  String get incomingCallNoOpenTickets;
+
+  /// No description provided for @incomingCallNoneOfThese.
+  ///
+  /// In en, this message translates to:
+  /// **'None of these'**
+  String get incomingCallNoneOfThese;
+
+  /// No description provided for @incomingCallOpenTickets.
+  ///
+  /// In en, this message translates to:
+  /// **'Open tickets'**
+  String get incomingCallOpenTickets;
+
+  /// No description provided for @incomingCallShared.
+  ///
+  /// In en, this message translates to:
+  /// **'Several people share this number. Who is calling?'**
+  String get incomingCallShared;
+
+  /// No description provided for @incomingCallStatusLine.
+  ///
+  /// In en, this message translates to:
+  /// **'{status} · updated {date}'**
+  String incomingCallStatusLine(String status, String date);
+
+  /// No description provided for @incomingCallSwitchAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch account'**
+  String get incomingCallSwitchAccount;
+
   /// No description provided for @poLineVatInvalid.
   ///
   /// In en, this message translates to:

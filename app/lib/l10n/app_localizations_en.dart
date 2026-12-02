@@ -479,6 +479,27 @@ class AppLocalizationsEn extends AppLocalizations {
   String get codeNameRequired => 'Code and name are required.';
 
   @override
+  String get incomingCallNoOpenTickets => 'No open tickets for this person.';
+
+  @override
+  String get incomingCallNoneOfThese => 'None of these';
+
+  @override
+  String get incomingCallOpenTickets => 'Open tickets';
+
+  @override
+  String get incomingCallShared =>
+      'Several people share this number. Who is calling?';
+
+  @override
+  String incomingCallStatusLine(String status, String date) {
+    return '$status · updated $date';
+  }
+
+  @override
+  String get incomingCallSwitchAccount => 'Switch account';
+
+  @override
   String get poLineVatInvalid => 'VAT rate must be between 0 and 100.';
 
   @override

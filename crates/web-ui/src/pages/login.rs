@@ -5,14 +5,14 @@ use leptos::ev::SubmitEvent;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use leptos_router::components::A;
-use leptos_router::hooks::use_navigate;
+use leptos_router::hooks::{use_navigate, use_query_map};
 use leptos_router::NavigateOptions;
 use tradocraft_api_client::Client;
 
 use crate::api::{resolve_base_url, ApiClient, Auth, ConnectionMode, MockApiClient, WebApiClient};
 use crate::components::shell::app_href;
 use crate::pages::set_alive;
-use crate::state::{ActiveSession, AppContext};
+use crate::state::AppContext;
 
 const DEMO_USERS: &[(&str, &str)] = &[
     ("admin", "admin@example.com"),
@@ -31,6 +31,9 @@ enum LoginMode {
 pub fn LoginPage() -> impl IntoView {
     let ctx = expect_context::<AppContext>();
     let navigate = use_navigate();
+    // Where to go after signing in: the `next` path another page sent us here with, when it is a
+    // safe in-app path.
+    let query = use_query_map();
 
     let initial = ctx.draft_connection.get_untracked();
     let (initial_base, initial_mode, initial_user, initial_token) = match &initial {
@@ -104,6 +107,10 @@ pub fn LoginPage() -> impl IntoView {
         busy.set(true);
         error.set(None);
 
+        let after_sign_in = query
+            .with_untracked(|q| q.get("next"))
+            .and_then(|next| crate::return_to::sanitize_next(&next))
+            .unwrap_or_else(|| "/home".to_string());
         let nav = navigate.clone();
         let active = Arc::clone(&active);
         spawn_local(async move {
@@ -125,10 +132,9 @@ pub fn LoginPage() -> impl IntoView {
             }
             match result {
                 Ok((connection, me)) => {
-                    ctx.draft_connection.set(connection.clone());
-                    ctx.session.set(Some(ActiveSession { connection, me }));
+                    ctx.start_session(connection, me);
                     busy.set(false);
-                    nav("/home", NavigateOptions::default());
+                    nav(&after_sign_in, NavigateOptions::default());
                 }
                 Err(err) => {
                     busy.set(false);

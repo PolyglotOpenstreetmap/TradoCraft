@@ -482,6 +482,28 @@ class AppLocalizationsDe extends AppLocalizations {
   String get codeNameRequired => 'Code und Name sind erforderlich.';
 
   @override
+  String get incomingCallNoOpenTickets =>
+      'Keine offenen Tickets für diese Person.';
+
+  @override
+  String get incomingCallNoneOfThese => 'Keine davon';
+
+  @override
+  String get incomingCallOpenTickets => 'Offene Tickets';
+
+  @override
+  String get incomingCallShared =>
+      'Mehrere Personen teilen sich diese Nummer. Wer ruft an?';
+
+  @override
+  String incomingCallStatusLine(String status, String date) {
+    return '$status · aktualisiert am $date';
+  }
+
+  @override
+  String get incomingCallSwitchAccount => 'Konto wechseln';
+
+  @override
   String get poLineVatInvalid =>
       'Der MwSt.-Satz muss zwischen 0 und 100 liegen.';
 

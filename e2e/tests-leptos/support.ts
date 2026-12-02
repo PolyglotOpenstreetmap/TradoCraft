@@ -52,8 +52,8 @@ export async function openModule(page: Page, nav: string, url: RegExp): Promise<
 }
 
 /**
- * Reloads the page. The app keeps its session in memory only, so after the reload sign in again and
- * return to the module through the navigation (a full page load would drop the session once more).
+ * Reloads the page, then signs in again and returns to the module through the navigation. The app
+ * remembers the session across loads; signing in again keeps these specs independent of that.
  */
 export async function reloadAndReturn(page: Page, nav: string, url: RegExp): Promise<void> {
   await page.reload();
