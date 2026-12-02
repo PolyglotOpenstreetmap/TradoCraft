@@ -617,3 +617,74 @@ async fn the_list_settings_decide_how_positions_and_titles_are_read(db: PgPool) 
     );
     assert!(has_error(&job, 4, "position", "at least 2 segments"));
 }
+
+#[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
+async fn contact_import_matches_email_and_validates_customer(db: PgPool) {
+    let app = setup(db.clone()).await;
+    let csv = "email,customer_code,first_name,last_name,phone\n\
+               NEW-PERSON@example.com,C0001,Marie,Peeters,+32 475 12 34 56\n";
+    let preview = run(&app, "contacts", csv, Value::Null, true).await;
+    assert_eq!(errors(&preview), vec![]);
+    assert_eq!(counts(&preview), (1, 0, 0));
+    let created = run(&app, "contacts", csv, Value::Null, false).await;
+    assert_eq!(counts(&created), (1, 0, 0));
+    let repeated = run(&app, "contacts", csv, Value::Null, false).await;
+    assert_eq!(counts(&repeated), (0, 0, 1));
+    let updated = run(
+        &app,
+        "contacts",
+        "email,first_name\nnew-person@example.com,Maria\n",
+        Value::Null,
+        false,
+    )
+    .await;
+    assert_eq!(counts(&updated), (0, 1, 0));
+    let invalid = run(
+        &app,
+        "contacts",
+        "email,customer_code,last_name\nnew-person@example.com,C0002,Changed\nother@example.com,UNKNOWN,Other\n",
+        Value::Null,
+        false,
+    )
+    .await;
+    assert!(has_error(&invalid, 2, "customer_code", "another customer"));
+    assert!(has_error(&invalid, 3, "customer_code", "unknown"));
+    assert!(export(&app, "contacts")
+        .await
+        .contains("new-person@example.com,C0001,Maria,Peeters"));
+}
+
+#[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
+async fn supplier_import_matches_code_and_checks_terms(db: PgPool) {
+    let app = setup(db.clone()).await;
+    let csv = "code,name,country,currency,payment_terms_days\nnew-supplier,Parts BV,be,eur,45\n";
+    let created = run(&app, "suppliers", csv, Value::Null, false).await;
+    assert_eq!(errors(&created), vec![]);
+    assert_eq!(counts(&created), (1, 0, 0));
+    let repeated = run(&app, "suppliers", csv, Value::Null, false).await;
+    assert_eq!(counts(&repeated), (0, 0, 1));
+    let updated = run(
+        &app,
+        "suppliers",
+        "code,payment_terms_days\nNEW-SUPPLIER,60\n",
+        Value::Null,
+        false,
+    )
+    .await;
+    assert_eq!(counts(&updated), (0, 1, 0));
+    let invalid = run(
+        &app,
+        "suppliers",
+        "code,payment_terms_days\nNEW-SUPPLIER,-1\n",
+        Value::Null,
+        false,
+    )
+    .await;
+    assert!(has_error(&invalid, 2, "payment_terms_days", "negative"));
+    let stored: i32 =
+        sqlx::query_scalar("SELECT payment_terms_days FROM purchasing.suppliers WHERE company_id = '00000000-0000-7000-8000-000000000001' AND code = 'NEW-SUPPLIER'")
+            .fetch_one(&db)
+            .await
+            .unwrap();
+    assert_eq!(stored, 60);
+}

@@ -58,6 +58,7 @@ pub struct ImportEntity {
     write: Permission,
     run: RunFn,
     export: ExportFn,
+    normalize_key: fn(String) -> String,
 }
 
 impl ImportEntity {
@@ -69,6 +70,7 @@ impl ImportEntity {
             write: E::WRITE,
             run: run_erased::<E>,
             export: export_erased::<E>,
+            normalize_key: E::normalize_key,
         }
     }
 
@@ -96,6 +98,11 @@ impl ImportEntity {
     /// Whether the entity keeps external references (ADR 0103).
     pub fn external_refs(&self) -> bool {
         self.description.external_refs
+    }
+
+    /// Canonicalises the key from a file before comparing records.
+    pub fn normalize_key(&self, key: String) -> String {
+        (self.normalize_key)(key)
     }
 
     /// Needed to export the entity.

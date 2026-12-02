@@ -4561,6 +4561,7 @@ dependencies = [
  "tradocraft-core",
  "tradocraft-crm",
  "tradocraft-products",
+ "tradocraft-purchasing",
  "utoipa",
  "utoipa-axum",
  "uuid",

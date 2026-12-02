@@ -252,6 +252,11 @@ pub trait Importable: Send + Sync + 'static {
     /// [`Importable::plan_row`]. One column ([`Importable::KEY_COLUMN`]) unless an entity says
     /// otherwise.
     const KEY_COLUMNS: &'static [&'static str] = &[Self::KEY_COLUMN];
+    /// Canonicalises the key from a file before looking up or comparing records.
+    fn normalize_key(key: String) -> String {
+        key
+    }
+
     /// Groups of fields of which a row that creates a record needs at least one; told to the
     /// mapping screen so it can warn before a file is read. The entity still checks the rows.
     const REQUIRED_ANY: &'static [&'static [&'static str]] = &[];

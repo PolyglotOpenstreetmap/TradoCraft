@@ -176,7 +176,14 @@ async fn running_a_job_also_needs_the_write_permission_of_the_entity(db: PgPool)
         .collect();
     assert_eq!(
         keys,
-        ["customers", "products", "zone_prices", "price_list_items"]
+        [
+            "customers",
+            "products",
+            "zone_prices",
+            "price_list_items",
+            "contacts",
+            "suppliers"
+        ]
     );
     let customers_desc = &list[0];
     assert_eq!(customers_desc["key_column"], "code");
@@ -200,7 +207,10 @@ async fn running_a_job_also_needs_the_write_permission_of_the_entity(db: PgPool)
         .iter()
         .map(|e| e["key"].as_str().unwrap())
         .collect();
-    assert_eq!(keys, ["products", "zone_prices", "price_list_items"]);
+    assert_eq!(
+        keys,
+        ["products", "zone_prices", "price_list_items", "suppliers"]
+    );
     let (status, body) = start(
         &app,
         json!({"file_id": file, "entity": "customers", "dry_run": false}),
