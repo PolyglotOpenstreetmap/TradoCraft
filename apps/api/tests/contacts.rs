@@ -373,6 +373,45 @@ async fn a_ticket_opened_by_hand_takes_customer_name_and_language_from_the_perso
 }
 
 #[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
+async fn open_tickets_can_be_listed_for_one_contact(db: PgPool) {
+    let app = setup(db).await;
+    let call_from = |phone: &'static str, summary: &'static str| json!({ "direction": "in", "phone_number": phone, "summary": summary, "category": "service" });
+    // Luc rings twice (two tickets); another contact of the same customer rings once.
+    for summary in ["Pump is noisy.", "Valve leaks."] {
+        let (s, t) = post(
+            &app,
+            SUPPORT,
+            "/api/v1/helpdesk/calls",
+            call_from("+32 478 00 00 44", summary),
+        )
+        .await;
+        assert_eq!(s, StatusCode::CREATED, "{t}");
+    }
+    let (s, t) = get(
+        &app,
+        SUPPORT,
+        &format!("/api/v1/helpdesk/tickets?contact_id={LUC}&status=active"),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{t}");
+    assert_eq!(t["total"], 2, "{t}");
+    assert!(t["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|i| i["contact_id"] == LUC));
+
+    let (s, t) = get(
+        &app,
+        SUPPORT,
+        &format!("/api/v1/helpdesk/tickets?contact_id={JAN}&status=active"),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{t}");
+    assert_eq!(t["total"], 0, "another contact sees none of Luc's tickets");
+}
+
+#[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
 async fn an_incoming_call_is_looked_up_and_logged_on_a_new_ticket(db: PgPool) {
     let app = setup(db).await;
     let (status, t) = post(

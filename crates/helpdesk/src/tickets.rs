@@ -200,6 +200,8 @@ pub struct ListParams {
     /// `me` for my tickets, `none` for unassigned, or a user id.
     pub owner: Option<String>,
     pub customer_id: Option<Uuid>,
+    /// Tickets raised by this contact.
+    pub contact_id: Option<Uuid>,
     pub category: Option<String>,
     /// Tickets in this team.
     pub team_id: Option<Uuid>,
@@ -660,6 +662,7 @@ async fn list_tickets(
           AND (NOT $13 OR {unread})
           AND (NOT $14 OR {watching})
           AND (NOT $15 OR t.escalated_at IS NOT NULL)
+          AND ($16::uuid IS NULL OR t.contact_id = $16)
           AND {}",
         sla_filter.as_deref().unwrap_or("true"),
         unread = crate::collab::unread_sql("$10"),
@@ -670,7 +673,7 @@ async fn list_tickets(
     let items: Vec<Ticket> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "{SELECT} {filter}
          ORDER BY CASE t.priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 ELSE 2 END, t.updated_at DESC
-         LIMIT $16 OFFSET $17"
+         LIMIT $17 OFFSET $18"
     )))
     .bind(user.company_id)
     .bind(&pattern)
@@ -687,6 +690,7 @@ async fn list_tickets(
     .bind(p.unread.unwrap_or(false))
     .bind(p.watching.unwrap_or(false))
     .bind(p.escalated.unwrap_or(false))
+    .bind(p.contact_id)
     .bind(p.limit.unwrap_or(50).clamp(1, 500))
     .bind(p.offset.unwrap_or(0).max(0))
     .fetch_all(&state.db)
@@ -729,6 +733,7 @@ async fn list_tickets(
     .bind(p.unread.unwrap_or(false))
     .bind(p.watching.unwrap_or(false))
     .bind(p.escalated.unwrap_or(false))
+    .bind(p.contact_id)
     .fetch_one(&state.db)
     .await?;
     Ok(Json(TicketPage { items, total }))
