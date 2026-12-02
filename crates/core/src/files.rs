@@ -354,11 +354,11 @@ pub async fn stage_media_stream(
             final_max / 1024 / 1024
         )));
     }
-    if ct == "model/gltf-binary" {
-        if let Err(e) = validate_glb_file(&staged.tmp_path, total_bytes).await {
-            staged.abort().await;
-            return Err(e);
-        }
+    if ct == "model/gltf-binary"
+        && let Err(e) = validate_glb_file(&staged.tmp_path, total_bytes).await
+    {
+        staged.abort().await;
+        return Err(e);
     }
     let storage_key = staged.commit().await?;
     Ok(StagedMedia {

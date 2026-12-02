@@ -328,10 +328,10 @@ async fn prepare(
             if !matches!(spec.group.as_deref(), None | Some("day") | Some("week")) {
                 return Err(AppError::Validation("group must be day or week".into()));
             }
-            if let Some(c) = &spec.category {
-                if !tradocraft_helpdesk::tickets::CATEGORIES.contains(&c.as_str()) {
-                    return Err(AppError::Validation("unknown category".into()));
-                }
+            if let Some(c) = &spec.category
+                && !tradocraft_helpdesk::tickets::CATEGORIES.contains(&c.as_str())
+            {
+                return Err(AppError::Validation("unknown category".into()));
             }
             if let Some(team) = spec.team_id {
                 let ok: bool = sqlx::query_scalar(

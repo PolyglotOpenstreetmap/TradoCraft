@@ -197,10 +197,10 @@ async fn list_proposals(
             return Err(AppError::Validation(format!("unknown status {other}")));
         }
     };
-    if let Some(k) = p.kind.as_deref() {
-        if !matches!(k, "purchase" | "production") {
-            return Err(AppError::Validation(format!("unknown kind {k}")));
-        }
+    if let Some(k) = p.kind.as_deref()
+        && !matches!(k, "purchase" | "production")
+    {
+        return Err(AppError::Validation(format!("unknown kind {k}")));
     }
     if let Some(after) = p.after {
         let known: bool = sqlx::query_scalar(

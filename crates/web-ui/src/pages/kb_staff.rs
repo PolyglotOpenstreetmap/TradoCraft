@@ -290,10 +290,9 @@ impl StaffUi {
             .editor
             .get_untracked()
             .and_then(|mode| self.draft_location(mode))
+            && let Ok(content) = serde_json::to_value(self.draft_content())
         {
-            if let Ok(content) = serde_json::to_value(self.draft_content()) {
-                location.edit(self.draft_version(), content);
-            }
+            location.edit(self.draft_version(), content);
         }
     }
 
@@ -615,10 +614,10 @@ pub fn KbStaff() -> impl IntoView {
         }
         let client = ui.client();
         spawn_local(async move {
-            if let Ok(client) = client {
-                if let Ok(list) = client.list_kb_categories().await {
-                    categories.set(list);
-                }
+            if let Ok(client) = client
+                && let Ok(list) = client.list_kb_categories().await
+            {
+                categories.set(list);
             }
         });
     });

@@ -179,10 +179,10 @@ fn PublicReader() -> impl IntoView {
         let params = KbLanguageParams { language: lang_opt };
         let client = kb_client(&base);
         spawn_local(async move {
-            if let Ok(list) = client.list_public_kb_categories(company_id, &params).await {
-                if categories_gen.try_get_untracked() == Some(req_gen) {
-                    categories.set(list);
-                }
+            if let Ok(list) = client.list_public_kb_categories(company_id, &params).await
+                && categories_gen.try_get_untracked() == Some(req_gen)
+            {
+                categories.set(list);
             }
         });
     });

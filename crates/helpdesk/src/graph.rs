@@ -375,10 +375,10 @@ impl GraphClient {
     async fn token(&self, m: &GraphMailbox) -> anyhow::Result<String> {
         let key = (m.tenant_id.clone(), m.client_id.clone());
         let mut tokens = self.tokens.lock().await;
-        if let Some(t) = tokens.get(&key) {
-            if t.expires > Instant::now() {
-                return Ok(t.value.clone());
-            }
+        if let Some(t) = tokens.get(&key)
+            && t.expires > Instant::now()
+        {
+            return Ok(t.value.clone());
         }
         let res = self
             .http

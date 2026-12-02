@@ -242,10 +242,10 @@ pub async fn update(
         .unwrap_or(current.tax_id);
     // A number entered before numbers were checked stays editable around: only a new or changed
     // number has to pass (ADR 0058).
-    if !vat::same_number(&tax_id, &previous_tax_id, Some(&country)) {
-        if let Some(m) = vat::problem(&tax_id, Some(&country)) {
-            return Err(AppError::Validation(m));
-        }
+    if !vat::same_number(&tax_id, &previous_tax_id, Some(&country))
+        && let Some(m) = vat::problem(&tax_id, Some(&country))
+    {
+        return Err(AppError::Validation(m));
     }
     let active = input.active.unwrap_or(current.active);
     let notes = input

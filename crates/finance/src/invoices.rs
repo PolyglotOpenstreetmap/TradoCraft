@@ -251,12 +251,12 @@ fn money(v: Decimal) -> Decimal {
 
 /// Maps a unique violation to the duplicate-invoice-number conflict; other errors pass through.
 fn duplicate_or(e: sqlx::Error) -> AppError {
-    if let sqlx::Error::Database(d) = &e {
-        if d.code().as_deref() == Some("23505") {
-            return AppError::Conflict(
-                "this supplier already has an invoice with that invoice number".into(),
-            );
-        }
+    if let sqlx::Error::Database(d) = &e
+        && d.code().as_deref() == Some("23505")
+    {
+        return AppError::Conflict(
+            "this supplier already has an invoice with that invoice number".into(),
+        );
     }
     e.into()
 }
@@ -592,13 +592,13 @@ pub async fn list(
                 .push(")");
         }
     }
-    if let Some(s) = &f.status {
-        if !STATUSES.contains(&s.as_str()) {
-            return Err(AppError::Validation(format!(
-                "status must be one of {}",
-                STATUSES.join(", ")
-            )));
-        }
+    if let Some(s) = &f.status
+        && !STATUSES.contains(&s.as_str())
+    {
+        return Err(AppError::Validation(format!(
+            "status must be one of {}",
+            STATUSES.join(", ")
+        )));
     }
     let mut count = QueryBuilder::new("SELECT count(*) FROM finance.supplier_invoices");
     filters(&mut count, company_id, &f);

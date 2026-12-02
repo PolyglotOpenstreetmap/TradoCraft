@@ -249,13 +249,13 @@ async fn main() -> anyhow::Result<()> {
         };
         // The single IMAP_* mailbox is the fallback of a company that has no mailbox of its own:
         // with active mailboxes it would fetch the same mail a second time.
-        if let (Some(cfg), Some(active)) = (&imap, &active) {
-            if active.is_empty() {
-                match poll(&db, &blobs, cfg).await {
-                    Ok(0) => {}
-                    Ok(n) => tracing::info!(n, "e-mails fetched"),
-                    Err(e) => tracing::error!(error = ?e, "IMAP poll failed"),
-                }
+        if let (Some(cfg), Some(active)) = (&imap, &active)
+            && active.is_empty()
+        {
+            match poll(&db, &blobs, cfg).await {
+                Ok(0) => {}
+                Ok(n) => tracing::info!(n, "e-mails fetched"),
+                Err(e) => tracing::error!(error = ?e, "IMAP poll failed"),
             }
         }
         let active_list = active.as_deref().unwrap_or_default();

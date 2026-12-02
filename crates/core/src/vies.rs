@@ -275,14 +275,14 @@ pub fn split_address(address: &str, prefix: &str) -> AddressParts {
     let Some((last, head)) = lines.split_last() else {
         return AddressParts::default();
     };
-    if !head.is_empty() {
-        if let Some((postal, city)) = postal_and_city(last, prefix) {
-            return AddressParts {
-                street: Some(head.join(", ")),
-                postal_code: Some(postal),
-                city: Some(city),
-            };
-        }
+    if !head.is_empty()
+        && let Some((postal, city)) = postal_and_city(last, prefix)
+    {
+        return AddressParts {
+            street: Some(head.join(", ")),
+            postal_code: Some(postal),
+            city: Some(city),
+        };
     }
     AddressParts {
         street: Some(lines.join(", ")),
@@ -312,13 +312,15 @@ fn postal_and_city(line: &str, prefix: &str) -> Option<(String, String)> {
     let mut rest: Vec<&str> = tokens.collect();
     // Dutch postal codes carry two letters after the four digits. In another country the same
     // two letters are the start of the city: 7100 LA LOUVIERE.
-    if prefix == "NL" && first.len() == 4 && rest.len() > 1 {
-        if let Some(l) = rest.first() {
-            if l.len() == 2 && l.chars().all(|c| c.is_ascii_uppercase()) {
-                postal = format!("{first} {l}");
-                rest.remove(0);
-            }
-        }
+    if prefix == "NL"
+        && first.len() == 4
+        && rest.len() > 1
+        && let Some(l) = rest.first()
+        && l.len() == 2
+        && l.chars().all(|c| c.is_ascii_uppercase())
+    {
+        postal = format!("{first} {l}");
+        rest.remove(0);
     }
     let city = rest.join(" ");
     (!city.is_empty()).then_some((postal, city))

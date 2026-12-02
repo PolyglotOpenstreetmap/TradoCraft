@@ -110,13 +110,13 @@ async fn put_sla_notices(
     user.require(Permission::HelpdeskAdmin)?;
     let mut seen = std::collections::HashSet::new();
     for r in &input.rules {
-        if let Some(p) = &r.priority {
-            if !crate::tickets::PRIORITIES.contains(&p.as_str()) {
-                return Err(AppError::Validation(format!(
-                    "priority must be one of {}",
-                    crate::tickets::PRIORITIES.join(", ")
-                )));
-            }
+        if let Some(p) = &r.priority
+            && !crate::tickets::PRIORITIES.contains(&p.as_str())
+        {
+            return Err(AppError::Validation(format!(
+                "priority must be one of {}",
+                crate::tickets::PRIORITIES.join(", ")
+            )));
         }
         if !seen.insert((r.team_id, r.priority.clone())) {
             return Err(AppError::Validation(

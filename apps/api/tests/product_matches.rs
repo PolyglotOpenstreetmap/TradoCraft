@@ -961,8 +961,7 @@ async fn matching_can_be_limited_to_one_baseline_item_and_its_children(db: PgPoo
 
     // Unknown item and an item of another opportunity are 404.
     for bad in ["00000000-0000-7000-8000-0000000fff99".to_string(), {
-        let other = add_item(&app, OPP2, json!({ "type_code": "clock_dial" })).await;
-        other
+        add_item(&app, OPP2, json!({ "type_code": "clock_dial" })).await
     }] {
         let (status, _) = api(
             &app,

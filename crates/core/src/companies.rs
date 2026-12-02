@@ -154,10 +154,10 @@ impl ProvisionSpec {
         }
         let vat_number =
             blank(&self.vat_number).map(|v| v.replace([' ', '.', '-'], "").to_ascii_uppercase());
-        if let Some(v) = &vat_number {
-            if !(4..=20).contains(&v.len()) || !v.chars().all(|c| c.is_ascii_alphanumeric()) {
-                return bad("vat_number must be 4 to 20 letters and digits");
-            }
+        if let Some(v) = &vat_number
+            && (!(4..=20).contains(&v.len()) || !v.chars().all(|c| c.is_ascii_alphanumeric()))
+        {
+            return bad("vat_number must be 4 to 20 letters and digits");
         }
         let country_code = self.country_code.trim().to_ascii_uppercase();
         if country_code.len() != 2 || !country_code.chars().all(|c| c.is_ascii_alphabetic()) {

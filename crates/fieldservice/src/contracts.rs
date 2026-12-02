@@ -180,12 +180,12 @@ impl ContractInput {
         if self.title.trim().is_empty() {
             return Err(AppError::Validation("a title is required".into()));
         }
-        if let Some(e) = self.end_date {
-            if e < self.start_date {
-                return Err(AppError::Validation(
-                    "the contract ends before it starts".into(),
-                ));
-            }
+        if let Some(e) = self.end_date
+            && e < self.start_date
+        {
+            return Err(AppError::Validation(
+                "the contract ends before it starts".into(),
+            ));
         }
         for h in [self.response_hours, self.resolution_hours]
             .into_iter()

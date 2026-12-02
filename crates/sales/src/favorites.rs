@@ -348,10 +348,10 @@ fn validate(input: &FavoriteInput) -> AppResult<Vec<Vec<FavoriteRemark>>> {
     let mut out = Vec::with_capacity(n);
     for (idx, it) in input.items.iter().enumerate() {
         let pos = idx + 1;
-        if let Some(id) = it.id {
-            if !ids.insert(id) {
-                return Err(invalid(format!("item {pos}: id appears twice")));
-            }
+        if let Some(id) = it.id
+            && !ids.insert(id)
+        {
+            return Err(invalid(format!("item {pos}: id appears twice")));
         }
         match it.parent_position {
             Some(p) if p < 1 || p as usize >= pos => {

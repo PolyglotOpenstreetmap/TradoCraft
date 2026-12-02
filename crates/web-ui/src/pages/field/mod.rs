@@ -78,10 +78,10 @@ pub fn parse_datetime_local(raw: &str) -> Result<Option<DateTime<Utc>>, String> 
     if let Ok(ndt) = NaiveDateTime::parse_from_str(trimmed, "%Y-%m-%d %H:%M") {
         return Ok(Some(Utc.from_utc_datetime(&ndt)));
     }
-    if let Ok(nd) = NaiveDate::parse_from_str(trimmed, "%Y-%m-%d") {
-        if let Some(ndt) = nd.and_hms_opt(0, 0, 0) {
-            return Ok(Some(Utc.from_utc_datetime(&ndt)));
-        }
+    if let Ok(nd) = NaiveDate::parse_from_str(trimmed, "%Y-%m-%d")
+        && let Some(ndt) = nd.and_hms_opt(0, 0, 0)
+    {
+        return Ok(Some(Utc.from_utc_datetime(&ndt)));
     }
     Err("Date/time must use YYYY-MM-DDTHH:MM or YYYY-MM-DD format.".to_string())
 }

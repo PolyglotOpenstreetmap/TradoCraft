@@ -105,10 +105,10 @@ pub fn StockCountsPage() -> impl IntoView {
                     Ok((page, whs)) => {
                         counts.set(page.items);
                         total.set(page.total);
-                        if new_wh.get_untracked().is_empty() {
-                            if let Some(first) = whs.iter().find(|w| w.active) {
-                                new_wh.set(first.id.to_string());
-                            }
+                        if new_wh.get_untracked().is_empty()
+                            && let Some(first) = whs.iter().find(|w| w.active)
+                        {
+                            new_wh.set(first.id.to_string());
                         }
                         warehouses.set(whs);
                     }

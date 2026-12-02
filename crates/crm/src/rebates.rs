@@ -95,10 +95,10 @@ impl RebateInput {
                 "percent must be between -100 and 100".into(),
             ));
         }
-        if let (Some(f), Some(t)) = (self.valid_from, self.valid_to) {
-            if t < f {
-                return Err(AppError::Validation("valid_to is before valid_from".into()));
-            }
+        if let (Some(f), Some(t)) = (self.valid_from, self.valid_to)
+            && t < f
+        {
+            return Err(AppError::Validation("valid_to is before valid_from".into()));
         }
         Ok(())
     }

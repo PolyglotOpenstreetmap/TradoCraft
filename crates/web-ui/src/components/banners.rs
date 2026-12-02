@@ -82,7 +82,7 @@ pub fn spawn_environment_probe(ctx: AppContext) {
 pub fn setup_worker_probe(ctx: AppContext) {
     let worker_gen = StoredValue::new(0_u64);
     Effect::new(move |_| {
-        let gen = worker_gen
+        let generation = worker_gen
             .try_update_value(|g| {
                 *g = g.wrapping_add(1);
                 *g
@@ -110,7 +110,7 @@ pub fn setup_worker_probe(ctx: AppContext) {
         let client = Client::from_session(resolved);
         spawn_local(async move {
             let res = client.get_worker().await;
-            if worker_gen.try_get_value() != Some(gen) {
+            if worker_gen.try_get_value() != Some(generation) {
                 return;
             }
             match res {

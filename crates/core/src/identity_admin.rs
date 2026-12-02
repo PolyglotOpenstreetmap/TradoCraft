@@ -284,10 +284,10 @@ fn env_provider(state: &AppState) -> Option<&ProviderConfig> {
 }
 
 async fn reload(state: &AppState) {
-    if let crate::auth::AuthConfig::Oidc(p) = state.auth.as_ref() {
-        if let Err(e) = p.reload(&state.db).await {
-            tracing::warn!(error = %e, "reloading identity providers failed");
-        }
+    if let crate::auth::AuthConfig::Oidc(p) = state.auth.as_ref()
+        && let Err(e) = p.reload(&state.db).await
+    {
+        tracing::warn!(error = %e, "reloading identity providers failed");
     }
 }
 

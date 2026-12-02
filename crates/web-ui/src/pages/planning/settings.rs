@@ -169,10 +169,10 @@ pub fn PlanningSettingsPage() -> impl IntoView {
     Effect::new(move |_| {
         let vis = tabs_sig.get();
         let current = active_tab.get();
-        if let Some(next) = resolve_active_segment(Some(&current), &vis) {
-            if next != current {
-                active_tab.set(next);
-            }
+        if let Some(next) = resolve_active_segment(Some(&current), &vis)
+            && next != current
+        {
+            active_tab.set(next);
         }
     });
 
@@ -362,21 +362,19 @@ pub fn PlanningSettingsPage() -> impl IntoView {
                             .try_get_untracked()
                             .unwrap_or_default()
                             .is_empty()
+                            && let Some(first) = board.technicians.first()
                         {
-                            if let Some(first) = board.technicians.first() {
-                                set_alive(abs_user_id, first.user_id.to_string());
-                            }
+                            set_alive(abs_user_id, first.user_id.to_string());
                         }
                         if tech_skill_user
                             .try_get_untracked()
                             .unwrap_or_default()
                             .is_empty()
+                            && let Some(first) = board.technicians.first()
                         {
-                            if let Some(first) = board.technicians.first() {
-                                set_alive(tech_skill_user, first.user_id.to_string());
-                                set_alive(tech_skills, first.skills.clone());
-                                set_alive(tech_skills_loaded_for, Some(first.user_id));
-                            }
+                            set_alive(tech_skill_user, first.user_id.to_string());
+                            set_alive(tech_skills, first.skills.clone());
+                            set_alive(tech_skills_loaded_for, Some(first.user_id));
                         }
                         set_alive(technicians, board.technicians);
                     }

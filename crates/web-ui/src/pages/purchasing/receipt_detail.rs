@@ -40,14 +40,14 @@ pub fn GoodsReceiptDetailPage() -> impl IntoView {
             gr.set(None);
             return;
         }
-        let gen = guard.bump();
+        let generation = guard.bump();
         loading.set(true);
         fb.clear();
         spawn_api(
             ctx,
             move |client| async move { client.get_goods_receipt(id).await },
             move |res| {
-                if !guard.is_current(gen) {
+                if !guard.is_current(generation) {
                     return;
                 }
                 let _ = set_alive(loading, false);

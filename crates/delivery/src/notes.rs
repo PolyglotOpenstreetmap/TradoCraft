@@ -544,10 +544,10 @@ async fn propose(
             if open <= Decimal::ZERO {
                 break;
             }
-            if let Some(lot) = a.lot_id {
-                if lot_expired(conn, company_id, lot).await? {
-                    continue;
-                }
+            if let Some(lot) = a.lot_id
+                && lot_expired(conn, company_id, lot).await?
+            {
+                continue;
             }
             let free = a.quantity - planned_at(conn, ol.id, a.location_id, a.lot_id).await?;
             let quantity = free.min(open);
@@ -1058,13 +1058,13 @@ async fn ship_note(
     for l in lines.iter() {
         let n = l.position;
         let product = tradocraft_products::get_product(&mut *tx, l.product_id).await?;
-        if let Some(lot) = l.lot_id {
-            if lot_expired(&mut tx, user.company_id, lot).await? {
-                return Err(AppError::Validation(format!(
-                    "line {n}: the lot of {} is past its expiry date",
-                    product.code
-                )));
-            }
+        if let Some(lot) = l.lot_id
+            && lot_expired(&mut tx, user.company_id, lot).await?
+        {
+            return Err(AppError::Validation(format!(
+                "line {n}: the lot of {} is past its expiry date",
+                product.code
+            )));
         }
         if product.tracking == "serial" && l.serial_unit_id.is_none() {
             return Err(AppError::Validation(format!(
@@ -1403,12 +1403,12 @@ async fn list_notes(
     Query(p): Query<ListParams>,
 ) -> AppResult<Json<DeliveryPage>> {
     user.require(Permission::DeliveryRead)?;
-    if let Some(s) = &p.status {
-        if !matches!(s.as_str(), "planned" | "shipped" | "cancelled") {
-            return Err(AppError::Validation(
-                "status must be planned, shipped or cancelled".into(),
-            ));
-        }
+    if let Some(s) = &p.status
+        && !matches!(s.as_str(), "planned" | "shipped" | "cancelled")
+    {
+        return Err(AppError::Validation(
+            "status must be planned, shipped or cancelled".into(),
+        ));
     }
     let filter = format!(
         "n.company_id = $1

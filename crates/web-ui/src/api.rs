@@ -818,15 +818,15 @@ impl ApiClient for MockApiClient {
                     ));
                 };
                 let current_version = store.customers[idx].version;
-                if let Some(expected) = req.expected_version {
-                    if expected != current_version {
-                        return Err(mock_http_error(
-                            409,
-                            "conflict",
-                            Some("record_changed"),
-                            "Customer was modified by someone else.",
-                        ));
-                    }
+                if let Some(expected) = req.expected_version
+                    && expected != current_version
+                {
+                    return Err(mock_http_error(
+                        409,
+                        "conflict",
+                        Some("record_changed"),
+                        "Customer was modified by someone else.",
+                    ));
                 }
                 let updated = apply_customer_input(id, current_version + 1, &req);
                 store.customers[idx] = updated.clone();

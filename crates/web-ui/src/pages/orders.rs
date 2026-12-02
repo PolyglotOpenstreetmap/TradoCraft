@@ -411,7 +411,7 @@ pub fn OrdersPage() -> impl IntoView {
                         </div>
                     </div>
 
-                    {move || active_tab_id.get().map(|current_tab_id| {
+                    {move || active_tab_id.get().map(move |current_tab_id| {
                         let tab_id_sv = StoredValue::new(current_tab_id.clone());
                         let tab_id_header = current_tab_id.clone();
                         let tab_id_subtitle = current_tab_id.clone();

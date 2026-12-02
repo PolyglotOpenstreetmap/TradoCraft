@@ -189,10 +189,10 @@ pub fn language_options(ctx: &AppContext, current: Option<&str>) -> Vec<(String,
         .with_untracked(|s| s.as_ref().map(|a| a.me.company.languages.clone()))
         .filter(|l| !l.is_empty())
         .unwrap_or_else(|| LEGACY_LANGUAGES.map(String::from).to_vec());
-    if let Some(c) = current.filter(|c| !c.is_empty()) {
-        if !codes.iter().any(|x| x == c) {
-            codes.push(c.to_string());
-        }
+    if let Some(c) = current.filter(|c| !c.is_empty())
+        && !codes.iter().any(|x| x == c)
+    {
+        codes.push(c.to_string());
     }
     codes
         .into_iter()

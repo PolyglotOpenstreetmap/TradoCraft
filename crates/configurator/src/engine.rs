@@ -257,10 +257,10 @@ impl Evaluation {
     pub fn product_ids(&self) -> Vec<uuid::Uuid> {
         fn walk(lines: &[Line], out: &mut Vec<uuid::Uuid>) {
             for l in lines {
-                if let Some(id) = l.product_id {
-                    if !out.contains(&id) {
-                        out.push(id);
-                    }
+                if let Some(id) = l.product_id
+                    && !out.contains(&id)
+                {
+                    out.push(id);
                 }
                 walk(&l.children, out);
             }
@@ -441,10 +441,10 @@ impl Env for ScopeEnv<'_, '_> {
                             .map(|g| {
                                 let mut m = e.groups[g].values.clone();
                                 m.insert("group_name".into(), Value::Str(e.groups[g].name.clone()));
-                                if let Some(s) = single {
-                                    if let Some(l) = self.table_list(s, Some(g)) {
-                                        m.insert("items".into(), l);
-                                    }
+                                if let Some(s) = single
+                                    && let Some(l) = self.table_list(s, Some(g))
+                                {
+                                    m.insert("items".into(), l);
                                 }
                                 Value::Record(m)
                             })
@@ -839,10 +839,11 @@ impl<'a> Engine<'a> {
                         let mut out: Vec<Value> = Vec::new();
                         if let Some(tab) = self.c.tables.get(t) {
                             for row in &tab.rows {
-                                if let Some(v) = row.get(col) {
-                                    if !v.is_null() && !out.iter().any(|x| x.loose_eq(v)) {
-                                        out.push(v.clone());
-                                    }
+                                if let Some(v) = row.get(col)
+                                    && !v.is_null()
+                                    && !out.iter().any(|x| x.loose_eq(v))
+                                {
+                                    out.push(v.clone());
                                 }
                             }
                         }
@@ -935,10 +936,10 @@ impl<'a> Engine<'a> {
                 };
                 return (v, true);
             }
-            if node.overrides_project {
-                if let Some(v) = e.project.get(&node.name) {
-                    return (v.clone(), true);
-                }
+            if node.overrides_project
+                && let Some(v) = e.project.get(&node.name)
+            {
+                return (v.clone(), true);
             }
             (Value::Null, false)
         };
@@ -1035,43 +1036,42 @@ impl<'a> Engine<'a> {
                             None,
                         );
                     }
-                    if let Some(p) = &f.pattern {
-                        if let Ok(re) = regex::Regex::new(p) {
-                            if !re.is_match(s) {
-                                self.issue(
-                                    Severity::Error,
-                                    "invalid_value",
-                                    format!("{w}{label} does not have the expected form"),
-                                    inst,
-                                    Some(&node.name),
-                                    None,
-                                );
-                            }
-                        }
-                    }
-                }
-                if let Some(opts) = &options {
-                    if !opts.iter().any(|o| o.loose_eq(&value)) {
-                        let msg = if f.field_type == FieldType::Product {
-                            format!("{w}{label}: {} is not an allowed product", value.to_text())
-                        } else {
-                            format!(
-                                "{w}{label}: {} is not one of {}",
-                                value.to_text(),
-                                fmt_list(opts)
-                            )
-                        };
+                    if let Some(p) = &f.pattern
+                        && let Ok(re) = regex::Regex::new(p)
+                        && !re.is_match(s)
+                    {
                         self.issue(
                             Severity::Error,
                             "invalid_value",
-                            msg,
+                            format!("{w}{label} does not have the expected form"),
                             inst,
                             Some(&node.name),
                             None,
                         );
-                        source = ValueSource::Error;
-                        value = Value::Null;
                     }
+                }
+                if let Some(opts) = &options
+                    && !opts.iter().any(|o| o.loose_eq(&value))
+                {
+                    let msg = if f.field_type == FieldType::Product {
+                        format!("{w}{label}: {} is not an allowed product", value.to_text())
+                    } else {
+                        format!(
+                            "{w}{label}: {} is not one of {}",
+                            value.to_text(),
+                            fmt_list(opts)
+                        )
+                    };
+                    self.issue(
+                        Severity::Error,
+                        "invalid_value",
+                        msg,
+                        inst,
+                        Some(&node.name),
+                        None,
+                    );
+                    source = ValueSource::Error;
+                    value = Value::Null;
                 }
             }
         }
@@ -1145,10 +1145,10 @@ impl<'a> Engine<'a> {
                 if let (Value::Dec(_), Value::Int(i)) = (&calculated, &pv) {
                     pv = Value::Dec(Decimal::from(*i));
                 }
-                if let (Value::Dec(_), Value::Str(s)) = (&calculated, &pv) {
-                    if let Some(d) = parse_decimal(s) {
-                        pv = Value::Dec(d);
-                    }
+                if let (Value::Dec(_), Value::Str(s)) = (&calculated, &pv)
+                    && let Some(d) = parse_decimal(s)
+                {
+                    pv = Value::Dec(d);
                 }
                 let changed = pin
                     .calculated
@@ -1546,10 +1546,10 @@ fn merge(lines: Vec<Generated>) -> Vec<Generated> {
             Some((_, m, labels)) => {
                 add_quantities(&mut m.line, &g.line);
                 m.line.trace.sources.extend(g.line.trace.sources);
-                if let Some(l) = g.label {
-                    if !labels.contains(&l) {
-                        labels.push(l);
-                    }
+                if let Some(l) = g.label
+                    && !labels.contains(&l)
+                {
+                    labels.push(l);
                 }
             }
             None => {

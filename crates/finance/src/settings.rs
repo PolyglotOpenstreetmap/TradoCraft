@@ -68,12 +68,12 @@ pub async fn update(
         ("quantity tolerance", input.quantity_tolerance_pct),
         ("price tolerance", input.price_tolerance_pct),
     ] {
-        if let Some(v) = v {
-            if v < Decimal::ZERO || v > Decimal::from(100) || v.scale() > 4 {
-                return Err(AppError::Validation(format!(
-                    "{name} must be between 0 and 100 percent with at most 4 decimals"
-                )));
-            }
+        if let Some(v) = v
+            && (v < Decimal::ZERO || v > Decimal::from(100) || v.scale() > 4)
+        {
+            return Err(AppError::Validation(format!(
+                "{name} must be between 0 and 100 percent with at most 4 decimals"
+            )));
         }
     }
     // Each column is applied against the row as it is now: an absent input keeps the stored

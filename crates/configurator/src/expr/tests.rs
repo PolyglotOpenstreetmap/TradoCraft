@@ -62,10 +62,10 @@ fn env() -> BTreeMap<String, Value> {
     // from_json keeps "0.5" as text; make the kw values decimals.
     if let Some(Value::List(items)) = m.get_mut("items") {
         for it in items {
-            if let Value::Record(r) = it {
-                if let Some(Value::Str(s)) = r.get("kw").cloned() {
-                    r.insert("kw".into(), Value::Dec(s.parse().unwrap()));
-                }
+            if let Value::Record(r) = it
+                && let Some(Value::Str(s)) = r.get("kw").cloned()
+            {
+                r.insert("kw".into(), Value::Dec(s.parse().unwrap()));
             }
         }
     }

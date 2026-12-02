@@ -480,10 +480,10 @@ pub async fn build_in_zone(
         Some("week") => "week",
         Some(_) => return Err(AppError::Validation("group must be day or week".into())),
     };
-    if let Some(c) = &p.category {
-        if !crate::tickets::CATEGORIES.contains(&c.as_str()) {
-            return Err(AppError::Validation("unknown category".into()));
-        }
+    if let Some(c) = &p.category
+        && !crate::tickets::CATEGORIES.contains(&c.as_str())
+    {
+        return Err(AppError::Validation("unknown category".into()));
     }
     let zone: Option<String> = match time_zone {
         Some(z) => Some(z.to_string()),

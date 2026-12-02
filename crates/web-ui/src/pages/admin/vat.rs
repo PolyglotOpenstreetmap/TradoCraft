@@ -211,12 +211,12 @@ pub fn VatSection() -> impl IntoView {
     Effect::new(move |_| {
         let _ = reload.get();
         load_error.set(None);
-        let gen = bump(list_seq);
+        let generation = bump(list_seq);
         spawn_api(
             ctx,
             |c| async move { c.list_vat_rates().await },
             move |res| {
-                if !is_current(list_seq, gen) {
+                if !is_current(list_seq, generation) {
                     return;
                 }
                 match res {
@@ -278,7 +278,7 @@ pub fn VatSection() -> impl IntoView {
             }
         };
         saving.set(true);
-        let gen = editor_gen.get_untracked();
+        let generation = editor_gen.get_untracked();
         spawn_api(
             ctx,
             move |c| async move {
@@ -291,7 +291,7 @@ pub fn VatSection() -> impl IntoView {
                 if !set_alive(saving, false) {
                     return;
                 }
-                let still_open = editor_gen.get_untracked() == gen;
+                let still_open = editor_gen.get_untracked() == generation;
                 match res {
                     Ok(_) => {
                         if still_open {

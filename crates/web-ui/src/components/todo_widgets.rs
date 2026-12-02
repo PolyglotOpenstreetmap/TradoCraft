@@ -49,12 +49,12 @@ pub fn setup_todo_counts_probe(ctx: AppContext) {
             ctx.todo_counts.set(None);
             return;
         }
-        let gen = guard.bump();
+        let generation = guard.bump();
         spawn_api(
             ctx,
             |client| async move { client.todo_counts().await },
             move |res| {
-                if !guard.is_current(gen) {
+                if !guard.is_current(generation) {
                     return;
                 }
                 if let Ok(counts) = res {
@@ -92,7 +92,7 @@ pub fn ObjectTodosButton(
             items.set(Vec::new());
             return;
         }
-        let gen = guard.bump();
+        let generation = guard.bump();
         loading.set(true);
         let params = ListTodosParams {
             done: Some(false),
@@ -104,7 +104,7 @@ pub fn ObjectTodosButton(
             ctx,
             move |client| async move { client.list_todos(&params).await },
             move |res| {
-                if !guard.is_current(gen) {
+                if !guard.is_current(generation) {
                     return;
                 }
                 let _ = set_alive(loading, false);

@@ -84,10 +84,9 @@ pub fn normalize_phone(raw: &str, default_country: &str) -> Option<String> {
             .iter()
             .filter(|(_, code)| digits.starts_with(code))
             .max_by_key(|(_, code)| code.len())
+            && digits[code.len()..].starts_with('0')
         {
-            if digits[code.len()..].starts_with('0') {
-                digits.remove(code.len());
-            }
+            digits.remove(code.len());
         }
     } else {
         let rest = digits.strip_prefix('0')?;
@@ -464,12 +463,12 @@ impl ContactInput {
         check_one_of("address_form", &self.address_form, &ADDRESS_FORMS)?;
         check_one_of("portal_scope", &self.portal_scope, &PORTAL_SCOPES)?;
         let language = self.language.as_deref().map(str::to_lowercase);
-        if let Some(l) = &language {
-            if !is_language(l) {
-                return Err(AppError::Validation(
-                    "language must be an ISO 639-1 language code".to_string(),
-                ));
-            }
+        if let Some(l) = &language
+            && !is_language(l)
+        {
+            return Err(AppError::Validation(
+                "language must be an ISO 639-1 language code".to_string(),
+            ));
         }
         let roles: BTreeSet<String> = self.roles.iter().map(|r| r.trim().to_string()).collect();
         for r in &roles {
@@ -811,10 +810,10 @@ async fn lookup(
         .await?;
     }
     if let Some(email) = email {
-        if let Some(c) = find_by_email(&mut conn, email).await? {
-            if !contacts.iter().any(|x| x.id == c.id) {
-                contacts.push(c);
-            }
+        if let Some(c) = find_by_email(&mut conn, email).await?
+            && !contacts.iter().any(|x| x.id == c.id)
+        {
+            contacts.push(c);
         }
         let by_email: Vec<CustomerMatch> = sqlx::query_as(
             "SELECT id, code, name, language::text AS language, 'email' AS matched_on FROM crm.customers

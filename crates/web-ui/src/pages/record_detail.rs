@@ -202,7 +202,7 @@ pub fn RecordDetailView(
             loaded.set(None);
             return;
         };
-        let gen = guard.bump();
+        let generation = guard.bump();
         loading.set(true);
         error.set(None);
 
@@ -251,7 +251,7 @@ pub fn RecordDetailView(
                 },
             };
 
-            if !guard.is_current(gen) {
+            if !guard.is_current(generation) {
                 return;
             }
             let _ = set_alive(loading, false);

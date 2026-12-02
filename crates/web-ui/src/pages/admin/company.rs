@@ -112,12 +112,12 @@ pub fn CompanySection() -> impl IntoView {
     Effect::new(move |_| {
         let _ = reload.get();
         logo_error.set(None);
-        let gen = bump(logo_seq);
+        let generation = bump(logo_seq);
         spawn_api(
             ctx,
             |c| async move { c.company_logo().await },
             move |res| {
-                if !is_current(logo_seq, gen) {
+                if !is_current(logo_seq, generation) {
                     return;
                 }
                 let previous = logo.try_get_untracked().flatten().flatten();
@@ -259,10 +259,10 @@ pub fn CompanySection() -> impl IntoView {
     let saved = Memo::new(move |_| pending.get().or(company.get()).unwrap_or((true, 5)));
     let settings = Memo::new(move |_| draft.get().unwrap_or_else(|| saved.get()));
     Effect::new(move |_| {
-        if let Some(p) = pending.get() {
-            if company.get() == Some(p) {
-                pending.set(None);
-            }
+        if let Some(p) = pending.get()
+            && company.get() == Some(p)
+        {
+            pending.set(None);
         }
     });
 

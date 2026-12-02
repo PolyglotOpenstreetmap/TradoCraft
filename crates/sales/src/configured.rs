@@ -284,9 +284,9 @@ pub async fn import(
         .as_deref()
         .map(str::trim)
         .filter(|z| !z.is_empty())
+        && zone != customer.price_zone_code
     {
-        if zone != customer.price_zone_code {
-            import_warnings.push(SalesWarning {
+        import_warnings.push(SalesWarning {
                 kind: "price_zone_mismatch".into(),
                 product_code: String::new(),
                 message: format!(
@@ -297,7 +297,6 @@ pub async fn import(
                     "expected": zone, "customer_zone": customer.price_zone_code,
                 }),
             });
-        }
     }
     if input.strict && !import_warnings.is_empty() {
         return Err(AppError::Validation(

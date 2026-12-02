@@ -55,12 +55,12 @@ pub const MAX_REMARK_LEN: usize = 2000;
 pub fn validate_structure(inputs: &[QuotationLineInput]) -> AppResult<()> {
     for (i, l) in inputs.iter().enumerate() {
         let n = i + 1;
-        if let Some(p) = l.parent_position {
-            if p < 1 || p as usize >= n {
-                return Err(AppError::Validation(format!(
-                    "line {n}: parent_position must refer to an earlier line"
-                )));
-            }
+        if let Some(p) = l.parent_position
+            && (p < 1 || p as usize >= n)
+        {
+            return Err(AppError::Validation(format!(
+                "line {n}: parent_position must refer to an earlier line"
+            )));
         }
         if l.section
             .as_deref()
@@ -530,13 +530,13 @@ pub fn validate_vat_override(
             "cannot both set and clear vat_regime_override".into(),
         ));
     }
-    if let Some(ref r) = trimmed {
-        if !tradocraft_core::vat::is_valid_vat_regime(r) {
-            return Err(AppError::Validation(format!(
-                "vat_regime_override must be one of {}",
-                tradocraft_core::vat::VAT_REGIMES.join(", ")
-            )));
-        }
+    if let Some(ref r) = trimmed
+        && !tradocraft_core::vat::is_valid_vat_regime(r)
+    {
+        return Err(AppError::Validation(format!(
+            "vat_regime_override must be one of {}",
+            tradocraft_core::vat::VAT_REGIMES.join(", ")
+        )));
     }
     Ok(trimmed)
 }
@@ -547,12 +547,12 @@ pub fn validate_building_year(year: Option<i32>, clear: Option<bool>) -> AppResu
             "cannot both set and clear building_construction_year".into(),
         ));
     }
-    if let Some(y) = year {
-        if !(800..=2200).contains(&y) {
-            return Err(AppError::Validation(
-                "building_construction_year must be between 800 and 2200".into(),
-            ));
-        }
+    if let Some(y) = year
+        && !(800..=2200).contains(&y)
+    {
+        return Err(AppError::Validation(
+            "building_construction_year must be between 800 and 2200".into(),
+        ));
     }
     Ok(year)
 }
@@ -587,12 +587,12 @@ pub fn validate_input(input: &QuotationInput) -> AppResult<()> {
             "a quotation needs at least one line".into(),
         ));
     }
-    if let Some(days) = input.valid_days {
-        if !(1..=365).contains(&days) {
-            return Err(AppError::Validation(
-                "valid_days must be between 1 and 365".into(),
-            ));
-        }
+    if let Some(days) = input.valid_days
+        && !(1..=365).contains(&days)
+    {
+        return Err(AppError::Validation(
+            "valid_days must be between 1 and 365".into(),
+        ));
     }
     if let Some(p) = &input.purpose {
         validate_purpose(p)?;
@@ -602,13 +602,13 @@ pub fn validate_input(input: &QuotationInput) -> AppResult<()> {
     }
     validate_structure(&input.lines)?;
     for (i, l) in input.lines.iter().enumerate() {
-        if let Some(rate) = l.vat_rate {
-            if rate < Decimal::ZERO || rate >= Decimal::from(100) {
-                return Err(AppError::Validation(format!(
-                    "line {}: vat_rate must be between 0 (inclusive) and 100 (exclusive)",
-                    i + 1
-                )));
-            }
+        if let Some(rate) = l.vat_rate
+            && (rate < Decimal::ZERO || rate >= Decimal::from(100))
+        {
+            return Err(AppError::Validation(format!(
+                "line {}: vat_rate must be between 0 (inclusive) and 100 (exclusive)",
+                i + 1
+            )));
         }
     }
     Ok(())

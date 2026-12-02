@@ -853,10 +853,10 @@ async fn create_activity(
     let mut tx = state.db.begin().await?;
     let kind = open(&mut tx, &user, &kind, id, true).await?;
     // A retry finds its activity before the assignee is checked again.
-    if let Some(client_id) = input.client_id {
-        if let Some(a) = existing_activity(&mut tx, &user, kind, id, client_id).await? {
-            return Ok((StatusCode::OK, Json(a)));
-        }
+    if let Some(client_id) = input.client_id
+        && let Some(a) = existing_activity(&mut tx, &user, kind, id, client_id).await?
+    {
+        return Ok((StatusCode::OK, Json(a)));
     }
     check_assignee(&state, &mut tx, &user, kind, input.assignee_id).await?;
     let aid = new_id();

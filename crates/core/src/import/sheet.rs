@@ -535,10 +535,10 @@ fn convert_ods(
     row: u64,
     col: u64,
 ) -> Result<CellValue, String> {
-    if let Data::String(text) = data {
-        if error_cells.contains(row, col) {
-            return Err(format!("the cell holds the spreadsheet error {text}"));
-        }
+    if let Data::String(text) = data
+        && error_cells.contains(row, col)
+    {
+        return Err(format!("the cell holds the spreadsheet error {text}"));
     }
     convert(data.clone())
 }

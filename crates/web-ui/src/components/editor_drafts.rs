@@ -321,16 +321,15 @@ impl DraftLocation {
     }
 
     async fn delete_submitted(&self, journal: &Journal) -> bool {
-        if let Some(base) = journal.base_revision {
-            if base != journal.draft.revision
-                && self
-                    .client
-                    .delete_editor_draft(self.kind, self.id, base)
-                    .await
-                    .is_err()
-            {
-                return false;
-            }
+        if let Some(base) = journal.base_revision
+            && base != journal.draft.revision
+            && self
+                .client
+                .delete_editor_draft(self.kind, self.id, base)
+                .await
+                .is_err()
+        {
+            return false;
         }
         if self
             .client

@@ -107,11 +107,11 @@ impl AppContext {
         self.tabs.update(|list| {
             let removed_idx = list.iter().position(|t| t.id == id);
             list.retain(|t| t.id != id);
-            if let Some(idx) = removed_idx {
-                if !list.is_empty() {
-                    let pick = idx.min(list.len() - 1);
-                    fallback = Some(list[pick].id.clone());
-                }
+            if let Some(idx) = removed_idx
+                && !list.is_empty()
+            {
+                let pick = idx.min(list.len() - 1);
+                fallback = Some(list[pick].id.clone());
             }
         });
         if self.active_tab.get_untracked().as_deref() == Some(id) {

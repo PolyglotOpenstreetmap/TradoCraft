@@ -112,10 +112,10 @@ pub fn MoveModal(
                 MoveKind::Transfer => "transfer".to_string(),
                 MoveKind::Adjust => String::new(),
             });
-            if let Some(sig) = preset_product {
-                if let Some(p) = sig.get_untracked() {
-                    selected_product.set(Some(p));
-                }
+            if let Some(sig) = preset_product
+                && let Some(p) = sig.get_untracked()
+            {
+                selected_product.set(Some(p));
             }
             let whs = warehouses.get_untracked();
             let first_loc = whs

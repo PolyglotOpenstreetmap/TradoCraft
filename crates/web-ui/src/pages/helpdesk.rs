@@ -1048,7 +1048,7 @@ pub fn HelpdeskPage() -> impl IntoView {
                             </Show>
                         </div>
 
-                        {move || active_tab_id.get().map(|current_tab_id| {
+                        {move || active_tab_id.get().map(move |current_tab_id| {
                             let tab_id_sv = StoredValue::new(current_tab_id.clone());
                             let tab_id_header = current_tab_id.clone();
                             let tab_id_subtitle = current_tab_id.clone();
@@ -2083,13 +2083,11 @@ pub fn HelpdeskPage() -> impl IntoView {
                                                                         .with_value(|tid| read_ticket_tab(&open_tabs, tid, |t| (t.assign_owner.clone(), t.current_ticket().and_then(|tk| tk.owner_name.clone()))));
                                                                     let mut options = teams.with(|list| owner_options(list, team));
                                                                     // Keep the current owner selectable even when they are in no listed team.
-                                                                    if let Some((raw, name)) = current {
-                                                                        if let Ok(id) = Uuid::parse_str(raw.trim()) {
-                                                                            if !options.iter().any(|(oid, _)| *oid == id) {
+                                                                    if let Some((raw, name)) = current
+                                                                        && let Ok(id) = Uuid::parse_str(raw.trim())
+                                                                            && !options.iter().any(|(oid, _)| *oid == id) {
                                                                                 options.push((id, name.unwrap_or_else(|| id.to_string())));
                                                                             }
-                                                                        }
-                                                                    }
                                                                     options.into_iter().map(|(id, name)| view! {
                                                                         <option value=id.to_string()>{name}</option>
                                                                     }).collect_view()

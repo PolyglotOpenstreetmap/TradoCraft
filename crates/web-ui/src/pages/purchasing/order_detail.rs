@@ -120,7 +120,7 @@ pub fn PurchaseOrderDetailPage() -> impl IntoView {
             receipts.set(Vec::new());
             return;
         }
-        let gen = guard.bump();
+        let generation = guard.bump();
         loading.set(true);
         editing.set(false);
         spawn_api(
@@ -131,7 +131,7 @@ pub fn PurchaseOrderDetailPage() -> impl IntoView {
                 Ok::<_, tradocraft_api_client::ApiError>((detail, list))
             },
             move |res| {
-                if !guard.is_current(gen) {
+                if !guard.is_current(generation) {
                     return;
                 }
                 let _ = set_alive(loading, false);
@@ -734,10 +734,10 @@ fn ReceiveGoodsModal(
                     if active_locs.len() == 1 {
                         let (wid, lid) = active_locs[0];
                         let _ = set_alive(location_choice, format!("{wid}|{lid}"));
-                    } else if let Some((wid, lid)) = active_locs.first().copied() {
-                        if location_choice.try_get_untracked().as_deref() == Some("") {
-                            let _ = set_alive(location_choice, format!("{wid}|{lid}"));
-                        }
+                    } else if let Some((wid, lid)) = active_locs.first().copied()
+                        && location_choice.try_get_untracked().as_deref() == Some("")
+                    {
+                        let _ = set_alive(location_choice, format!("{wid}|{lid}"));
                     }
                     let _ = set_alive(warehouses, list);
                 }

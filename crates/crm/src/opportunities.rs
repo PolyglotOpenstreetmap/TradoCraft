@@ -213,12 +213,12 @@ impl OpportunityInput {
                 "cannot both set and clear building_construction_year".into(),
             ));
         }
-        if let Some(year) = self.building_construction_year {
-            if !(800..=2200).contains(&year) {
-                return Err(AppError::Validation(
-                    "building_construction_year must be between 800 and 2200".into(),
-                ));
-            }
+        if let Some(year) = self.building_construction_year
+            && !(800..=2200).contains(&year)
+        {
+            return Err(AppError::Validation(
+                "building_construction_year must be between 800 and 2200".into(),
+            ));
         }
         validate_probability(self.probability)
     }

@@ -222,10 +222,11 @@ impl BlobStore {
         if tokio::fs::try_exists(&tmp_dir).await? {
             let mut rd = tokio::fs::read_dir(&tmp_dir).await?;
             while let Some(entry) = rd.next_entry().await? {
-                if let Ok(meta) = entry.metadata().await {
-                    if meta.is_file() && meta.modified().map(|m| m < cutoff).unwrap_or(false) {
-                        let _ = tokio::fs::remove_file(entry.path()).await;
-                    }
+                if let Ok(meta) = entry.metadata().await
+                    && meta.is_file()
+                    && meta.modified().map(|m| m < cutoff).unwrap_or(false)
+                {
+                    let _ = tokio::fs::remove_file(entry.path()).await;
                 }
             }
         }
@@ -302,7 +303,7 @@ async fn publish_blob(source: &Path, dest: &Path) -> std::io::Result<()> {
     use std::os::windows::ffi::OsStrExt;
 
     #[link(name = "kernel32")]
-    extern "system" {
+    unsafe extern "system" {
         fn MoveFileExW(source: *const u16, dest: *const u16, flags: u32) -> i32;
     }
 

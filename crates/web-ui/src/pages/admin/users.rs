@@ -375,12 +375,12 @@ pub fn UsersSection() -> impl IntoView {
         link_error.set(None);
         providers.set(None);
         link_user.set(Some(u));
-        let gen = bump(link_gen);
+        let generation = bump(link_gen);
         spawn_api(
             ctx,
             |c| async move { c.list_identity_providers().await },
             move |res| {
-                if !is_current(link_gen, gen) {
+                if !is_current(link_gen, generation) {
                     return;
                 }
                 match res {
@@ -410,7 +410,7 @@ pub fn UsersSection() -> impl IntoView {
         };
         let removing = body.subject.is_none();
         linking.set(true);
-        let gen = link_gen.try_get_value().unwrap_or_default();
+        let generation = link_gen.try_get_value().unwrap_or_default();
         spawn_api(
             ctx,
             move |c| async move { c.set_oidc_subject(user.user_id, &body).await },
@@ -418,7 +418,7 @@ pub fn UsersSection() -> impl IntoView {
                 if !set_alive(linking, false) {
                     return;
                 }
-                let still_open = is_current(link_gen, gen);
+                let still_open = is_current(link_gen, generation);
                 match res {
                     Ok(()) => {
                         if still_open {

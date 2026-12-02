@@ -512,13 +512,13 @@ async fn sign_job(
     .bind(user.user_id)
     .execute(&mut *tx)
     .await?;
-    if let Some(Some(old_file)) = old {
-        if old_file != file.id {
-            sqlx::query("DELETE FROM core.files WHERE id = $1")
-                .bind(old_file)
-                .execute(&mut *tx)
-                .await?;
-        }
+    if let Some(Some(old_file)) = old
+        && old_file != file.id
+    {
+        sqlx::query("DELETE FROM core.files WHERE id = $1")
+            .bind(old_file)
+            .execute(&mut *tx)
+            .await?;
     }
     // A replay of the same upload (same file id) changes nothing, so it is not audited twice.
     if old != Some(Some(file.id)) {

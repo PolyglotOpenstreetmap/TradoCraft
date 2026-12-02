@@ -58,10 +58,10 @@ pub fn FavoritesPage() -> impl IntoView {
             },
             move |res| {
                 if let Ok(p) = res {
-                    if new_prod.get_untracked().is_empty() {
-                        if let Some(first) = p.items.first() {
-                            set_alive(new_prod, first.id.to_string());
-                        }
+                    if new_prod.get_untracked().is_empty()
+                        && let Some(first) = p.items.first()
+                    {
+                        set_alive(new_prod, first.id.to_string());
                     }
                     set_alive(products, p.items);
                 }

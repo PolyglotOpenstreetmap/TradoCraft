@@ -611,10 +611,10 @@ fn is_loopback_host(host: &str) -> bool {
     if let Ok(ip) = host.parse::<Ipv4Addr>() {
         return ip.is_loopback();
     }
-    if let Some(inner) = host.strip_prefix('[').and_then(|s| s.strip_suffix(']')) {
-        if let Ok(ip) = inner.parse::<Ipv6Addr>() {
-            return ip.is_loopback();
-        }
+    if let Some(inner) = host.strip_prefix('[').and_then(|s| s.strip_suffix(']'))
+        && let Ok(ip) = inner.parse::<Ipv6Addr>()
+    {
+        return ip.is_loopback();
     }
     false
 }

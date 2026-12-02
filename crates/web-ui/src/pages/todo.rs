@@ -96,10 +96,10 @@ fn build_tree(items: &[TodoItem]) -> Vec<TodoNode> {
         }
     }
     for item in items {
-        if let Some(parent) = item.parent_id {
-            if let Some(node) = roots.iter_mut().find(|n| n.item.id == parent) {
-                node.children.push(item.clone());
-            }
+        if let Some(parent) = item.parent_id
+            && let Some(node) = roots.iter_mut().find(|n| n.item.id == parent)
+        {
+            node.children.push(item.clone());
         }
     }
     roots
@@ -811,11 +811,10 @@ fn ItemRow(
                                         .filter(|user| user.id != owner_id)
                                         .map(|user| (user.id, format!("{} ({})", user.display_name, user.email)))
                                         .collect();
-                                    if let Some(id) = previous_assignee {
-                                        if !options.iter().any(|(user_id, _)| *user_id == id) {
+                                    if let Some(id) = previous_assignee
+                                        && !options.iter().any(|(user_id, _)| *user_id == id) {
                                             options.push((id, assignee_label.get_value()));
                                         }
-                                    }
                                     options.into_iter().map(|(id, name)| {
                                         let value = id.to_string();
                                         let selected = value.clone();

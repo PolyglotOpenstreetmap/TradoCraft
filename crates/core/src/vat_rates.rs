@@ -149,20 +149,21 @@ pub fn resolve_rate_from_rules(
         _ => find_cat("standard").unwrap_or(Decimal::ZERO),
     };
 
-    if ctx.purpose == Some("installation") && ctx.category != "zero" {
-        if let Some(year) = ctx.building_construction_year {
-            let age = (ctx.as_of.year() - year).max(0);
-            if let Some(rule) = active
-                .iter()
-                .filter(|r| {
-                    r.category == "construction"
-                        && r.min_building_age_years
-                            .is_some_and(|min_age| age >= min_age)
-                })
-                .max_by_key(|r| (r.min_building_age_years.unwrap_or(0), r.start_date))
-            {
-                return rule.rate.min(base_rate);
-            }
+    if ctx.purpose == Some("installation")
+        && ctx.category != "zero"
+        && let Some(year) = ctx.building_construction_year
+    {
+        let age = (ctx.as_of.year() - year).max(0);
+        if let Some(rule) = active
+            .iter()
+            .filter(|r| {
+                r.category == "construction"
+                    && r.min_building_age_years
+                        .is_some_and(|min_age| age >= min_age)
+            })
+            .max_by_key(|r| (r.min_building_age_years.unwrap_or(0), r.start_date))
+        {
+            return rule.rate.min(base_rate);
         }
     }
 
@@ -294,12 +295,12 @@ fn validate_input(
         ));
     }
     let start_date = input.start_date.unwrap_or(default_start);
-    if let Some(end_date) = input.end_date {
-        if end_date < start_date {
-            return Err(AppError::Validation(
-                "end_date must be on or after start_date".into(),
-            ));
-        }
+    if let Some(end_date) = input.end_date
+        && end_date < start_date
+    {
+        return Err(AppError::Validation(
+            "end_date must be on or after start_date".into(),
+        ));
     }
     Ok(NormalizedInput {
         country_code,

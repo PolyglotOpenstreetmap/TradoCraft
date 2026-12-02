@@ -391,10 +391,10 @@ async fn list_shipping_requests(
     Query(p): Query<ListParams>,
 ) -> AppResult<Json<Vec<ShippingRequest>>> {
     user.require(Permission::ShippingManage)?;
-    if let Some(s) = &p.status {
-        if !["open", "requested", "quoted", "cancelled"].contains(&s.as_str()) {
-            return Err(AppError::Validation(format!("unknown status {s}")));
-        }
+    if let Some(s) = &p.status
+        && !["open", "requested", "quoted", "cancelled"].contains(&s.as_str())
+    {
+        return Err(AppError::Validation(format!("unknown status {s}")));
     }
     Ok(Json(
         sqlx::query_as(sqlx::AssertSqlSafe(format!(

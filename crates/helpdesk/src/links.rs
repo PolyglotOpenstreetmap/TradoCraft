@@ -530,13 +530,13 @@ async fn bundle_update(
         }
         _ => {}
     }
-    if let Some(s) = &input.status {
-        if !STATUSES.contains(&s.as_str()) {
-            return Err(AppError::Validation(format!(
-                "status must be one of {}",
-                STATUSES.join(", ")
-            )));
-        }
+    if let Some(s) = &input.status
+        && !STATUSES.contains(&s.as_str())
+    {
+        return Err(AppError::Validation(format!(
+            "status must be one of {}",
+            STATUSES.join(", ")
+        )));
     }
     let mut conn = state.db.acquire().await?;
     let parent = load_ticket(&mut conn, user.company_id, id).await?;

@@ -512,10 +512,9 @@ async fn fetch_provider_inner(settings: &IdpSettings, issuer: &str) -> Result<Fe
         if let (Some(kid), Ok(jwk)) = (
             kid,
             serde_json::from_value::<jsonwebtoken::jwk::Jwk>(k.clone()),
-        ) {
-            if let Ok(key) = DecodingKey::from_jwk(&jwk) {
-                fetched.keys.insert(kid, key);
-            }
+        ) && let Ok(key) = DecodingKey::from_jwk(&jwk)
+        {
+            fetched.keys.insert(kid, key);
         }
     }
     Ok(fetched)
@@ -888,10 +887,10 @@ pub fn spawn_reload(auth: Arc<crate::auth::AuthConfig>, db: PgPool, every: Durat
     tokio::spawn(async move {
         loop {
             tokio::time::sleep(every).await;
-            if let crate::auth::AuthConfig::Oidc(p) = auth.as_ref() {
-                if let Err(e) = p.reload(&db).await {
-                    tracing::warn!(error = %e, "reloading identity providers failed");
-                }
+            if let crate::auth::AuthConfig::Oidc(p) = auth.as_ref()
+                && let Err(e) = p.reload(&db).await
+            {
+                tracing::warn!(error = %e, "reloading identity providers failed");
             }
         }
     });
