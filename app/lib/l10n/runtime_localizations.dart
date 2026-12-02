@@ -475,6 +475,25 @@ class RuntimeAppLocalizations extends AppLocalizations {
   String get codeNameRequired => _m('codeNameRequired', const {}) ?? this.base.codeNameRequired;
 
   @override
+  String get incomingCallNoOpenTickets => _m('incomingCallNoOpenTickets', const {}) ?? this.base.incomingCallNoOpenTickets;
+
+  @override
+  String get incomingCallNoneOfThese => _m('incomingCallNoneOfThese', const {}) ?? this.base.incomingCallNoneOfThese;
+
+  @override
+  String get incomingCallOpenTickets => _m('incomingCallOpenTickets', const {}) ?? this.base.incomingCallOpenTickets;
+
+  @override
+  String get incomingCallShared => _m('incomingCallShared', const {}) ?? this.base.incomingCallShared;
+
+  @override
+  String incomingCallStatusLine(String status, String date) =>
+      _m('incomingCallStatusLine', {'status': status, 'date': date}) ?? this.base.incomingCallStatusLine(status, date);
+
+  @override
+  String get incomingCallSwitchAccount => _m('incomingCallSwitchAccount', const {}) ?? this.base.incomingCallSwitchAccount;
+
+  @override
   String get poLineVatInvalid => _m('poLineVatInvalid', const {}) ?? this.base.poLineVatInvalid;
 
   @override
@@ -11435,6 +11454,12 @@ const runtimeMessageKeys = <String>[
   'closuresShowPast',
   'code',
   'codeNameRequired',
+  'incomingCallNoOpenTickets',
+  'incomingCallNoneOfThese',
+  'incomingCallOpenTickets',
+  'incomingCallShared',
+  'incomingCallStatusLine',
+  'incomingCallSwitchAccount',
   'poLineVatInvalid',
   'codeNameVatRequired',
   'completeJob',

@@ -196,6 +196,18 @@
   "closuresShowPast": "Show past closures",
   "code": "Code",
   "codeNameRequired": "Code and name are required.",
+  "incomingCallNoOpenTickets": "No open tickets for this person.",
+  "incomingCallNoneOfThese": "None of these",
+  "incomingCallOpenTickets": "Open tickets",
+  "incomingCallShared": "Several people share this number. Who is calling?",
+  "incomingCallStatusLine": "{status} · updated {date}",
+  "@incomingCallStatusLine": {
+    "placeholders": {
+      "status": {"type": "String"},
+      "date": {"type": "String"}
+    }
+  },
+  "incomingCallSwitchAccount": "Switch account",
   "poLineVatInvalid": "VAT rate must be between 0 and 100.",
   "codeNameVatRequired": "Code, name and VAT rate are required.",
   "completeJob": "Complete job",

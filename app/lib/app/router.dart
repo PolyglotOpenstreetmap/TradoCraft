@@ -22,6 +22,7 @@ import '../features/helpdesk/answers_page.dart';
 import '../features/helpdesk/automation_page.dart';
 import '../features/helpdesk/calendar_page.dart';
 import '../features/helpdesk/helpdesk_settings_page.dart';
+import '../features/helpdesk/incoming_call_page.dart';
 import '../features/helpdesk/reports_page.dart';
 import '../features/reports/report_builder_page.dart';
 import '../features/reports/report_schedules_page.dart';
@@ -57,6 +58,7 @@ import '../features/repairs/departments_page.dart';
 import '../features/repairs/repairs_page.dart';
 import '../features/quotations/quotations_page.dart';
 import '../features/tutorial/chapter_map_page.dart';
+import 'return_to.dart';
 import 'session.dart';
 import '../features/field/offline/offline_ui.dart' show OfflineSyncHost;
 import 'shell.dart';
@@ -75,11 +77,19 @@ final routerProvider = Provider<GoRouter>((ref) {
     initialLocation: '/quotations',
     refreshListenable: signedIn,
     redirect: (context, state) {
-      final atLogin =
-          state.matchedLocation == '/login' ||
-          state.matchedLocation == '/setup';
-      if (!signedIn.value) return atLogin ? null : '/login';
-      return atLogin ? '/quotations' : null;
+      final atLogin = state.matchedLocation == '/login';
+      final atSetup = state.matchedLocation == '/setup';
+      // Signed out: sign in first and come back to where the link pointed (for example a call
+      // pop opened by the phone system).
+      if (!signedIn.value) {
+        return atLogin || atSetup
+            ? null
+            : loginLocationReturningTo(state.uri.toString());
+      }
+      if (atLogin) {
+        return safeNext(state.uri.queryParameters['next']) ?? defaultLocation;
+      }
+      return atSetup ? defaultLocation : null;
     },
     routes: [
       GoRoute(path: '/login', builder: (_, _) => const LoginPage()),
@@ -141,6 +151,14 @@ final routerProvider = Provider<GoRouter>((ref) {
             ),
           ),
           GoRoute(path: '/helpdesk', builder: (_, _) => const TicketsPage()),
+          // Opened by a phone system with the caller's number; before `/helpdesk/:id`.
+          GoRoute(
+            path: '/helpdesk/incoming-call',
+            builder: (_, s) => IncomingCallPage(
+              key: ValueKey(s.uri.queryParameters['phoneNumber']),
+              phoneNumber: s.uri.queryParameters['phoneNumber'] ?? '',
+            ),
+          ),
           GoRoute(
             path: '/helpdesk/answers',
             builder: (_, _) => const AnswersPage(),
