@@ -37,3 +37,19 @@ String loginLocationReturningTo(String location) {
 /// The incoming-call location for [phone], with the number encoded so a leading `+` survives.
 String incomingCallLocation(String phone) =>
     '/helpdesk/incoming-call?phoneNumber=${Uri.encodeQueryComponent(phone)}';
+
+/// The caller's number from the `phoneNumber` query value.
+///
+/// A phone system may put the number into the link unencoded (`?phoneNumber=+32478000044`). A
+/// query string reads a literal `+` as a space, so the leading `+` of an international number
+/// arrives as a space. A phone number never starts with a space, so a leading space before a digit
+/// 1-9 is that `+` (a country code never starts with 0), and is put back. Without it the server
+/// cannot tell `+32...` from a national number.
+String callerNumber(String? raw) {
+  final value = raw ?? '';
+  final trimmed = value.trim();
+  if (value.startsWith(' ') && RegExp(r'^[1-9]').hasMatch(trimmed)) {
+    return '+$trimmed';
+  }
+  return trimmed;
+}

@@ -41,6 +41,22 @@ pub fn encode_component(value: &str) -> String {
     out
 }
 
+/// The caller's number from the `phoneNumber` query value.
+///
+/// A phone system may put the number into the link unencoded (`?phoneNumber=+32478000044`). A
+/// query string reads a literal `+` as a space, so the leading `+` of an international number
+/// arrives as a space. A phone number never starts with a space, so a leading space before a digit
+/// 1-9 is that `+` (a country code never starts with 0), and is put back. Without it the server
+/// cannot tell `+32...` from a national number.
+pub fn caller_number(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if raw.starts_with(' ') && trimmed.starts_with(|c: char| ('1'..='9').contains(&c)) {
+        format!("+{trimmed}")
+    } else {
+        trimmed.to_string()
+    }
+}
+
 /// The incoming-call page path for `phone`, with the number encoded (a leading `+` must not turn
 /// into a space).
 pub fn incoming_call_path(phone: &str) -> String {
@@ -86,6 +102,17 @@ mod tests {
         for bad in ["/login", "/login?next=/home", "/setup", "/login/"] {
             assert_eq!(sanitize_next(bad), None, "{bad:?}");
         }
+    }
+
+    #[test]
+    fn an_unencoded_plus_read_as_a_space_is_put_back() {
+        assert_eq!(caller_number(" 32478000044"), "+32478000044");
+        assert_eq!(caller_number(" 32 478 00 00 44 "), "+32 478 00 00 44");
+        assert_eq!(caller_number("+32478000044"), "+32478000044");
+        // A national number starts with 0 and is left alone.
+        assert_eq!(caller_number(" 0478 00 00 44"), "0478 00 00 44");
+        assert_eq!(caller_number("anonymous"), "anonymous");
+        assert_eq!(caller_number(""), "");
     }
 
     #[test]

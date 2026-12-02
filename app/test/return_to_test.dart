@@ -55,4 +55,20 @@ void main() {
       expect(loginLocationReturningTo('//evil.example'), '/login');
     });
   });
+
+  group('callerNumber', () {
+    test('puts back a plus that a query string read as a space', () {
+      // Dart decodes a literal + in a query as a space, as a browser does.
+      final uri = Uri.parse('/helpdesk/incoming-call?phoneNumber=+32478000044');
+      expect(uri.queryParameters['phoneNumber'], ' 32478000044');
+      expect(callerNumber(uri.queryParameters['phoneNumber']), '+32478000044');
+    });
+
+    test('leaves everything else alone', () {
+      expect(callerNumber('+32478000044'), '+32478000044');
+      expect(callerNumber(' 0478 00 00 44'), '0478 00 00 44');
+      expect(callerNumber('anonymous'), 'anonymous');
+      expect(callerNumber(null), '');
+    });
+  });
 }

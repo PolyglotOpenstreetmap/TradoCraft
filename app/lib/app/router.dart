@@ -154,10 +154,10 @@ final routerProvider = Provider<GoRouter>((ref) {
           // Opened by a phone system with the caller's number; before `/helpdesk/:id`.
           GoRoute(
             path: '/helpdesk/incoming-call',
-            builder: (_, s) => IncomingCallPage(
-              key: ValueKey(s.uri.queryParameters['phoneNumber']),
-              phoneNumber: s.uri.queryParameters['phoneNumber'] ?? '',
-            ),
+            builder: (_, s) {
+              final phone = callerNumber(s.uri.queryParameters['phoneNumber']);
+              return IncomingCallPage(key: ValueKey(phone), phoneNumber: phone);
+            },
           ),
           GoRoute(
             path: '/helpdesk/answers',

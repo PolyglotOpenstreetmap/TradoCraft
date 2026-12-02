@@ -58,7 +58,7 @@ pub fn IncomingCallPage() -> impl IntoView {
     let query = use_query_map();
 
     let phone = Memo::new(move |_| {
-        query.with(|q| q.get("phoneNumber").unwrap_or_default().trim().to_string())
+        query.with(|q| crate::return_to::caller_number(&q.get("phoneNumber").unwrap_or_default()))
     });
     let signed_in = Memo::new(move |_| ctx.session.with(Option::is_some));
 

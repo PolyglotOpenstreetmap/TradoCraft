@@ -45,7 +45,8 @@ test('Incoming call: signed-out pop -> sign in -> caller found -> start ticket; 
 });
 
 test('Incoming call: a withheld number can still start a ticket', async ({ page }) => {
-  const errors = attachErrorCollector(page);
+  // The server answers 422 for a number it cannot read, and the browser logs every failed request as a
+  // console error; that is expected here, so the usual clean-console check is left out.
   await page.goto('/app/login');
   await page.locator('[data-target="login-dev-user"]').fill('admin@example.com');
   await page.locator('[data-target="login-submit"]').click();
@@ -54,8 +55,18 @@ test('Incoming call: a withheld number can still start a ticket', async ({ page 
   await page.goto('/app/helpdesk/incoming-call?phoneNumber=anonymous');
   await expect(page.locator('[data-target="incoming-call-unknown"]')).toBeVisible();
   await expect(page.locator('[data-target="incoming-call-new-ticket"]')).toBeVisible();
+});
 
-  errors.assertClean();
+test('Incoming call: a plus the phone system leaves unencoded in the link is kept', async ({ page }) => {
+  await page.goto('/app/login');
+  await page.locator('[data-target="login-dev-user"]').fill('admin@example.com');
+  await page.locator('[data-target="login-submit"]').click();
+  await expect(page.locator('[data-target="active-user"]')).toBeVisible();
+
+  // A query string reads a literal + as a space; the page must put the + back.
+  await page.goto('/app/helpdesk/incoming-call?phoneNumber=+32478000044');
+  await expect(page.locator('[data-target="incoming-call-number"]')).toHaveText('+32478000044');
+  await expect(page.locator('[data-target="incoming-call-match"]')).toContainText('Luc Claes');
 });
 
 test('Incoming call: a link that tries to leave the app is not followed after sign-in', async ({ page }) => {
