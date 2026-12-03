@@ -407,6 +407,7 @@ pub(crate) fn entity_label(key: &str) -> &str {
         "contacts" => "Contacts",
         "suppliers" => "Suppliers",
         "products" => "Products",
+        "stock_opening_balances" => "Stock opening balances",
         other => other,
     }
 }

@@ -4560,6 +4560,7 @@ dependencies = [
  "tracing",
  "tradocraft-core",
  "tradocraft-crm",
+ "tradocraft-inventory",
  "tradocraft-products",
  "tradocraft-purchasing",
  "utoipa",

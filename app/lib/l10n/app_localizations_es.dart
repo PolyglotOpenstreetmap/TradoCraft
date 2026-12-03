@@ -9537,6 +9537,9 @@ class AppLocalizationsEs extends AppLocalizations {
       'Líneas de lista de precios (posiciones y títulos de grupo)';
 
   @override
+  String get impEntityStockOpeningBalances => 'Saldos iniciales de inventario';
+
+  @override
   String get impExtRefsHint =>
       'Este tipo de registro guarda los identificadores de otro sistema: asigne el identificador antiguo a external_id y dé a external_source un valor fijo que nombre el sistema (por ejemplo legacy). Las importaciones posteriores solo encuentran los registros por estos identificadores si Emparejar filas por está en Identificador externo.';
 

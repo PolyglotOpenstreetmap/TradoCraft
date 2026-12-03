@@ -16860,6 +16860,12 @@ abstract class AppLocalizations {
   /// **'Price list items (positions and group titles)'**
   String get impEntityPriceListItems;
 
+  /// No description provided for @impEntityStockOpeningBalances.
+  ///
+  /// In en, this message translates to:
+  /// **'Stock opening balances'**
+  String get impEntityStockOpeningBalances;
+
   /// No description provided for @impExtRefsHint.
   ///
   /// In en, this message translates to:

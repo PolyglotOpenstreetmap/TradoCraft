@@ -8,6 +8,7 @@
 pub mod counts;
 pub mod ledger;
 pub mod moves;
+pub mod opening_balances;
 pub mod reservations;
 pub mod setup;
 pub mod stock;

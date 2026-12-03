@@ -688,3 +688,77 @@ async fn supplier_import_matches_code_and_checks_terms(db: PgPool) {
             .unwrap();
     assert_eq!(stored, 60);
 }
+
+#[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
+async fn stock_opening_balances_preview_post_and_retry(db: PgPool) {
+    let app = setup(db.clone()).await;
+    let (status, warehouse) = call(
+        &app,
+        ADMIN,
+        Method::POST,
+        "/api/v1/inventory/warehouses",
+        Some(json!({"code": "WH1", "name": "Opening stock warehouse"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{warehouse}");
+    let location = warehouse["locations"][0]["id"].as_str().unwrap();
+    let location = uuid::Uuid::parse_str(location).unwrap();
+    let product: String = sqlx::query_scalar(
+        "SELECT code FROM products.products WHERE id = '00000000-0000-7000-8000-000000000307'",
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    let entity = "stock_opening_balances";
+    let header = "product_code,warehouse_code,location_code,quantity";
+    let csv = format!("{header}\n{product},WH1,MAIN,12.5\n");
+    let invalid = format!("{csv}{product},WH1,MISSING,1\n");
+
+    let preview = run(&app, entity, &csv, Value::Null, true).await;
+    assert_eq!(counts(&preview), (1, 0, 0));
+    assert!(errors(&preview).is_empty());
+    let rejected = run(&app, entity, &invalid, Value::Null, false).await;
+    assert!(has_error(&rejected, 3, "location_code", "active internal"));
+    let before: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM inventory.stock_moves WHERE to_location_id = $1")
+            .bind(location)
+            .fetch_one(&db)
+            .await
+            .unwrap();
+    assert_eq!(before, 0);
+
+    let applied = run(&app, entity, &csv, Value::Null, false).await;
+    assert!(errors(&applied).is_empty());
+    assert_eq!(counts(&applied), (1, 0, 0));
+    let repeated = run(&app, entity, &csv, Value::Null, false).await;
+    assert_eq!(counts(&repeated), (0, 0, 1));
+    let changed = run(&app, entity, &csv.replace("12.5", "13"), Value::Null, false).await;
+    assert!(has_error(&changed, 2, "quantity", "already been posted"));
+
+    let moves: Vec<(String, String, String)> = sqlx::query_as(
+        "SELECT kind, reason, quantity::text FROM inventory.stock_moves WHERE to_location_id = $1",
+    )
+    .bind(location)
+    .fetch_all(&db)
+    .await
+    .unwrap();
+    assert_eq!(
+        moves,
+        vec![(
+            "adjustment".into(),
+            "opening_balance".into(),
+            "12.5000".into()
+        )]
+    );
+    let balance: String = sqlx::query_scalar(
+        "SELECT quantity::text FROM inventory.stock_balances WHERE location_id = $1",
+    )
+    .bind(location)
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert_eq!(balance, "12.5000");
+    assert!(export(&app, entity)
+        .await
+        .contains(&format!("{product},WH1,MAIN,12.5")));
+}

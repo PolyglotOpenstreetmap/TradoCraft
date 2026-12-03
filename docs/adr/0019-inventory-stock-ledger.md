@@ -46,7 +46,7 @@ tables below are explicit. The crate is `crates/inventory`, schema `inventory`, 
   (`receipt | issue | transfer | adjustment`), `reason` (text, validated in code so later modules
   add reasons without a migration: `manual_receipt`, `purchase_receipt`, `production_output`,
   `return`, `shipment`, `consumption`, `repair_use`, `scrap`, `transfer`, `van_replenishment`,
-  `count`, `correction`, `reversal`), `reference_type` + `reference_id` (the source document: a
+  `count`, `correction`, `opening_balance`, `reversal`), `reference_type` + `reference_id` (the source document: a
   count, later a purchase receipt, delivery or production order), `note`, `entered_quantity` +
   `entered_uom` (what the user typed, for display), `unit_cost` + `currency` (see *Cost on moves*),
   `reversed_of`, `occurred_at`, `created_by`, `created_at`.
@@ -84,6 +84,19 @@ reference, entered quantity and unit, and the cost when one was given) returns t
 `200`; the same id with different content is a `409` naming the id. A concurrent retry that loses the
 race (`INSERT ... ON CONFLICT (id) DO NOTHING`) re-reads the winner and takes the same path. Reversals
 take their own client id.
+
+### Opening-balance import
+
+The shared importer (ADR 0067) previews and posts opening quantities for active untracked stock
+products in active internal locations. An inventory administrator identifies each row by product,
+warehouse and location code. Quantity is in the stock unit and must be positive. The ledger posts
+an `opening_balance` adjustment from the company's virtual adjustment location only if the
+destination balance is zero when it writes. The import commits the moves, balances and audit
+events in one transaction.
+
+A partial unique index allows one opening balance for each company, product and destination.
+Rerunning the same quantity leaves the ledger unchanged. Corrections use ordinary stock movements,
+and the opening-balance export shows the original posted quantities.
 
 ### Units of measure
 * `inventory.uoms` (master data, no company): `code`, `name`, `category`
