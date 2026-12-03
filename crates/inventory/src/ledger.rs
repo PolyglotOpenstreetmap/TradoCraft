@@ -144,6 +144,8 @@ pub struct NewMove {
     pub reversed_of: Option<Uuid>,
     /// Issues and transfers may not take stock that is reserved for orders.
     pub respect_reservations: bool,
+    /// Opening balances may only be posted into a balance with zero stock.
+    pub(crate) require_empty_destination: bool,
     /// Cost per stock unit booked by the caller (purchasing: the price paid). When absent the
     /// standard cost of the product is used, in the currency of the company.
     pub unit_cost: Option<Decimal>,
@@ -189,6 +191,7 @@ impl NewMove {
             entered: None,
             reversed_of: None,
             respect_reservations: false,
+            require_empty_destination: false,
             unit_cost: None,
             currency: None,
             inherit_cost: false,
@@ -663,11 +666,13 @@ async fn apply_balance(
                 .await?;
         }
     } else {
-        sqlx::query(
+        let require_empty = m.require_empty_destination && location_id == m.to_location_id;
+        let result = sqlx::query(
             "INSERT INTO inventory.stock_balances (company_id, product_id, location_id, lot_id, quantity, allow_negative)
              VALUES ($1, $2, $3, $4, $5, $6)
              ON CONFLICT (company_id, product_id, location_id, (COALESCE(lot_id, '00000000-0000-0000-0000-000000000000'::uuid)))
-             DO UPDATE SET quantity = inventory.stock_balances.quantity + EXCLUDED.quantity, updated_at = now()",
+             DO UPDATE SET quantity = inventory.stock_balances.quantity + EXCLUDED.quantity, updated_at = now()
+             WHERE NOT $7 OR inventory.stock_balances.quantity = 0",
         )
         .bind(m.company_id)
         .bind(m.product_id)
@@ -675,8 +680,15 @@ async fn apply_balance(
         .bind(m.lot_id)
         .bind(delta)
         .bind(!internal)
+        .bind(require_empty)
         .execute(conn)
         .await?;
+        if result.rows_affected() == 0 {
+            return Err(AppError::Conflict(format!(
+                "stock of {} at {label} changed during the opening balance import",
+                product.code
+            )));
+        }
     }
     Ok(())
 }

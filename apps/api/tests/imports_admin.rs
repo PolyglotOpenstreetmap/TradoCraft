@@ -182,7 +182,8 @@ async fn running_a_job_also_needs_the_write_permission_of_the_entity(db: PgPool)
             "zone_prices",
             "price_list_items",
             "contacts",
-            "suppliers"
+            "suppliers",
+            "stock_opening_balances"
         ]
     );
     let customers_desc = &list[0];
@@ -209,7 +210,13 @@ async fn running_a_job_also_needs_the_write_permission_of_the_entity(db: PgPool)
         .collect();
     assert_eq!(
         keys,
-        ["products", "zone_prices", "price_list_items", "suppliers"]
+        [
+            "products",
+            "zone_prices",
+            "price_list_items",
+            "suppliers",
+            "stock_opening_balances"
+        ]
     );
     let (status, body) = start(
         &app,

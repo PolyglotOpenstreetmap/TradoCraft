@@ -5,7 +5,24 @@ and open-source ERPs (helpdesk, knowledge base, field service, planning, MRP) fo
 service company. Statutory accounting stays in the accounting package ([ADR 0008](adr/0008-accounting-stays-external.md)).
 Module overview: [ARCHITECTURE.md](ARCHITECTURE.md).
 
+## Next work as of 2026-12-03
+
+The [changelog](../CHANGELOG.md) records v0.5.1 on December 1. Contact and supplier imports
+and report sources for products, current stock and Helpdesk tickets have since merged
+(PRs #220–#222).
+
+1. **Stock opening-balance imports (D10), in progress.** The initial implementation handles
+   positive quantities in the stock unit for active, untracked products at active internal
+   locations with zero stock.
+   The shared import wizard takes `product_code,warehouse_code,location_code,quantity` and
+   posts adjustments through the stock ledger. An identical rerun leaves stock unchanged.
+   Use a stock adjustment to correct a posted opening balance. Lot and serial support remains open.
+2. **Helpdesk SLA notices from templates (A6b)** and **two-factor authentication (D9)** remain
+   open. Their order has yet to be set.
+
 ## Leptos release gate for v0.4.0
+
+Historical release record.
 
 Hold v0.4.0 until all four workflows pass in the packaged Leptos web frontend at `/app/`.
 Flutter remains available for the rest of the application. Full Flutter feature parity is outside
@@ -80,9 +97,9 @@ The existing [Leptos Helpdesk](../crates/web-ui/src/pages/helpdesk.rs) and
 | D5 Accent-insensitive search | Done for customers, contacts, suppliers and products, [ADR 0057](adr/0057-accent-insensitive-search.md); the other lists follow |
 | D6 Audit log viewer | Done, [ADR 0059](adr/0059-audit-trail-viewer.md); field-level changes are recorded for customers and suppliers, other modules adopt `audit::Changes` |
 | D7 Restrict CORS to configured origins | Done, [ADR 0050](adr/0050-portal-surface.md) |
-| D8 Draft autosave | Open |
+| D8 Draft autosave | Leptos draft autosave shipped in v0.5.0. |
 | D9 Two-factor authentication | Open |
-| D10 Data import framework (CSV, XLSX, ODS, Parquet) | Done for the shared importer, CSV/XLSX/ODS readers, XLSX/ODS export, admin screen and background jobs, [ADR 0067](adr/0067-data-import-framework.md); Parquet and further entities (contacts, suppliers, stock opening balances, quotations, orders, tickets) follow |
+| D10 Data import framework (CSV, XLSX, ODS, Parquet) | Done for the shared importer, CSV/XLSX/ODS readers, XLSX/ODS export, admin screen and background jobs, [ADR 0067](adr/0067-data-import-framework.md); Contact and supplier imports merged (PR #220). Stock opening balances are in progress. Parquet, quotations, orders and tickets remain open |
 | P1 Price lists (zones, chapters, export profiles, PDF and Excel) | Done (PRs #95, #97), [ADR 0074](adr/0074-price-lists.md); never run in a real app (see the release checklist) |
 | P2 Site baseline and product suitability | **Deferred from the first release**, [ADR 0068](adr/0068-site-baseline-and-product-suitability.md) (still Proposed). Baseline, matching, tower configurator import and quotation picker suitability are implemented. The quote can open its linked baseline directly. An end-to-end test remains open. |
 | U1 Shared UI framework (theme tokens and dark mode, repository layer, app switcher and breadcrumbs, global search and notifications, generic list view, server-side sort, filters, facets and saved favourites, group-by, generic form view, kanban, chatter) | In progress. Done and merged: phases 0 to 3 ([ADR 0077](adr/0077-ui-theme-tokens-and-dark-mode.md) to [ADR 0085](adr/0085-generic-form-view.md), including list group-by, [ADR 0089](adr/0089-list-group-by.md)); the generic list view now serves orders, tickets, products and suppliers as well, and the generic form view customers, quotations, orders, products and suppliers (PRs #109 to #113, #119, #123, #159). The invoice line editor and smart buttons on quotations and orders exist. Phase 4, chatter, followers and activities ([ADR 0086](adr/0086-generic-chatter-and-activities.md), accepted, on customers, quotations, orders and opportunities; PR #124): backend, panel, file attachments on notes, field-level messages, assignment mail, live updates and clean-up are done. Phase 5, kanban: the generic board and the opportunity pipeline ([ADR 0087](adr/0087-generic-kanban-view.md), PR #125) and tickets on the board ([ADR 0088](adr/0088-tickets-on-the-kanban-board.md), PR #126) are done. Open: the ticket record screen on the generic form view, a one2many line editor beyond invoices, the calendar view, live updates of the board, team, tag and SLA filters on the ticket board, attachments on activities, messages for quotation and order line changes. |
@@ -96,6 +113,8 @@ The existing [Leptos Helpdesk](../crates/web-ui/src/pages/helpdesk.rs) and
 | M1 MCP pilot (`apps/mcp`: delegated, read-only `get_order` over Streamable HTTP with OAuth, same company boundary and permission as the staff API) | Done as a pilot (PR #115, [README](../apps/mcp/README.md)); [ADR 0094](adr/0094-mcp-pilot.md), no further tools planned |
 
 ## First release checklist
+
+Historical checklist. See the [changelog](../CHANGELOG.md) for subsequent releases.
 
 v0.2.0 and v0.3.0 are tagged and published by `.github/workflows/release.yml` (Docker images, Windows
 artifacts, checksums, a portable Windows demo). Versions are `0.3.0` across Cargo, OpenAPI, the Flutter app and
@@ -164,7 +183,7 @@ roadmap, against the current code.
 - Remote branches were pruned on 2026-11-26; four unmerged ones remain to review (`claude/trusting-dirac-n4w811`, `feat/product-media`, `fix/duplicate-migration-version`, `fix/logo-wordmark`).
 - No Dependabot PRs are pending; note the deferred `swagger-parser-2` migration (PR #94).
 
-**After the first release**: A6b, D8, D9, and security findings
+**First-release follow-ups**: A6b, D9, and security findings
 #8 to #17.
 
 ## Sequencing
@@ -358,16 +377,7 @@ production.
   origins or `PORTAL_ALLOWED_ORIGINS`.
 
 **D8 Draft autosave** (small-medium)
-- A long text (ticket reply, internal note, knowledge base article, quotation remark) is saved as a
-  server-side draft every few seconds and on leaving the screen, per user and record, so a closed
-  tab, a crash or a lost connection loses nothing. The draft is offered again on return and removed
-  once the relevant action succeeds: a send for a reply or note, a save for a quotation remark, a
-  save or publish for a knowledge base article.
-- Between two server saves the app also keeps the text in a local copy on every keystroke batch
-  (reuse [ADR 0022](adr/0022-technician-offline-queue.md) storage), so a crash inside the save
-  interval loses nothing either. Offline, the local copy syncs when the connection is back. The
-  newer of the local and server draft is offered on return. Interacts with D3: a draft records the
-  record version it began on.
+- Leptos draft autosave shipped in v0.5.0. See the [changelog](../CHANGELOG.md#050---2026-11-30).
 
 **D9 Two-factor authentication** (medium)
 - [ADR 0004](adr/0004-authentication.md) lists MFA as a next step; nothing is built. Decide in the ADR
@@ -377,10 +387,8 @@ production.
 - Passkeys (WebAuthn) as a later second factor; the customer portal can opt in separately.
 
 **D10 Data import framework** (large, shared importer, XLSX/ODS and background jobs done, [ADR 0067](adr/0067-data-import-framework.md); Parquet and further entities open)
-- Today only customers and products import, from CSV ([ADR 0029](adr/0029-csv-export-import.md)), with
-  the code duplicated per entity in `crates/crm/src/csv.rs` and `crates/products/src/csv.rs`.
-  Build one importer in `core` that other crates plug into with a small trait (columns, validation,
-  upsert key, write).
+- The shared importer in `core` supports customers, products, zone prices, price-list items,
+  contacts and suppliers through entity-specific columns, validation and writes.
 - File formats behind one reader interface that yields rows of typed cells: CSV (existing), XLSX,
   ODS and Parquet. XLSX and ODS: first sheet by default with a sheet picker, cell values read as
   stored (dates, numbers) instead of display text, formulas read as their cached value, macros
@@ -393,10 +401,9 @@ production.
   record with the source, upsert by code, nothing is deleted.
 - Larger files than the 5 MB / 20 000 row CSV limit: a background import job through the worker with
   progress and a downloadable error report, instead of one request.
-- More entities, in order of onboarding value: contacts, suppliers (after B2), stock opening
-  balances through the stock ledger ([ADR 0019](adr/0019-inventory-stock-ledger.md)), open sales
-  orders and quotations, and helpdesk tickets from another system. Export gets the same formats
-  (XLSX and ODS) so a round trip works.
+- Next entity: stock opening balances through the stock ledger
+  ([ADR 0019](adr/0019-inventory-stock-ledger.md)). Open sales orders, quotations and Helpdesk
+  tickets from another system follow.
 - Permission `<entity>.write` per entity plus an administrator right for saved mappings and
   background jobs.
 
