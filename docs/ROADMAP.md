@@ -18,7 +18,10 @@ and report sources for products, current stock and Helpdesk tickets have since m
    posts adjustments through the stock ledger. An identical rerun leaves stock unchanged.
    The **Lot-tracked opening balances** import also takes a required `lot_number` and an optional
    `expiry_date` (YYYY-MM-DD), and posts each lot separately. Use a stock adjustment to correct a
-   posted opening balance. Serial support remains open.
+   posted opening balance. The **Serial-tracked opening balances** import takes
+   `product_code,warehouse_code,location_code,serial_number`, with one row per physical unit.
+   It registers new serials or stocks unused registered units. It rejects duplicate serials
+   within a file for the same product and units with prior stock movements.
 2. **Helpdesk SLA notices from templates (A6b)** are implemented. **Two-factor authentication (D9)** remains open.
 
 ## Leptos release gate for v0.4.0

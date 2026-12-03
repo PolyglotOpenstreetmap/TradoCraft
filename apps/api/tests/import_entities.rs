@@ -901,3 +901,120 @@ async fn lot_opening_balances_post_distinct_lots_and_preserve_expiry(db: PgPool)
     assert!(exported.contains(&format!("{product},WH1,MAIN,LOT-A,2028-08-31,12.5")));
     assert!(exported.contains(&format!("{product},WH1,MAIN,LOT-B,,3.0625")));
 }
+
+#[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
+async fn serial_opening_balances_register_reconcile_and_retry(db: PgPool) {
+    let app = setup(db.clone()).await;
+    let (status, warehouse) = call(
+        &app,
+        ADMIN,
+        Method::POST,
+        "/api/v1/inventory/warehouses",
+        Some(json!({"code": "WH1", "name": "Opening stock warehouse"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{warehouse}");
+    let main = &warehouse["locations"][0]["id"];
+    let (status, shelf) = call(
+        &app,
+        ADMIN,
+        Method::POST,
+        "/api/v1/inventory/locations",
+        Some(json!({"warehouse_id": warehouse["id"], "code": "SHELF"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{shelf}");
+    let product_id = "00000000-0000-7000-8000-000000000303";
+    let product: String =
+        sqlx::query_scalar("SELECT code FROM products.products WHERE id = $1::uuid")
+            .bind(product_id)
+            .fetch_one(&db)
+            .await
+            .unwrap();
+    let (status, registered) = call(
+        &app,
+        ADMIN,
+        Method::POST,
+        &format!("/api/v1/products/{product_id}/serials"),
+        Some(json!({"serial_number": "OPEN-EXISTING"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{registered}");
+    let (status, received) = call(
+        &app,
+        ADMIN,
+        Method::POST,
+        "/api/v1/inventory/receipts",
+        Some(json!({"id": uuid::Uuid::now_v7(), "product_id": product_id,
+                    "location_id": shelf["id"], "quantity": "1", "serial_number": "OPEN-STOCKED"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{received}");
+
+    let entity = "serial_opening_balances";
+    let header = "product_code,warehouse_code,location_code,serial_number";
+    let csv = format!("{header}\n{product},WH1,MAIN,OPEN-NEW\n{product},WH1,SHELF,OPEN-EXISTING\n");
+    let before = opening_stock_report(&app, "WH1").await;
+    assert_eq!(before, json!([[product, "WH1/SHELF", 1.0]]));
+    let preview = run(&app, entity, &csv, Value::Null, true).await;
+    assert!(errors(&preview).is_empty());
+    assert_eq!(counts(&preview), (2, 0, 0));
+
+    let duplicate = format!("{csv}{product},WH1,SHELF,OPEN-NEW\n");
+    let rejected = run(&app, entity, &duplicate, Value::Null, false).await;
+    assert!(has_error(&rejected, 4, "product_code", "appears twice"));
+    let occupied = format!("{csv}{product},WH1,MAIN,OPEN-STOCKED\n");
+    let rejected = run(&app, entity, &occupied, Value::Null, false).await;
+    assert!(has_error(&rejected, 4, "serial_number", "already stocked"));
+    assert_eq!(opening_stock_report(&app, "WH1").await, before);
+    let new_units: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM engineering.serial_units WHERE product_id = $1::uuid AND serial_number = 'OPEN-NEW'",
+    )
+    .bind(product_id)
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert_eq!(new_units, 0);
+
+    let applied = run(&app, entity, &csv, Value::Null, false).await;
+    assert!(errors(&applied).is_empty());
+    assert_eq!(counts(&applied), (2, 0, 0));
+    let expected = json!([[product, "WH1/MAIN", 1.0], [product, "WH1/SHELF", 2.0]]);
+    assert_eq!(opening_stock_report(&app, "WH1").await, expected);
+
+    let retried = run(&app, entity, &csv, Value::Null, false).await;
+    assert!(errors(&retried).is_empty());
+    assert_eq!(counts(&retried), (0, 0, 2));
+    assert_eq!(opening_stock_report(&app, "WH1").await, expected);
+    let changed = csv.replace("MAIN,OPEN-NEW", "SHELF,OPEN-NEW");
+    let rejected = run(&app, entity, &changed, Value::Null, false).await;
+    assert!(has_error(
+        &rejected,
+        2,
+        "location_code",
+        "already been posted"
+    ));
+
+    let stock: Vec<(String, uuid::Uuid, uuid::Uuid, String)> = sqlx::query_as(
+        "SELECT u.serial_number, u.id, s.location_id, m.quantity::text FROM inventory.stock_moves m
+         JOIN engineering.serial_units u ON u.id = m.serial_unit_id AND u.company_id = m.company_id
+         JOIN inventory.serial_stock s ON s.serial_unit_id = u.id AND s.company_id = u.company_id
+         WHERE m.product_id = $1::uuid AND m.kind = 'receipt' AND m.reason = 'opening_balance'
+         ORDER BY u.serial_number",
+    )
+    .bind(product_id)
+    .fetch_all(&db)
+    .await
+    .unwrap();
+    assert_eq!(stock.len(), 2);
+    assert_eq!(stock[0].0, "OPEN-EXISTING");
+    assert_eq!(stock[0].1.to_string(), registered["unit"]["id"]);
+    assert_eq!(stock[0].2.to_string(), shelf["id"]);
+    assert_eq!(stock[0].3, "1.0000");
+    assert_eq!(stock[1].0, "OPEN-NEW");
+    assert_eq!(stock[1].2.to_string(), *main);
+    assert_eq!(stock[1].3, "1.0000");
+    let exported = export(&app, entity).await;
+    assert!(exported.contains(&format!("{product},WH1,MAIN,OPEN-NEW")));
+    assert!(exported.contains(&format!("{product},WH1,SHELF,OPEN-EXISTING")));
+}
