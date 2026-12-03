@@ -181,14 +181,16 @@ enforcing MFA for production roles.
 Set `OIDC_MFA_ROLES` on the staff API to a comma-separated list such as
 `admin,sales_manager`, or use `*` for all staff. Leave it empty to rely on the
 provider's own policy, including optional enrolment. Role requirements apply to the
-company selected by the request. If the delegated MCP service is deployed, set the
-same role policy in its process environment.
+company selected by the request. If the delegated MCP service is deployed, set both
+`OIDC_MFA_ROLES` and `OIDC_MFA_ACR` in its process environment to match the staff API
+configuration. Use a blank value for any setting left unset on the staff API.
 
 By default, the token sent to TradoCraft must have `"mfa"` in its signed `amr` array
 for a covered role. If the provider instead uses an authentication context, set
 `OIDC_MFA_ACR` to the exact context value that the provider issues **only after
-meeting the MFA requirement**. In this mode the API requires that value in the
-signed `acr` string or `acrs` array, even if the token reports `amr: ["mfa"]`.
+meeting the MFA requirement**. Setting `OIDC_MFA_ACR` requires `OIDC_MFA_ROLES`
+to contain at least one valid role or `*`. In this mode the API requires that value
+in the signed `acr` string or `acrs` array, even if the token reports `amr: ["mfa"]`.
 Configure each enabled issuer to use the same assurance semantics. For Entra ID,
 verify the claims on the actual token sent to TradoCraft, since the ID token and
 API access token can have different claims. An authentication context can be used
