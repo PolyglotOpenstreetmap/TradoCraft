@@ -95,6 +95,10 @@ impl OAuth {
         .ok_or(Rejection::Forbidden)?;
 
         let user = CurrentUser::for_member(&self.db, user_id, company_id).await?;
+        self.verifier
+            .settings()
+            .mfa
+            .require(&user.roles, &verified.claims)?;
         Ok(DelegatedUser {
             user,
             client_id: client_id.to_owned(),

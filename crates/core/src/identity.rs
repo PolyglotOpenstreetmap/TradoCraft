@@ -32,6 +32,8 @@ pub const LEEWAY_SECS: i64 = 60;
 /// Tunables of the identity provider machinery.
 #[derive(Debug, Clone)]
 pub struct IdpSettings {
+    /// Role-based MFA requirements for authenticated requests.
+    pub mfa: crate::auth::MfaPolicy,
     /// Allow `http` URLs and private, loopback or link-local addresses (`ALLOW_INSECURE_IDP_URLS`).
     /// For local development and tests only; the API refuses it on a reachable server.
     pub allow_insecure_urls: bool,
@@ -48,6 +50,7 @@ pub struct IdpSettings {
 impl Default for IdpSettings {
     fn default() -> Self {
         Self {
+            mfa: Default::default(),
             allow_insecure_urls: false,
             jwks_ttl: Duration::from_secs(3600),
             refresh_throttle: Duration::from_secs(30),

@@ -17,6 +17,7 @@ against the intended database. Then set these variables for the MCP process and 
 | `MCP_RESOURCE_URL` | Canonical public HTTPS URL such as `https://mcp.example.com/mcp` |
 | `MCP_ISSUER` | Exact issuer URL as it appears in OAuth access tokens and discovery |
 | `MCP_BIND_ADDR` | Loopback socket, defaults to `127.0.0.1:8091` |
+| `OIDC_MFA_ROLES`, `OIDC_MFA_ACR` | Match the staff API's [MFA settings](../../docs/runbooks/identity-provider-setup.md#staff-multi-factor-authentication) |
 
 Terminate TLS at a reverse proxy on the same host. Route `/mcp` and
 `/.well-known/oauth-protected-resource/mcp` to this process and preserve the public Host.

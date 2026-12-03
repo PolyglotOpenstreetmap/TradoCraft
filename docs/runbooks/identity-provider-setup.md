@@ -169,3 +169,34 @@ administrator who can still sign in fixes them with the same endpoint. If nobody
 restore `OIDC_ISSUER`/`OIDC_AUDIENCE` (the fallback accepts the unqualified subjects again), or
 clear the subjects in SQL: `UPDATE core.users SET oidc_subject = NULL WHERE id = '<user id>'`, and
 let the next sign-in bind by e-mail.
+
+
+## Staff multi-factor authentication
+
+Configure factor enrolment (such as authenticator-app TOTP), single-use recovery codes where
+supported, and administrator resets in the identity provider. The provider records resets in
+its audit log. Verify the provider's recovery procedure with a test administrator before
+enforcing MFA for production roles.
+
+Set `OIDC_MFA_ROLES` on the staff API to a comma-separated list such as
+`admin,sales_manager`, or use `*` for all staff. Leave it empty to rely on the
+provider's own policy, including optional enrolment. Role requirements apply to the
+company selected by the request. If the delegated MCP service is deployed, set the
+same role policy in its process environment.
+
+By default, the token sent to TradoCraft must have `"mfa"` in its signed `amr` array
+for a covered role. If the provider instead uses an authentication context, set
+`OIDC_MFA_ACR` to the exact context value that the provider issues **only after
+meeting the MFA requirement**. In this mode the API requires that value in the
+signed `acr` string or `acrs` array, even if the token reports `amr: ["mfa"]`.
+Configure each enabled issuer to use the same assurance semantics. For Entra ID,
+verify the claims on the actual token sent to TradoCraft, since the ID token and
+API access token can have different claims. An authentication context can be used
+only if the sign-in flow and provider policy issue it for this application.
+
+Restart the staff API and MCP service after changing the settings. Verify that a
+password-only token for a covered role receives HTTP 403, that a token with the
+configured MFA evidence succeeds, and that switching companies checks the new
+membership's roles. A rejected staff user can sign out and sign in again after
+satisfying the provider's MFA policy. `AUTH_MODE=dev` and customer portal sign-in
+are outside this policy.

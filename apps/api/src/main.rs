@@ -110,7 +110,9 @@ async fn main() -> anyhow::Result<()> {
             "ALLOW_INSECURE_IDP_URLS=true is only honoured with AUTH_MODE=dev or a loopback BIND_ADDR"
         );
     }
+    let mfa = tradocraft_core::auth::MfaPolicy::from_env()?;
     let idp_settings = IdpSettings {
+        mfa,
         allow_insecure_urls: allow_insecure_idp,
         ..IdpSettings::default()
     };

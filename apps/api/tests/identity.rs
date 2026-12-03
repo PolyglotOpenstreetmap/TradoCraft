@@ -16,7 +16,7 @@ use jsonwebtoken::{Algorithm, EncodingKey};
 use serde_json::{json, Map, Value};
 use sqlx::PgPool;
 use tower::ServiceExt;
-use tradocraft_core::auth::{bind_oidc_user, AuthConfig};
+use tradocraft_core::auth::{bind_oidc_user, AuthConfig, MfaPolicy};
 use tradocraft_core::companies::BootstrapConfig;
 use tradocraft_core::environment::EnvironmentConfig;
 use tradocraft_core::identity::{
@@ -141,6 +141,61 @@ async fn subject_of(db: &PgPool, email: &str) -> Option<String> {
         .fetch_one(db)
         .await
         .unwrap()
+}
+
+#[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
+async fn mfa_is_required_for_configured_roles_in_the_requested_company(db: PgPool) {
+    let provider = MockIdp::start("mfa", "key", 0).await;
+    let (app, _) = oidc_app(
+        db.clone(),
+        IdpSettings {
+            mfa: MfaPolicy::from_config(Some("admin"), None).unwrap(),
+            ..settings()
+        },
+        Some(ProviderConfig::from_env(&provider.issuer, "staff")),
+    )
+    .await;
+    let mut admin = user_claims(&provider, "staff", "admin-sub", "admin@example.com");
+    admin["amr"] = json!(["pwd"]);
+    let weak_admin = provider.token("key", 0, &admin);
+    let (status, error) = me(&app, &weak_admin).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{error}");
+    assert!(error["message"].as_str().unwrap().contains("Multi-factor"));
+    assert_eq!(subject_of(&db, "admin@example.com").await, None);
+
+    let mut strong_admin = admin.clone();
+    strong_admin["amr"] = json!(["pwd", "mfa"]);
+    let token = provider.token("key", 0, &strong_admin);
+    assert_eq!(me(&app, &token).await.0, StatusCode::OK);
+    assert_eq!(me(&app, &weak_admin).await.0, StatusCode::FORBIDDEN);
+
+    let viewer = user_claims(&provider, "staff", "viewer-sub", "viewer@example.com");
+    let viewer_token = provider.token("key", 0, &viewer);
+    assert_eq!(me(&app, &viewer_token).await.0, StatusCode::OK);
+    let company = uuid::Uuid::now_v7();
+    sqlx::query("INSERT INTO core.companies (id, name) VALUES ($1, 'Second company')")
+        .bind(company)
+        .execute(&db)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO core.user_companies (user_id, company_id, roles)
+         SELECT id, $1, '{admin}' FROM core.users WHERE email = 'viewer@example.com'",
+    )
+    .bind(company)
+    .execute(&db)
+    .await
+    .unwrap();
+    let request = Request::builder()
+        .uri("/api/v1/me")
+        .header("authorization", format!("Bearer {viewer_token}"))
+        .header("x-company-id", company.to_string())
+        .body(Body::empty())
+        .unwrap();
+    assert_eq!(
+        app.oneshot(request).await.unwrap().status(),
+        StatusCode::FORBIDDEN
+    );
 }
 
 #[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
