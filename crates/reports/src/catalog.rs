@@ -234,7 +234,8 @@ fn ticket_from() -> &'static str {
                 WHEN {} THEN 'breached'
                 WHEN {} THEN 'at_risk'
                 ELSE 'on_time'
-             END AS sla_state FROM helpdesk.tickets t) t",
+             END AS sla_state FROM helpdesk.tickets t
+             WHERE t.company_id = {{company}} AND t.merged_into_id IS NULL) t",
             sql::breached(),
             sql::at_risk()
         )
@@ -364,7 +365,6 @@ pub fn base_filter(obj: &Object) -> Option<&'static str> {
     match obj.name {
         "quotation" => Some("q.company_id = {company}"),
         "order" => Some("o.company_id = {company}"),
-        "ticket" => Some("t.company_id = {company} AND t.merged_into_id IS NULL"),
         _ => None,
     }
 }
