@@ -104,6 +104,12 @@ lot, including untracked stock. Rerunning the same quantity leaves the ledger un
 Corrections use ordinary stock movements, and exports show the original posted quantities and
 the current expiry dates of their lots.
 
+The serial-tracked import takes one row per product and serial number, with a warehouse and
+location. It posts a one-unit `opening_balance` receipt from the virtual adjustment location,
+registering a new serial or using an in-stock registered unit without a location or stock history.
+The ledger and serial projection are written in the same transaction. An identical rerun skips
+the original receipt, and a different destination requires a stock transfer.
+
 ### Units of measure
 * `inventory.uoms` (master data, no company): `code`, `name`, `category`
   (`unit | weight | length | area | volume | time`) and `factor`, the size of the unit in the

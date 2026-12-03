@@ -75,6 +75,40 @@ async fn posted(
     .await?)
 }
 
+pub(crate) async fn lock_opening_import(
+    conn: &mut PgConnection,
+    company_id: Uuid,
+) -> AppResult<()> {
+    // Serialize opening-balance imports for this company before reading posted moves.
+    sqlx::query(
+            "SELECT pg_advisory_xact_lock(hashtextextended('inventory.opening_balances:' || $1::uuid::text, 0))",
+        )
+        .bind(company_id)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+pub(crate) async fn active_location(
+    conn: &mut PgConnection,
+    company_id: Uuid,
+    warehouse_code: &str,
+    location_code: &str,
+) -> AppResult<Option<Uuid>> {
+    Ok(sqlx::query_scalar(
+        "SELECT l.id FROM inventory.locations l
+             JOIN inventory.warehouses w ON w.id = l.warehouse_id AND w.company_id = l.company_id
+             WHERE l.company_id = $1 AND w.code = $2 AND l.code = $3
+               AND w.active AND l.active AND l.kind = 'internal'
+             FOR SHARE OF l, w",
+    )
+    .bind(company_id)
+    .bind(warehouse_code)
+    .bind(location_code)
+    .fetch_optional(conn)
+    .await?)
+}
+
 impl<const LOT_TRACKED: bool> Importable for OpeningBalances<LOT_TRACKED> {
     type Stored = Stored;
     type Change = Change;
@@ -110,13 +144,7 @@ impl<const LOT_TRACKED: bool> Importable for OpeningBalances<LOT_TRACKED> {
         user: &CurrentUser,
         keys: &[String],
     ) -> AppResult<Vec<(String, Stored)>> {
-        // Serialize opening-balance imports for this company before reading posted moves.
-        sqlx::query(
-            "SELECT pg_advisory_xact_lock(hashtextextended('inventory.opening_balances:' || $1::uuid::text, 0))",
-        )
-        .bind(user.company_id)
-        .execute(&mut *conn)
-        .await?;
+        lock_opening_import(conn, user.company_id).await?;
         let keys: HashSet<_> = keys.iter().map(String::as_str).collect();
         Ok(posted(conn, user.company_id, LOT_TRACKED)
             .await?
@@ -216,18 +244,7 @@ impl<const LOT_TRACKED: bool> Importable for OpeningBalances<LOT_TRACKED> {
         .bind(tracking)
         .fetch_optional(&mut *conn)
         .await?;
-        let location: Option<Uuid> = sqlx::query_scalar(
-            "SELECT l.id FROM inventory.locations l
-             JOIN inventory.warehouses w ON w.id = l.warehouse_id AND w.company_id = l.company_id
-             WHERE l.company_id = $1 AND w.code = $2 AND l.code = $3
-               AND w.active AND l.active AND l.kind = 'internal'
-             FOR SHARE OF l, w",
-        )
-        .bind(user.company_id)
-        .bind(&parts[1])
-        .bind(&parts[2])
-        .fetch_optional(&mut *conn)
-        .await?;
+        let location = active_location(conn, user.company_id, &parts[1], &parts[2]).await?;
         if product.is_none() {
             cells.error(
                 Some("product_code"),

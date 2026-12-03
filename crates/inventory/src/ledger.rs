@@ -800,6 +800,19 @@ pub async fn reserved_at(
     .await?)
 }
 
+/// Serializes inventory paths that look up or register a unit by its unique serial number.
+pub(crate) async fn lock_serial_number(
+    conn: &mut PgConnection,
+    product_id: Uuid,
+    serial: &str,
+) -> AppResult<()> {
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(format!("serial:{product_id}:{serial}"))
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
 /// Keeps `inventory.serial_stock` and the status of the serial unit in step with the move.
 async fn move_serial(
     conn: &mut PgConnection,
