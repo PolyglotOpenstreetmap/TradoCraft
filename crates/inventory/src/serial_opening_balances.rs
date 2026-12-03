@@ -159,13 +159,12 @@ impl Importable for SerialOpeningBalances {
             if let Some(unit) =
                 serials::find_by_serial(conn, user.company_id, product_id, &change.serial_number)
                     .await?
+                && !available_for_opening(conn, user.company_id, unit).await?
             {
-                if !available_for_opening(conn, user.company_id, unit).await? {
-                    cells.error(
-                        Some("serial_number"),
-                        "This serial is already stocked or is unavailable for opening stock.",
-                    );
-                }
+                cells.error(
+                    Some("serial_number"),
+                    "This serial is already stocked or is unavailable for opening stock.",
+                );
             }
         } else {
             cells.error(
