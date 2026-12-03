@@ -61,7 +61,7 @@ fn SlaNoticesEditor(
             <p class="tc-muted">{move || format!("{} SLA notice rule(s) configured.", notices.with(Vec::len))}</p>
             {move || notices.get().into_iter().enumerate().map(|(index, rule)| {
                 view! {
-                    <fieldset>
+                    <fieldset disabled=move || { !loaded.get() || busy.get() > 0 }>
                         <label>
                             "Team"
                             <select on:change=move |event| {
@@ -146,7 +146,7 @@ fn SlaNoticesEditor(
             }).collect_view()}
 
             <div class="tc-form-actions">
-                <button type="button" class="tc-btn" disabled=move || !loaded.get()
+                <button type="button" class="tc-btn" disabled=move || { !loaded.get() || busy.get() > 0 }
                     on:click=move |_| notices.update(|rules| rules.push(SlaNoticeRule {
                         team_id: None,
                         priority: None,
@@ -192,6 +192,7 @@ pub fn HelpdeskSettingsPage() -> impl IntoView {
     let mailboxes = RwSignal::new(Vec::<Mailbox>::new());
     let policies = RwSignal::new(Vec::<SlaPolicy>::new());
     let notices = RwSignal::new(Vec::<SlaNoticeRule>::new());
+    let notices_initialized = RwSignal::new(false);
     let notice_answers = RwSignal::new(Vec::<PreparedAnswer>::new());
     let templates = RwSignal::new(Vec::<ChecklistTemplate>::new());
     let loaded = RwSignal::new(false);
@@ -247,7 +248,10 @@ pub fn HelpdeskSettingsPage() -> impl IntoView {
                         set_alive(teams, tm);
                         set_alive(mailboxes, mb);
                         set_alive(policies, sp);
-                        set_alive(notices, sn.rules);
+                        if notices_initialized.try_get_untracked() == Some(false) {
+                            set_alive(notices, sn.rules);
+                            set_alive(notices_initialized, true);
+                        }
                         match answers {
                             Ok(answers) => {
                                 set_alive(notice_answers, answers);

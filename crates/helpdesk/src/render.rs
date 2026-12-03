@@ -70,15 +70,40 @@ pub const PLACEHOLDERS: [&str; 17] = [
 /// Rejects a `{{name}}` that is not a known placeholder. Used where a text goes out without an
 /// agent reading it first (automation mail).
 pub fn check_placeholders(field: &str, text: &str) -> AppResult<()> {
+    check_allowed_placeholders(field, text, true)
+}
+
+/// SLA placeholders are available only in the notice renderer.
+pub(crate) fn check_automation_placeholders(field: &str, text: &str) -> AppResult<()> {
+    check_allowed_placeholders(field, text, false)
+}
+
+pub(crate) fn is_sla_placeholder(name: &str) -> bool {
+    matches!(
+        name,
+        "sla.first_response_deadline" | "sla.first_response_target"
+    )
+}
+
+fn check_allowed_placeholders(field: &str, text: &str, allow_sla: bool) -> AppResult<()> {
+    let allowed = || {
+        PLACEHOLDERS
+            .iter()
+            .copied()
+            .filter(|name| allow_sla || !is_sla_placeholder(name))
+    };
     let mut rest = text;
     while let Some(start) = rest.find("{{") {
         let after = &rest[start + 2..];
         let Some(end) = after.find("}}") else { break };
         let name = after[..end].trim();
-        if !PLACEHOLDERS.contains(&name) {
+        if !allowed().any(|allowed| allowed == name) {
             return Err(AppError::Validation(format!(
                 "{field}: {{{{{name}}}}} is not a placeholder (use {})",
-                PLACEHOLDERS.map(|p| format!("{{{{{p}}}}}")).join(", ")
+                allowed()
+                    .map(|p| format!("{{{{{p}}}}}"))
+                    .collect::<Vec<_>>()
+                    .join(", ")
             )));
         }
         rest = &after[end + 2..];

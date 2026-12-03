@@ -727,6 +727,26 @@ async fn acknowledgement_and_worker_breach_use_localized_notice_templates(db: Pg
     assert_eq!(rules["rules"][0]["breach_answer_id"], ids[1]);
 
     let (id, number) = receive(&app, "anna@alpha.example", "Pump noise").await;
+    let (status, suggestions) = api(
+        &app,
+        SUPPORT,
+        Method::GET,
+        &format!("/tickets/{id}/prepared-answers/suggest?kind=notice&q=sla-ack"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{suggestions}");
+    assert_eq!(suggestions[0]["language"], "fr");
+    let suggested_body = suggestions[0]["body"].as_str().unwrap();
+    assert!(
+        suggested_body.starts_with("Pump noise | 8 heures | "),
+        "{suggested_body}"
+    );
+    assert!(
+        suggested_body.ends_with(" Europe/Brussels"),
+        "{suggested_body}"
+    );
+
     assert_eq!(outbox(&db).await[0].1, format!("Reçu [Ticket#{number}]"));
     make_late(&db, &id, 1).await;
     assert_eq!(breach_run(&db).await, 1);
