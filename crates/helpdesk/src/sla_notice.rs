@@ -29,8 +29,6 @@ type ErrorBody = tradocraft_core::error::ErrorBody;
 const CHANNELS: [&str; 2] = ["email", "portal"];
 /// At most this many notices to one address within an hour, so a mail loop cannot become a storm.
 const PER_ADDRESS_PER_HOUR: i64 = 5;
-/// The zone used to show a deadline when the company has no business calendar.
-const DEFAULT_ZONE: &str = "Europe/Brussels";
 
 // ---------------------------------------------------------------------------------------------
 // Settings
@@ -46,6 +44,10 @@ pub struct SlaNoticeRule {
     pub ack_enabled: bool,
     /// Send a notice when the first response time has run out without an answer.
     pub breach_enabled: bool,
+    /// Prepared answer for the acknowledgement. Absent uses the built-in message.
+    pub ack_answer_id: Option<Uuid>,
+    /// Prepared answer for the breach notice. Absent uses the built-in message.
+    pub breach_answer_id: Option<Uuid>,
 }
 
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
@@ -60,7 +62,7 @@ async fn load_rules(
     company_id: Uuid,
 ) -> Result<Vec<SlaNoticeRule>, sqlx::Error> {
     sqlx::query_as(
-        "SELECT team_id, priority, ack_enabled, breach_enabled FROM helpdesk.sla_notice_settings
+        "SELECT team_id, priority, ack_enabled, breach_enabled, ack_answer_id, breach_answer_id FROM helpdesk.sla_notice_settings
          WHERE company_id = $1 ORDER BY (team_id IS NULL), team_id, priority NULLS FIRST",
     )
     .bind(company_id)
@@ -138,6 +140,10 @@ async fn put_sla_notices(
                 return Err(AppError::NotFound("team"));
             }
         }
+        for id in [r.ack_answer_id, r.breach_answer_id].into_iter().flatten() {
+            let answer = crate::answers::load(&mut tx, user.company_id, id).await?;
+            validate_answer(&answer, r.team_id)?;
+        }
     }
     // Serialises concurrent replacements for the company until this transaction ends.
     sqlx::query("SELECT id FROM core.companies WHERE id = $1 FOR UPDATE")
@@ -150,8 +156,8 @@ async fn put_sla_notices(
         .await?;
     for r in &input.rules {
         sqlx::query(
-            "INSERT INTO helpdesk.sla_notice_settings (id, company_id, team_id, priority, ack_enabled, breach_enabled)
-             VALUES ($1, $2, $3, $4, $5, $6)",
+            "INSERT INTO helpdesk.sla_notice_settings (id, company_id, team_id, priority, ack_enabled, breach_enabled, ack_answer_id, breach_answer_id)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
         )
         .bind(new_id())
         .bind(user.company_id)
@@ -159,6 +165,8 @@ async fn put_sla_notices(
         .bind(&r.priority)
         .bind(r.ack_enabled)
         .bind(r.breach_enabled)
+        .bind(r.ack_answer_id)
+        .bind(r.breach_answer_id)
         .execute(&mut *tx)
         .await?;
     }
@@ -413,10 +421,145 @@ fn automated(address: &str) -> bool {
 }
 
 /// Queues a notice of `kind` for the ticket, once. Returns false when nothing was queued.
+fn validate_answer(
+    answer: &crate::answers::PreparedAnswer,
+    team_id: Option<Uuid>,
+) -> AppResult<()> {
+    if !answer.active
+        || answer.kind != "notice"
+        || answer.team_id.is_some_and(|team| Some(team) != team_id)
+    {
+        return Err(AppError::Validation(
+            "Select an active notice template available to this rule's team".into(),
+        ));
+    }
+    if answer.texts.is_empty()
+        || answer
+            .texts
+            .iter()
+            .any(|text| text.subject.trim().is_empty())
+    {
+        return Err(AppError::Validation(
+            "SLA notice templates need a subject in every translation".into(),
+        ));
+    }
+    for text in &answer.texts {
+        crate::render::check_placeholders("notice subject", &text.subject)?;
+        crate::render::check_placeholders("notice body", &text.body)?;
+    }
+    Ok(())
+}
+
+async fn render_notice(
+    conn: &mut PgConnection,
+    ticket: &T,
+    answer_id: Uuid,
+    notice: &Notice<'_>,
+) -> AppResult<Option<(String, String)>> {
+    let answer = match crate::answers::load(conn, ticket.company_id, answer_id).await {
+        Ok(answer) => answer,
+        Err(AppError::NotFound(_)) => return Ok(None),
+        Err(error) => return Err(error),
+    };
+    if validate_answer(&answer, ticket.team_id).is_err() {
+        return Ok(None);
+    }
+    let (language, mut values) =
+        crate::answers::ticket_values_for(conn, ticket.company_id, "", ticket.id).await?;
+    let Some((text, _)) =
+        crate::answers::pick_text(&answer.texts, &language, &values["__company_language"])
+    else {
+        return Ok(None);
+    };
+    add_sla_values(
+        &mut values,
+        &text.language,
+        notice.target_minutes,
+        notice.due_local.as_ref(),
+    );
+    let Some(subject) = crate::render::render_complete(&text.subject, &values) else {
+        return Ok(None);
+    };
+    let Some(body) = crate::render::render_complete(&text.body, &values) else {
+        return Ok(None);
+    };
+    let subject = crate::automail::one_line(&subject);
+    if subject.is_empty() || body.trim().is_empty() {
+        return Ok(None);
+    }
+    let tag = crate::classify::ticket_tag(&ticket.number);
+    // Inbound mail uses the first tag, which may have come from the original ticket subject.
+    let subject = match subject.find("[Ticket#") {
+        Some(start) if subject[start..].starts_with(&tag) => subject,
+        Some(_) => format!("{tag} {subject}"),
+        None => format!("{subject} {tag}"),
+    };
+    Ok(Some((subject, body)))
+}
+
+fn local_deadline(
+    due_at: Option<DateTime<Utc>>,
+    calendar: Option<&Calendar>,
+) -> Option<(String, String)> {
+    let zone = calendar
+        .map(|c| c.tz)
+        .unwrap_or(chrono_tz::Europe::Brussels);
+    due_at.map(|due| {
+        (
+            due.with_timezone(&zone)
+                .format("%Y-%m-%d %H:%M")
+                .to_string(),
+            zone.name().to_string(),
+        )
+    })
+}
+
+fn add_sla_values(
+    values: &mut std::collections::BTreeMap<String, String>,
+    language: &str,
+    target_minutes: i32,
+    deadline: Option<&(String, String)>,
+) {
+    if let Some((deadline, zone)) = deadline {
+        values.insert(
+            "sla.first_response_deadline".into(),
+            format!("{deadline} {zone}"),
+        );
+    }
+    if target_minutes > 0 {
+        values.insert(
+            "sla.first_response_target".into(),
+            duration_text(language, target_minutes),
+        );
+    }
+}
+
+pub(crate) async fn add_preview_values(
+    conn: &mut PgConnection,
+    company_id: Uuid,
+    ticket_id: Uuid,
+    language: &str,
+    values: &mut std::collections::BTreeMap<String, String>,
+) -> AppResult<()> {
+    let (team, due_at, target): (Option<Uuid>, Option<DateTime<Utc>>, Option<i32>) = sqlx::query_as(
+        "SELECT team_id, first_response_due_at, sla_first_response_minutes FROM helpdesk.tickets
+         WHERE id = $1 AND company_id = $2",
+    )
+    .bind(ticket_id)
+    .bind(company_id)
+    .fetch_one(&mut *conn)
+    .await?;
+    let calendar = crate::calendar::load_calendar(conn, company_id, team).await?;
+    let deadline = local_deadline(due_at, calendar.as_ref());
+    add_sla_values(values, language, target.unwrap_or(0), deadline.as_ref());
+    Ok(())
+}
+
 async fn queue(
     conn: &mut PgConnection,
     t: &T,
     kind: &str,
+    answer_id: Option<Uuid>,
     calendar: Option<&Calendar>,
 ) -> AppResult<bool> {
     let address = t.contact_email.trim().to_lowercase();
@@ -479,28 +622,26 @@ async fn queue(
         .as_deref()
         .filter(|n| !n.trim().is_empty())
         .unwrap_or(&t.contact_name);
-    let zone = calendar
-        .map(|c| c.tz)
-        .unwrap_or_else(|| DEFAULT_ZONE.parse().unwrap_or(chrono_tz::Europe::Brussels));
     let notice = Notice {
         lang: &t.language,
         number: &t.number,
         subject: &crate::automail::one_line(&t.subject),
         name,
         target_minutes: t.sla_first_response_minutes.unwrap_or(0),
-        due_local: t.first_response_due_at.map(|d| {
-            (
-                d.with_timezone(&zone).format("%Y-%m-%d %H:%M").to_string(),
-                zone.name().to_string(),
-            )
-        }),
+        due_local: local_deadline(t.first_response_due_at, calendar),
         business: calendar.is_some(),
     };
-    let (subject, body) = if kind == "ack" {
-        ack_mail(&notice)
-    } else {
-        breach_mail(&notice)
+    let rendered = match answer_id {
+        Some(id) => render_notice(conn, t, id, &notice).await?,
+        None => None,
     };
+    let (subject, body) = rendered.unwrap_or_else(|| {
+        if kind == "ack" {
+            ack_mail(&notice)
+        } else {
+            breach_mail(&notice)
+        }
+    });
     mail::enqueue_automatic(conn, t.company_id, &address, &subject, &body).await?;
     audit::record_system(
         conn,
@@ -560,11 +701,11 @@ pub async fn acknowledge(
     .bind(company_id)
     .fetch_one(&mut *conn)
     .await?;
-    if !pick(&rules, t.team_id, &t.priority).is_some_and(|r| r.ack_enabled) {
+    let Some(rule) = pick(&rules, t.team_id, &t.priority).filter(|r| r.ack_enabled) else {
         return Ok(false);
-    }
+    };
     let calendar = crate::calendar::load_calendar(conn, company_id, t.team_id).await?;
-    queue(conn, &t, "ack", calendar.as_ref()).await
+    queue(conn, &t, "ack", rule.ack_answer_id, calendar.as_ref()).await
 }
 
 /// Worker pass: tells customers whose first response time has run out that they are not forgotten,
@@ -619,14 +760,22 @@ async fn notify_page(
         .await?;
         let Some(t) = t else { continue };
         let rules = load_rules(&mut tx, company_id).await?;
-        if !pick(&rules, t.team_id, &t.priority).is_some_and(|r| r.breach_enabled) {
+        let Some(rule) = pick(&rules, t.team_id, &t.priority).filter(|r| r.breach_enabled) else {
             continue;
-        }
+        };
         let calendar = crate::calendar::load_calendar(&mut tx, company_id, t.team_id).await?;
         if calendar.as_ref().is_some_and(|c| !c.is_open_at(Utc::now())) {
             continue;
         }
-        if queue(&mut tx, &t, "breach", calendar.as_ref()).await? {
+        if queue(
+            &mut tx,
+            &t,
+            "breach",
+            rule.breach_answer_id,
+            calendar.as_ref(),
+        )
+        .await?
+        {
             sent += 1;
         }
         tx.commit().await?;
@@ -644,6 +793,8 @@ mod tests {
             priority: p.map(String::from),
             ack_enabled: ack,
             breach_enabled: false,
+            ack_answer_id: None,
+            breach_answer_id: None,
         }
     }
 

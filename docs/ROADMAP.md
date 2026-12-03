@@ -19,8 +19,7 @@ and report sources for products, current stock and Helpdesk tickets have since m
    The **Lot-tracked opening balances** import also takes a required `lot_number` and an optional
    `expiry_date` (YYYY-MM-DD), and posts each lot separately. Use a stock adjustment to correct a
    posted opening balance. Serial support remains open.
-2. **Helpdesk SLA notices from templates (A6b)** and **two-factor authentication (D9)** remain
-   open. Their order has yet to be set.
+2. **Helpdesk SLA notices from templates (A6b)** are implemented. **Two-factor authentication (D9)** remains open.
 
 ## Leptos release gate for v0.4.0
 
@@ -77,8 +76,8 @@ The existing [Leptos Helpdesk](../crates/web-ui/src/pages/helpdesk.rs) and
 | User-defined reports (customers, quotations, orders; joins, grouping, charts, CSV and PDF) | Done, [ADR 0042](adr/0042-report-builder.md) |
 | Environment awareness (`/meta/environment`, environment list, banner and switcher in the app) | Done, [ADR 0043](adr/0043-environments.md); clone script, bootstrap wizard and outbound-side-effect switch-off follow |
 | A5 Helpdesk customer mail (`send_email` automation action, SLA notices to the customer, scheduled report mails) | Done, [ADR 0064](adr/0064-helpdesk-sla-customer-notices.md), [ADR 0065](adr/0065-scheduled-report-mails.md), [ADR 0066](adr/0066-helpdesk-send-email-action.md); mail templates are A6 |
-| A6 Helpdesk reply templates and language | Done, [ADR 0072](adr/0072-helpdesk-reply-templates.md) (builds on the prepared answers of ADR 0013); SLA notices to the customer still use built-in texts, see A6b |
-| A6b Helpdesk SLA notices from templates | Open (needs deadline placeholders and rendering without a user) |
+| A6 Helpdesk reply templates and language | Done, [ADR 0072](adr/0072-helpdesk-reply-templates.md) (builds on the prepared answers of ADR 0013); customer SLA notices can use templates via A6b |
+| A6b Helpdesk SLA notices from templates | Implemented, [ADR 0064](adr/0064-helpdesk-sla-customer-notices.md) |
 | A7 Helpdesk ticket checklists (templates per team, `apply_checklist` automation action, progress badge, optional close gate) | Done (PR #100), [ADR 0093](adr/0093-helpdesk-ticket-checklists.md) |
 | A8 Helpdesk immediate change notification (concurrent updates seen by both people) | Done, [ADR 0075](adr/0075-helpdesk-live-ticket-updates.md) (builds on the SSE channel of [ADR 0073](adr/0073-concurrent-edit-protection.md)); mail ingested by the worker follows |
 | A9 Helpdesk ticket bundles (linked tickets: bundle, related, duplicate; bundle mass update with preview) | Done, [ADR 0076](adr/0076-helpdesk-ticket-links-and-bundles.md); list badge, per-customer greeting in a bundle reply and automation on links follow |
@@ -185,7 +184,7 @@ roadmap, against the current code.
 - Remote branches were pruned on 2026-11-26; four unmerged ones remain to review (`claude/trusting-dirac-n4w811`, `feat/product-media`, `fix/duplicate-migration-version`, `fix/logo-wordmark`).
 - No Dependabot PRs are pending; note the deferred `swagger-parser-2` migration (PR #94).
 
-**First-release follow-ups**: A6b, D9, and security findings
+**First-release follow-ups**: D9 and security findings
 #8 to #17.
 
 ## Sequencing
@@ -222,7 +221,7 @@ Remaining knowledge base gaps (ADR 0018): non-image attachments, analytics, sema
   ([ADR 0042](adr/0042-report-builder.md)) mailed on a schedule (daily, weekly, monthly) to users or
   addresses as CSV or PDF, run by the worker. One scheduler serves both report kinds.
 
-**A6 Reply templates and language detection** (medium, done, [ADR 0072](adr/0072-helpdesk-reply-templates.md)): Prepared answers remain the single template model and gained `kind` (`reply`, `internal_note`, `handover`, `notice`), optional `team_id` scope, and `keywords`. `GET /tickets/{id}/prepared-answers/suggest` returns ranked, filled-in suggestions (excluding other teams' templates), `send_email` automation actions can reference a prepared answer via `answer_id` (validated for subjects and known placeholders on save), tickets record `language_source` (`record`, `detected`, `agent`) with creator-language fallback on internal tickets, and automation rules can match `ticket_languages`. SLA notices to the customer still use built-in texts (deferred to A6b).
+**A6 Reply templates and language detection** (medium, done, [ADR 0072](adr/0072-helpdesk-reply-templates.md)): Prepared answers remain the single template model and gained `kind` (`reply`, `internal_note`, `handover`, `notice`), optional `team_id` scope, and `keywords`. `GET /tickets/{id}/prepared-answers/suggest` returns ranked, filled-in suggestions (excluding other teams' templates), `send_email` automation actions can reference a prepared answer via `answer_id` (validated for subjects and known placeholders on save), tickets record `language_source` (`record`, `detected`, `agent`) with creator-language fallback on internal tickets, and automation rules can match `ticket_languages`. SLA notices can use prepared answers (A6b).
 
 **A7 Ticket checklists** (small-medium, done, PR #100)
 - A checklist per ticket (ordered items, done flag, who and when), applied from checklist templates

@@ -692,3 +692,59 @@ async fn a_breach_notice_is_not_queued_when_the_calendar_closed_while_waiting_fo
     assert_eq!(mails.len(), 1);
     assert_eq!(mails[0].0, "bob@alpha.example");
 }
+
+#[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
+async fn acknowledgement_and_worker_breach_use_localized_notice_templates(db: PgPool) {
+    let app = setup(db.clone()).await;
+    sqlx::query("UPDATE crm.customers SET language = 'fr' WHERE id = $1::uuid")
+        .bind(ALPHA)
+        .execute(&db)
+        .await
+        .unwrap();
+    let mut ids = Vec::new();
+    for (code, subject) in [("sla-ack", "Reçu"), ("sla-breach", "En retard")] {
+        let (status, answer) = post(
+            &app, ADMIN, "/prepared-answers",
+            json!({ "code": code, "name": code, "kind": "notice", "texts": [
+                { "language": "en", "subject": "English fallback", "body": "Hello" },
+                { "language": "fr", "subject": subject,
+                  "body": "{{ticket.subject}} | {{sla.first_response_target}} | {{sla.first_response_deadline}}" }
+            ] }),
+        ).await;
+        assert_eq!(status, StatusCode::CREATED, "{answer}");
+        ids.push(answer["id"].clone());
+    }
+    let (status, rules) = notices(
+        &app,
+        json!([{
+            "ack_enabled": true, "breach_enabled": true,
+            "ack_answer_id": ids[0], "breach_answer_id": ids[1]
+        }]),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{rules}");
+    assert_eq!(rules["rules"][0]["ack_answer_id"], ids[0]);
+    assert_eq!(rules["rules"][0]["breach_answer_id"], ids[1]);
+
+    let (id, number) = receive(&app, "anna@alpha.example", "Pump noise").await;
+    assert_eq!(outbox(&db).await[0].1, format!("Reçu [Ticket#{number}]"));
+    make_late(&db, &id, 1).await;
+    assert_eq!(breach_run(&db).await, 1);
+    assert_eq!(breach_run(&db).await, 0);
+    let mails = outbox(&db).await;
+    assert_eq!(mails.len(), 2);
+    assert_eq!(mails[1].1, format!("En retard [Ticket#{number}]"));
+    for (_, _, body) in mails {
+        assert!(body.starts_with("Pump noise | 8 heures | "), "{body}");
+        assert!(body.ends_with(" Europe/Brussels"), "{body}");
+        assert!(!body.contains("{{"), "{body}");
+    }
+
+    sqlx::query("UPDATE helpdesk.prepared_answers SET active = false WHERE id = $1::uuid")
+        .bind(ids[0].as_str().unwrap())
+        .execute(&db)
+        .await
+        .unwrap();
+    receive(&app, "anna@alpha.example", "Another ticket").await;
+    assert!(outbox(&db).await[2].1.contains("Nous avons bien reçu"));
+}

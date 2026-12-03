@@ -60904,9 +60904,25 @@
           "breach_enabled"
         ],
         "properties": {
+          "ack_answer_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Prepared answer for the acknowledgement. Absent uses the built-in message."
+          },
           "ack_enabled": {
             "type": "boolean",
             "description": "Send an acknowledgement (ticket number and target response time) on creation."
+          },
+          "breach_answer_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Prepared answer for the breach notice. Absent uses the built-in message."
           },
           "breach_enabled": {
             "type": "boolean",

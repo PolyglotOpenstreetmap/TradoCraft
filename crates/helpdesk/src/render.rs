@@ -7,6 +7,19 @@ use tradocraft_core::{AppError, AppResult};
 /// Replaces `{{key}}` with its value. Unknown or empty placeholders stay visible, so the agent
 /// sees what still has to be filled in before sending.
 pub fn render(text: &str, values: &BTreeMap<String, String>) -> String {
+    substitute(text, values, false).expect("permissive rendering always succeeds")
+}
+
+/// Renders a message that will be sent without review. Every placeholder must have a value.
+pub fn render_complete(text: &str, values: &BTreeMap<String, String>) -> Option<String> {
+    substitute(text, values, true)
+}
+
+fn substitute(
+    text: &str,
+    values: &BTreeMap<String, String>,
+    require_values: bool,
+) -> Option<String> {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
     while let Some(start) = rest.find("{{") {
@@ -17,10 +30,12 @@ pub fn render(text: &str, values: &BTreeMap<String, String>) -> String {
                 let key = after[..end].trim();
                 match values.get(key).filter(|v| !v.is_empty()) {
                     Some(v) => out.push_str(v),
+                    None if require_values => return None,
                     None => out.push_str(&rest[start..start + 2 + end + 2]),
                 }
                 rest = &after[end + 2..];
             }
+            None if require_values => return None,
             None => {
                 out.push_str(&rest[start..]);
                 rest = "";
@@ -28,11 +43,11 @@ pub fn render(text: &str, values: &BTreeMap<String, String>) -> String {
         }
     }
     out.push_str(rest);
-    out
+    Some(out)
 }
 
 /// Placeholders offered to authors of prepared answers.
-pub const PLACEHOLDERS: [&str; 15] = [
+pub const PLACEHOLDERS: [&str; 17] = [
     "customer.name",
     "contact.name",
     "contact.first_name",
@@ -48,6 +63,8 @@ pub const PLACEHOLDERS: [&str; 15] = [
     "quotation.total",
     "order.number",
     "order.reference",
+    "sla.first_response_deadline",
+    "sla.first_response_target",
 ];
 
 /// Rejects a `{{name}}` that is not a known placeholder. Used where a text goes out without an

@@ -749,10 +749,20 @@ async fn render_answer(
 ) -> AppResult<Json<RenderedAnswer>> {
     user.require(Permission::HelpdeskRead)?;
     let mut conn = state.db.acquire().await?;
-    let (language, values) = ticket_values(&mut conn, &user, ticket_id).await?;
+    let (language, mut values) = ticket_values(&mut conn, &user, ticket_id).await?;
     let answer = load(&mut conn, user.company_id, answer_id).await?;
     let (text, fallback) = pick_text(&answer.texts, &language, &values["__company_language"])
         .ok_or_else(|| AppError::Validation("this prepared answer has no text".into()))?;
+    if answer.kind == "notice" {
+        crate::sla_notice::add_preview_values(
+            &mut conn,
+            user.company_id,
+            ticket_id,
+            &text.language,
+            &mut values,
+        )
+        .await?;
+    }
     Ok(Json(RenderedAnswer {
         answer_id,
         language: text.language.clone(),

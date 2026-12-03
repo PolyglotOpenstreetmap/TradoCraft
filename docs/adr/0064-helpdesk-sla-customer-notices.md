@@ -56,3 +56,18 @@ environment.
 
 **Not yet.** Editable texts and per-team wording (A6), a resolution notice, notices for tickets made by staff
 and a log of sent notices in the ticket screen (the audit trail has them).
+
+
+## Prepared answers for customer notices (A6b)
+
+An SLA notice rule can select separate prepared answers for its acknowledgement and breach emails.
+Choose an active answer of kind `notice` from the same company. An answer scoped to a team can be
+used on a rule for that team. The ticket language selects the translation, with the same fallback
+order as prepared answers elsewhere. The subject includes the ticket tag so replies can be threaded.
+
+- `{{sla.first_response_deadline}}` is the ticket's first-response deadline in the business calendar
+  time zone (Europe/Brussels when no calendar applies), including the time zone name.
+- `{{sla.first_response_target}}` is the first-response duration, localized in the built-in notice languages with English fallback.
+
+Existing rules use the built-in messages. A configured template also falls back to the built-in message
+if it becomes inactive or unavailable, or if a placeholder has no value for the ticket.
