@@ -79,7 +79,9 @@ pub fn check_template(field: &str, text: &str) -> AppResult<()> {
         if let Some(end) = after.find('}') {
             let name = &after[..end];
             let word = !name.is_empty() && name.chars().all(|c| c.is_ascii_lowercase() || c == '_');
-            if word && !PLACEHOLDERS.contains(&name) {
+            if (word && !PLACEHOLDERS.contains(&name))
+                || crate::render::is_sla_placeholder(name.trim())
+            {
                 return Err(AppError::Validation(format!(
                     "{field}: {{{name}}} is not a placeholder (use {})",
                     PLACEHOLDERS.map(|p| format!("{{{p}}}")).join(", ")
@@ -141,11 +143,14 @@ pub async fn validate_action(
             ));
         }
         for t in &answer.texts {
-            crate::render::check_placeholders(
+            crate::render::check_automation_placeholders(
                 &format!("template {} subject", t.language),
                 &t.subject,
             )?;
-            crate::render::check_placeholders(&format!("template {} body", t.language), &t.body)?;
+            crate::render::check_automation_placeholders(
+                &format!("template {} body", t.language),
+                &t.body,
+            )?;
         }
         a.subject = None;
         a.body = None;
@@ -272,14 +277,19 @@ pub async fn send(
     let answer = if let Some(answer_id) = a.answer_id {
         let answer = crate::answers::load(&mut *conn, company_id, answer_id).await?;
         for t in &answer.texts {
-            crate::render::check_placeholders(
+            crate::render::check_automation_placeholders(
                 &format!("template {} subject", t.language),
                 &t.subject,
             )?;
-            crate::render::check_placeholders(&format!("template {} body", t.language), &t.body)?;
+            crate::render::check_automation_placeholders(
+                &format!("template {} body", t.language),
+                &t.body,
+            )?;
         }
         Some(answer)
     } else {
+        check_template("subject", a.subject.as_deref().unwrap_or(""))?;
+        check_template("body", a.body.as_deref().unwrap_or(""))?;
         None
     };
     let period = a.period_hours.unwrap_or(DEFAULT_PERIOD_HOURS);

@@ -33,6 +33,18 @@ Future<void> _pump(WidgetTester tester, FakeHttp http) async {
 FakeHttp _http(List<Object?> rules) => FakeHttp({
   'GET /api/v1/helpdesk/sla-notices': (_) => {'rules': rules},
   'PUT /api/v1/helpdesk/sla-notices': (b) => b,
+  'GET /api/v1/prepared-answers': (_) => [
+    {
+      'id': 'ack-template',
+      'code': 'ack',
+      'name': 'Customer acknowledgement',
+      'kind': 'notice',
+      'keywords': <String>[],
+      'active': true,
+      'updated_at': '2026-11-01T09:00:00Z',
+      'texts': <Object?>[],
+    },
+  ],
   'GET /api/v1/helpdesk/teams': (_) => [
     {
       'id': 'team1',
@@ -66,6 +78,12 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('urgent').last);
     await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey<(int, bool, String?)>((0, true, null))),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Customer acknowledgement').last);
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('notice-breach-0')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('notice-save')));
@@ -77,6 +95,7 @@ void main() {
           'priority': 'urgent',
           'ack_enabled': true,
           'breach_enabled': true,
+          'ack_answer_id': 'ack-template',
         },
       ],
     });
