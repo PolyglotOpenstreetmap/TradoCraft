@@ -218,17 +218,55 @@ async fn ticket_reports_scope_backlog_and_use_helpdesk_sla_rules(db: PgPool) {
     .await
     .unwrap();
 
+    let mut conn = db.acquire().await.unwrap();
+    let timed_tickets: Vec<uuid::Uuid> = sqlx::query_scalar(
+        "INSERT INTO helpdesk.tickets
+            (id, company_id, number, subject, language, status, priority, created_at)
+         VALUES (gen_random_uuid(), $1::uuid, 'RPT-AT-RISK', 'At risk', 'en', 'open',
+                 'urgent', now() - interval '52 minutes'),
+                (gen_random_uuid(), $1::uuid, 'RPT-ON-TIME', 'On time', 'en', 'open', 'urgent', now())
+         RETURNING id",
+    )
+    .bind(COMPANY)
+    .fetch_all(&mut *conn)
+    .await
+    .unwrap();
+    // Helpdesk writes both the deadline and the risk threshold for the urgent SLA.
+    for id in timed_tickets {
+        tradocraft_helpdesk::sla::sync(&mut conn, id).await.unwrap();
+    }
+    drop(conn);
+
     let definition = json!({
         "object": "ticket",
         "columns": [{"field": "ticket.number"}, {"field": "ticket.sla_state"},
                     {"field": "ticket.age_days"}],
         "filters": [{"field": "ticket.number", "op": "starts_with", "value": "RPT-"},
-                    {"field": "ticket.backlog", "op": "eq", "value": true}]
+                    {"field": "ticket.backlog", "op": "eq", "value": true}],
+        "sort": [{"column": "ticket.number", "dir": "asc"}]
     });
     let (status, report) = run(&app, ADMIN, definition.clone()).await;
     assert_eq!(status, StatusCode::OK, "{report}");
-    assert_eq!(report["rows"], json!([["RPT-OPEN", "breached", 2.0]]));
-    assert_eq!(report["total"], 1);
+    assert_eq!(
+        strings(col(&report, 0)),
+        ["RPT-AT-RISK", "RPT-ON-TIME", "RPT-OPEN"]
+    );
+    assert_eq!(strings(col(&report, 1)), ["at_risk", "on_time", "breached"]);
+    assert_eq!(report["rows"][2][2], json!(2.0));
+    assert_eq!(report["total"], 3);
+
+    let mut all_tickets = definition.clone();
+    all_tickets["filters"].as_array_mut().unwrap().pop();
+    let (status, all_tickets) = run(&app, ADMIN, all_tickets).await;
+    assert_eq!(status, StatusCode::OK, "{all_tickets}");
+    assert_eq!(
+        strings(col(&all_tickets, 0)),
+        ["RPT-AT-RISK", "RPT-CLOSED", "RPT-ON-TIME", "RPT-OPEN"]
+    );
+    assert_eq!(
+        strings(col(&all_tickets, 1)),
+        ["at_risk", "none", "on_time", "breached"]
+    );
 
     let (status, saved) = post(
         &app,
@@ -254,7 +292,7 @@ async fn ticket_reports_scope_backlog_and_use_helpdesk_sla_rules(db: PgPool) {
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{report}");
-    assert_eq!(report["rows"], json!([[2]]));
+    assert_eq!(report["rows"], json!([[4]]));
 }
 
 #[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
