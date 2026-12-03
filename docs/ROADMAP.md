@@ -16,7 +16,9 @@ and report sources for products, current stock and Helpdesk tickets have since m
    locations with zero stock.
    The shared import wizard takes `product_code,warehouse_code,location_code,quantity` and
    posts adjustments through the stock ledger. An identical rerun leaves stock unchanged.
-   Use a stock adjustment to correct a posted opening balance. Lot and serial support remains open.
+   The **Lot-tracked opening balances** import also takes a required `lot_number` and an optional
+   `expiry_date` (YYYY-MM-DD), and posts each lot separately. Use a stock adjustment to correct a
+   posted opening balance. Serial support remains open.
 2. **Helpdesk SLA notices from templates (A6b)** and **two-factor authentication (D9)** remain
    open. Their order has yet to be set.
 

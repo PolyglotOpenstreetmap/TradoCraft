@@ -94,9 +94,15 @@ an `opening_balance` adjustment from the company's virtual adjustment location o
 destination balance is zero when it writes. The import commits the moves, balances and audit
 events in one transaction.
 
-A partial unique index allows one opening balance for each company, product and destination.
-Rerunning the same quantity leaves the ledger unchanged. Corrections use ordinary stock movements,
-and the opening-balance export shows the original posted quantities.
+The lot-tracked import also requires a lot number and accepts an optional expiry date. It uses
+the existing lot or creates it when posting. A supplied expiry must agree with any date already
+recorded for the lot and with other rows for that lot. An omitted date leaves an existing date
+in place.
+
+A partial unique index allows one opening balance for each company, product, destination and
+lot, including untracked stock. Rerunning the same quantity leaves the ledger unchanged.
+Corrections use ordinary stock movements, and exports show the original posted quantities and
+the current expiry dates of their lots.
 
 ### Units of measure
 * `inventory.uoms` (master data, no company): `code`, `name`, `category`

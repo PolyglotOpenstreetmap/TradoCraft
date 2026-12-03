@@ -3292,6 +3292,7 @@
   "impEntityZonePrices": "Prix par zone",
   "impEntityPriceListItems": "Lignes de liste de prix (positions et titres de groupe)",
   "impEntityStockOpeningBalances": "Stocks initiaux",
+  "impEntityLotOpeningBalances": "Stocks initiaux par lot",
   "impExtRefsHint": "Ce type d'enregistrement conserve les identifiants d'un autre système : associez l'ancien identifiant à external_id et donnez à external_source une valeur fixe qui nomme le système (par exemple legacy). Les imports suivants ne retrouvent les enregistrements par ces identifiants que si Faire correspondre les lignes sur vaut Identifiant externe.",
   "impExtSourceMissing": "external_id nécessite external_source : associez-lui une colonne ou donnez-lui une valeur fixe.",
   "impMatchOn": "Faire correspondre les lignes sur",

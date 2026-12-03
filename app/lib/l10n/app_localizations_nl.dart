@@ -9537,6 +9537,9 @@ class AppLocalizationsNl extends AppLocalizations {
   String get impEntityStockOpeningBalances => 'Beginvoorraden';
 
   @override
+  String get impEntityLotOpeningBalances => 'Beginvoorraden per partij';
+
+  @override
   String get impExtRefsHint =>
       'Dit soort record bewaart de id\'s van een ander systeem: koppel de oude id aan external_id en geef external_source een vaste waarde die het systeem benoemt (bijvoorbeeld legacy). Latere imports vinden de records alleen via deze id\'s terug als bij Rijen koppelen op voor Externe id gekozen is.';
 

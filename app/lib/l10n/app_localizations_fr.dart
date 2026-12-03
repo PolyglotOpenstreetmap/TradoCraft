@@ -9550,6 +9550,9 @@ class AppLocalizationsFr extends AppLocalizations {
   String get impEntityStockOpeningBalances => 'Stocks initiaux';
 
   @override
+  String get impEntityLotOpeningBalances => 'Stocks initiaux par lot';
+
+  @override
   String get impExtRefsHint =>
       'Ce type d\'enregistrement conserve les identifiants d\'un autre système : associez l\'ancien identifiant à external_id et donnez à external_source une valeur fixe qui nomme le système (par exemple legacy). Les imports suivants ne retrouvent les enregistrements par ces identifiants que si Faire correspondre les lignes sur vaut Identifiant externe.';
 
