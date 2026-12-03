@@ -290,6 +290,7 @@ async fn get_catalog(user: CurrentUser) -> AppResult<Json<ReportCatalog>> {
             fields: o
                 .fields
                 .iter()
+                .filter(|f| f.permission.is_none_or(|permission| user.can(permission)))
                 .map(|f| ReportCatalogField {
                     name: format!("{}.{}", o.name, f.name),
                     label: f.label.to_string(),

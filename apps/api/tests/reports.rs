@@ -595,7 +595,7 @@ async fn running_needs_the_report_permission_and_the_objects_read_permission(db:
         .iter()
         .map(|o| o["name"].as_str().unwrap())
         .collect();
-    assert_eq!(objects, ["customer"]);
+    assert_eq!(objects, ["customer", "product", "stock"]);
     assert!(cat["links"].as_array().unwrap().is_empty());
 }
 
@@ -610,7 +610,10 @@ async fn catalog_lists_objects_fields_and_links(db: PgPool) {
         .iter()
         .map(|o| o["name"].as_str().unwrap())
         .collect();
-    assert_eq!(objects, ["customer", "quotation", "order"]);
+    assert_eq!(
+        objects,
+        ["customer", "quotation", "order", "product", "stock"]
+    );
     let q = &cat["objects"][1];
     assert!(q["fields"]
         .as_array()
