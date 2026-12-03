@@ -1,3 +1,6 @@
+use std::collections::{HashMap, HashSet};
+
+use chrono::NaiveDate;
 use rust_decimal::Decimal;
 use sqlx::{FromRow, PgConnection, PgPool};
 use tradocraft_core::import::{
@@ -7,7 +10,7 @@ use tradocraft_core::import::{
 use tradocraft_core::{AppError, AppResult, CurrentUser, Permission};
 use uuid::Uuid;
 
-use crate::ledger::{post_move, virtual_location, NewMove, QUANTITY_SCALE};
+use crate::ledger::{get_or_create_lot, post_move, virtual_location, NewMove, QUANTITY_SCALE};
 
 const REASON: &str = "opening_balance";
 const COLUMNS: &[Column] = &[
@@ -17,7 +20,16 @@ const COLUMNS: &[Column] = &[
     Column::new("quantity", ColumnKind::Decimal, true),
 ];
 
-struct OpeningBalances;
+const LOT_COLUMNS: &[Column] = &[
+    COLUMNS[0],
+    COLUMNS[1],
+    COLUMNS[2],
+    Column::new("lot_number", ColumnKind::Code, true),
+    Column::new("expiry_date", ColumnKind::Date, false),
+    COLUMNS[3],
+];
+
+struct OpeningBalances<const LOT_TRACKED: bool>;
 
 #[derive(FromRow)]
 struct Stored {
@@ -25,48 +37,72 @@ struct Stored {
     product_code: String,
     warehouse_code: String,
     location_code: String,
+    lot_number: Option<String>,
+    expiry_date: Option<NaiveDate>,
     quantity: Decimal,
 }
 
 struct Change {
     product_id: Uuid,
     location_id: Uuid,
+    lot_number: Option<String>,
+    expiry_date: Option<NaiveDate>,
     quantity: Decimal,
 }
 
-async fn posted(conn: &mut PgConnection, company_id: Uuid) -> AppResult<Vec<Stored>> {
+async fn posted(
+    conn: &mut PgConnection,
+    company_id: Uuid,
+    lot_tracked: bool,
+) -> AppResult<Vec<Stored>> {
     Ok(sqlx::query_as(
         "SELECT m.id, p.code AS product_code, w.code AS warehouse_code,
-                l.code AS location_code, m.quantity
+                l.code AS location_code, lot.lot_number, lot.expiry_date, m.quantity
          FROM inventory.stock_moves m
          JOIN products.products p ON p.id = m.product_id
          JOIN inventory.locations l ON l.id = m.to_location_id AND l.company_id = m.company_id
          JOIN inventory.warehouses w ON w.id = l.warehouse_id AND w.company_id = m.company_id
+         LEFT JOIN inventory.lots lot
+           ON lot.id = m.lot_id AND lot.company_id = m.company_id AND lot.product_id = m.product_id
          WHERE m.company_id = $1 AND m.kind = 'adjustment' AND m.reason = $2
-         ORDER BY p.code, w.code, l.code",
+           AND (m.lot_id IS NOT NULL) = $3
+         ORDER BY p.code, w.code, l.code, lot.lot_number",
     )
     .bind(company_id)
     .bind(REASON)
+    .bind(lot_tracked)
     .fetch_all(conn)
     .await?)
 }
 
-impl Importable for OpeningBalances {
+impl<const LOT_TRACKED: bool> Importable for OpeningBalances<LOT_TRACKED> {
     type Stored = Stored;
     type Change = Change;
-    type Context = ();
+    type Context = HashMap<(String, String), NaiveDate>;
 
-    const KEY: &'static str = "stock_opening_balances";
+    const KEY: &'static str = if LOT_TRACKED {
+        "lot_opening_balances"
+    } else {
+        "stock_opening_balances"
+    };
     const AUDIT_ENTITY: &'static str = "stock_move";
     const READ: Permission = Permission::InventoryRead;
     const WRITE: Permission = Permission::InventoryAdmin;
     const FILE_STEM: &'static str = Self::KEY;
-    const COLUMNS: &'static [Column] = COLUMNS;
-    const KEY_COLUMNS: &'static [&'static str] =
-        &["product_code", "warehouse_code", "location_code"];
+    const COLUMNS: &'static [Column] = if LOT_TRACKED { LOT_COLUMNS } else { COLUMNS };
+    const KEY_COLUMNS: &'static [&'static str] = if LOT_TRACKED {
+        &[
+            "product_code",
+            "warehouse_code",
+            "location_code",
+            "lot_number",
+        ]
+    } else {
+        &["product_code", "warehouse_code", "location_code"]
+    };
 
-    async fn context(_: &mut PgConnection, _: &CurrentUser, _: &Table) -> AppResult<()> {
-        Ok(())
+    async fn context(_: &mut PgConnection, _: &CurrentUser, _: &Table) -> AppResult<Self::Context> {
+        Ok(HashMap::new())
     }
 
     async fn load(
@@ -81,13 +117,20 @@ impl Importable for OpeningBalances {
         .bind(user.company_id)
         .execute(&mut *conn)
         .await?;
-        let keys: std::collections::HashSet<_> = keys.iter().map(String::as_str).collect();
-        Ok(posted(conn, user.company_id)
+        let keys: HashSet<_> = keys.iter().map(String::as_str).collect();
+        Ok(posted(conn, user.company_id, LOT_TRACKED)
             .await?
             .into_iter()
             .filter_map(|row| {
-                let key =
-                    composite_key(&[&row.product_code, &row.warehouse_code, &row.location_code]);
+                let parts = [
+                    row.product_code.as_str(),
+                    &row.warehouse_code,
+                    &row.location_code,
+                ];
+                let key = match &row.lot_number {
+                    Some(lot) => composite_key(&[parts[0], parts[1], parts[2], lot]),
+                    None => composite_key(&parts),
+                };
                 keys.contains(key.as_str()).then_some((key, row))
             })
             .collect())
@@ -100,16 +143,45 @@ impl Importable for OpeningBalances {
     async fn plan_row(
         conn: &mut PgConnection,
         user: &CurrentUser,
-        _: &mut (),
+        expiries: &mut Self::Context,
         key: &str,
         current: Option<&Stored>,
         _: &Row,
         cells: &mut Cells<'_>,
     ) -> AppResult<Change> {
         let quantity = cells.decimal("quantity").value().unwrap_or_default();
+        let parts = key_parts(key, Self::KEY_COLUMNS.len())
+            .ok_or_else(|| AppError::Validation("Invalid opening balance key".into()))?;
+        let lot_number = parts.get(3).cloned();
+        let expiry_date =
+            cells
+                .trimmed("expiry_date")
+                .value()
+                .and_then(
+                    |value| match NaiveDate::parse_from_str(&value, "%Y-%m-%d") {
+                        Ok(date) => Some(date),
+                        Err(_) => {
+                            cells.error(Some("expiry_date"), "Use a date in YYYY-MM-DD format.");
+                            None
+                        }
+                    },
+                );
+        if let (Some(lot), Some(expiry)) = (&lot_number, expiry_date) {
+            let first = expiries
+                .entry((parts[0].clone(), lot.clone()))
+                .or_insert(expiry);
+            if *first != expiry {
+                cells.error(
+                    Some("expiry_date"),
+                    "This lot has conflicting expiry dates in the file.",
+                );
+            }
+        }
         let mut change = Change {
             product_id: Uuid::nil(),
             location_id: Uuid::nil(),
+            lot_number,
+            expiry_date,
             quantity,
         };
         if quantity <= Decimal::ZERO
@@ -125,17 +197,23 @@ impl Importable for OpeningBalances {
             if current.quantity != quantity {
                 cells.error(Some("quantity"), "An opening balance has already been posted. Use a stock adjustment to correct it.");
             }
+            if expiry_date.is_some() && current.expiry_date != expiry_date {
+                cells.error(
+                    Some("expiry_date"),
+                    "The posted lot has a different expiry date.",
+                );
+            }
             return Ok(change);
         }
 
-        let parts = key_parts(key, Self::KEY_COLUMNS.len())
-            .ok_or_else(|| AppError::Validation("Invalid opening balance key".into()))?;
+        let tracking = if LOT_TRACKED { "lot" } else { "none" };
         let product: Option<Uuid> = sqlx::query_scalar(
             "SELECT id FROM products.products
-             WHERE code = $1 AND active AND product_type <> 'service' AND tracking = 'none'
+             WHERE code = $1 AND active AND product_type <> 'service' AND tracking = $2
              FOR SHARE",
         )
         .bind(&parts[0])
+        .bind(tracking)
         .fetch_optional(&mut *conn)
         .await?;
         let location: Option<Uuid> = sqlx::query_scalar(
@@ -153,7 +231,11 @@ impl Importable for OpeningBalances {
         if product.is_none() {
             cells.error(
                 Some("product_code"),
-                "Use an active, untracked stock product.",
+                if LOT_TRACKED {
+                    "Use an active, lot-tracked stock product."
+                } else {
+                    "Use an active, untracked stock product."
+                },
             );
         }
         if location.is_none() {
@@ -163,19 +245,50 @@ impl Importable for OpeningBalances {
             );
         }
         if let (Some(product_id), Some(location_id)) = (product, location) {
+            let lot_id = if let Some(lot_number) = &change.lot_number {
+                let lot: Option<(Uuid, Option<NaiveDate>)> = sqlx::query_as(
+                    "SELECT id, expiry_date FROM inventory.lots
+                     WHERE company_id = $1 AND product_id = $2 AND lot_number = $3",
+                )
+                .bind(user.company_id)
+                .bind(product_id)
+                .bind(lot_number)
+                .fetch_optional(&mut *conn)
+                .await?;
+                if let Some((id, existing_expiry)) = lot {
+                    if expiry_date
+                        .zip(existing_expiry)
+                        .is_some_and(|(a, b)| a != b)
+                    {
+                        cells.error(
+                            Some("expiry_date"),
+                            "The existing lot has a different expiry date.",
+                        );
+                    }
+                    Some(id)
+                } else {
+                    // A new lot has no balance to check.
+                    change.product_id = product_id;
+                    change.location_id = location_id;
+                    return Ok(change);
+                }
+            } else {
+                None
+            };
             let balance: Option<Decimal> = sqlx::query_scalar(
                 "SELECT quantity FROM inventory.stock_balances
-                 WHERE company_id = $1 AND product_id = $2 AND location_id = $3 AND lot_id IS NULL",
+                 WHERE company_id = $1 AND product_id = $2 AND location_id = $3 AND lot_id IS NOT DISTINCT FROM $4",
             )
             .bind(user.company_id)
             .bind(product_id)
             .bind(location_id)
+            .bind(lot_id)
             .fetch_optional(conn)
             .await?;
             if balance.is_some_and(|quantity| !quantity.is_zero()) {
                 cells.error(
                     Some("quantity"),
-                    "This location already holds stock for this product.",
+                    "This location already holds stock for this product and lot.",
                 );
             }
             change.product_id = product_id;
@@ -205,6 +318,18 @@ impl Importable for OpeningBalances {
             "adjustment",
             REASON,
         );
+        if let Some(lot) = &change.lot_number {
+            movement.lot_id = Some(
+                get_or_create_lot(
+                    conn,
+                    user.company_id,
+                    change.product_id,
+                    lot,
+                    change.expiry_date,
+                )
+                .await?,
+            );
+        }
         movement.require_empty_destination = true;
         post_move(conn, &movement).await?;
         Ok(())
@@ -232,16 +357,21 @@ impl Importable for OpeningBalances {
 
     async fn export(pool: &PgPool, user: &CurrentUser) -> AppResult<ExportTable> {
         let mut conn = pool.acquire().await?;
-        let rows = posted(&mut conn, user.company_id)
+        let rows = posted(&mut conn, user.company_id, LOT_TRACKED)
             .await?
             .into_iter()
             .map(|row| {
-                vec![
+                let mut cells = vec![
                     CellValue::Text(row.product_code),
                     CellValue::Text(row.warehouse_code),
                     CellValue::Text(row.location_code),
-                    CellValue::Number(row.quantity),
-                ]
+                ];
+                if LOT_TRACKED {
+                    cells.push(row.lot_number.map_or(CellValue::Empty, CellValue::Text));
+                    cells.push(row.expiry_date.map_or(CellValue::Empty, CellValue::Date));
+                }
+                cells.push(CellValue::Number(row.quantity));
+                cells
             })
             .collect();
         Ok(ExportTable::fixed::<Self>(rows))
@@ -249,5 +379,9 @@ impl Importable for OpeningBalances {
 }
 
 pub fn opening_balances_import() -> ImportEntity {
-    ImportEntity::of::<OpeningBalances>()
+    ImportEntity::of::<OpeningBalances<false>>()
+}
+
+pub fn lot_opening_balances_import() -> ImportEntity {
+    ImportEntity::of::<OpeningBalances<true>>()
 }

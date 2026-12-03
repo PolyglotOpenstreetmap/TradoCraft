@@ -1040,7 +1040,8 @@ pub async fn get_or_create_lot(
     .execute(&mut *conn)
     .await?;
     let (id, current): (Uuid, Option<NaiveDate>) = sqlx::query_as(
-        "SELECT id, expiry_date FROM inventory.lots WHERE company_id = $1 AND product_id = $2 AND lot_number = $3",
+        "SELECT id, expiry_date FROM inventory.lots
+         WHERE company_id = $1 AND product_id = $2 AND lot_number = $3",
     )
     .bind(company_id)
     .bind(product_id)
@@ -1052,11 +1053,21 @@ pub async fn get_or_create_lot(
             "lot {lot_number} exists with expiry date {c}"
         ))),
         (Some(e), None) => {
-            sqlx::query("UPDATE inventory.lots SET expiry_date = $2 WHERE id = $1")
-                .bind(id)
-                .bind(e)
-                .execute(conn)
-                .await?;
+            // Another receipt may have set an expiry since the read above.
+            let result = sqlx::query(
+                "UPDATE inventory.lots SET expiry_date = $2
+                 WHERE id = $1 AND company_id = $3 AND (expiry_date IS NULL OR expiry_date = $2)",
+            )
+            .bind(id)
+            .bind(e)
+            .bind(company_id)
+            .execute(conn)
+            .await?;
+            if result.rows_affected() == 0 {
+                return Err(AppError::Conflict(format!(
+                    "lot {lot_number} was assigned a different expiry date"
+                )));
+            }
             Ok(id)
         }
         _ => Ok(id),

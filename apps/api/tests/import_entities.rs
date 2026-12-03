@@ -689,8 +689,30 @@ async fn supplier_import_matches_code_and_checks_terms(db: PgPool) {
     assert_eq!(stored, 60);
 }
 
+async fn opening_stock_report(app: &axum::Router, warehouse: &str) -> Value {
+    let (status, report) = call(
+        app,
+        ADMIN,
+        Method::POST,
+        "/api/v1/custom-reports/run",
+        Some(json!({"definition": {
+            "object": "stock",
+            "columns": [
+                {"field": "stock.product_code"},
+                {"field": "stock.location"},
+                {"field": "stock.on_hand"}
+            ],
+            "filters": [{"field": "stock.warehouse", "op": "eq", "value": warehouse}],
+            "sort": [{"column": "stock.location", "dir": "asc"}]
+        }})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{report}");
+    report["rows"].clone()
+}
+
 #[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
-async fn stock_opening_balances_preview_post_and_retry(db: PgPool) {
+async fn stock_opening_balances_reconcile_with_current_stock_report(db: PgPool) {
     let app = setup(db.clone()).await;
     let (status, warehouse) = call(
         &app,
@@ -703,6 +725,16 @@ async fn stock_opening_balances_preview_post_and_retry(db: PgPool) {
     assert_eq!(status, StatusCode::CREATED, "{warehouse}");
     let location = warehouse["locations"][0]["id"].as_str().unwrap();
     let location = uuid::Uuid::parse_str(location).unwrap();
+    let (status, shelf) = call(
+        &app,
+        ADMIN,
+        Method::POST,
+        "/api/v1/inventory/locations",
+        Some(json!({"warehouse_id": warehouse["id"], "code": "SHELF"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{shelf}");
+    let shelf = uuid::Uuid::parse_str(shelf["id"].as_str().unwrap()).unwrap();
     let product: String = sqlx::query_scalar(
         "SELECT code FROM products.products WHERE id = '00000000-0000-7000-8000-000000000307'",
     )
@@ -711,44 +743,60 @@ async fn stock_opening_balances_preview_post_and_retry(db: PgPool) {
     .unwrap();
     let entity = "stock_opening_balances";
     let header = "product_code,warehouse_code,location_code,quantity";
-    let csv = format!("{header}\n{product},WH1,MAIN,12.5\n");
+    let csv = format!("{header}\n{product},WH1,MAIN,12.5\n{product},WH1,SHELF,3.0625\n");
     let invalid = format!("{csv}{product},WH1,MISSING,1\n");
 
     let preview = run(&app, entity, &csv, Value::Null, true).await;
-    assert_eq!(counts(&preview), (1, 0, 0));
+    assert_eq!(counts(&preview), (2, 0, 0));
     assert!(errors(&preview).is_empty());
+    assert_eq!(opening_stock_report(&app, "WH1").await, json!([]));
     let rejected = run(&app, entity, &invalid, Value::Null, false).await;
-    assert!(has_error(&rejected, 3, "location_code", "active internal"));
-    let before: i64 =
-        sqlx::query_scalar("SELECT count(*) FROM inventory.stock_moves WHERE to_location_id = $1")
-            .bind(location)
-            .fetch_one(&db)
-            .await
-            .unwrap();
+    assert!(has_error(&rejected, 4, "location_code", "active internal"));
+    let before: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM inventory.stock_moves WHERE to_location_id IN ($1, $2)",
+    )
+    .bind(location)
+    .bind(shelf)
+    .fetch_one(&db)
+    .await
+    .unwrap();
     assert_eq!(before, 0);
 
     let applied = run(&app, entity, &csv, Value::Null, false).await;
     assert!(errors(&applied).is_empty());
-    assert_eq!(counts(&applied), (1, 0, 0));
+    assert_eq!(counts(&applied), (2, 0, 0));
+    let expected = json!([[product, "WH1/MAIN", 12.5], [product, "WH1/SHELF", 3.0625]]);
+    assert_eq!(opening_stock_report(&app, "WH1").await, expected);
+
     let repeated = run(&app, entity, &csv, Value::Null, false).await;
-    assert_eq!(counts(&repeated), (0, 0, 1));
+    assert_eq!(counts(&repeated), (0, 0, 2));
+    assert!(errors(&repeated).is_empty());
+    assert_eq!(opening_stock_report(&app, "WH1").await, expected);
     let changed = run(&app, entity, &csv.replace("12.5", "13"), Value::Null, false).await;
     assert!(has_error(&changed, 2, "quantity", "already been posted"));
 
     let moves: Vec<(String, String, String)> = sqlx::query_as(
-        "SELECT kind, reason, quantity::text FROM inventory.stock_moves WHERE to_location_id = $1",
+        "SELECT kind, reason, quantity::text FROM inventory.stock_moves m WHERE to_location_id IN ($1, $2) ORDER BY m.quantity DESC",
     )
     .bind(location)
+    .bind(shelf)
     .fetch_all(&db)
     .await
     .unwrap();
     assert_eq!(
         moves,
-        vec![(
-            "adjustment".into(),
-            "opening_balance".into(),
-            "12.5000".into()
-        )]
+        vec![
+            (
+                "adjustment".into(),
+                "opening_balance".into(),
+                "12.5000".into()
+            ),
+            (
+                "adjustment".into(),
+                "opening_balance".into(),
+                "3.0625".into()
+            ),
+        ]
     );
     let balance: String = sqlx::query_scalar(
         "SELECT quantity::text FROM inventory.stock_balances WHERE location_id = $1",
@@ -761,4 +809,95 @@ async fn stock_opening_balances_preview_post_and_retry(db: PgPool) {
     assert!(export(&app, entity)
         .await
         .contains(&format!("{product},WH1,MAIN,12.5")));
+}
+
+#[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
+async fn lot_opening_balances_post_distinct_lots_and_preserve_expiry(db: PgPool) {
+    let app = setup(db.clone()).await;
+    let (status, warehouse) = call(
+        &app,
+        ADMIN,
+        Method::POST,
+        "/api/v1/inventory/warehouses",
+        Some(json!({"code": "WH1", "name": "Opening stock warehouse"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{warehouse}");
+    let (status, shelf) = call(
+        &app,
+        ADMIN,
+        Method::POST,
+        "/api/v1/inventory/locations",
+        Some(json!({"warehouse_id": warehouse["id"], "code": "SHELF"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{shelf}");
+    let (product_id, product): (uuid::Uuid, String) = sqlx::query_as(
+        "UPDATE products.products SET tracking = 'lot'
+         WHERE id = '00000000-0000-7000-8000-000000000309' RETURNING id, code",
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+
+    let entity = "lot_opening_balances";
+    let header = "product_code,warehouse_code,location_code,lot_number,expiry_date,quantity";
+    let csv = format!("{header}\n{product},WH1,MAIN,LOT-A,2028-08-31,12.5\n{product},WH1,MAIN,LOT-B,,3.0625\n{product},WH1,SHELF,LOT-A,,2\n");
+
+    let preview = run(&app, entity, &csv, Value::Null, true).await;
+    assert!(errors(&preview).is_empty());
+    assert_eq!(counts(&preview), (3, 0, 0));
+    let invalid_date = csv.replace("2028-08-31", "2028-02-31");
+    let rejected = run(&app, entity, &invalid_date, Value::Null, true).await;
+    assert!(has_error(&rejected, 2, "expiry_date", "YYYY-MM-DD"));
+    let conflicting = csv.replace("SHELF,LOT-A,,", "SHELF,LOT-A,2028-09-01,");
+    let rejected = run(&app, entity, &conflicting, Value::Null, false).await;
+    assert!(has_error(&rejected, 4, "expiry_date", "conflicting"));
+    assert_eq!(opening_stock_report(&app, "WH1").await, json!([]));
+    let lot_count: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM inventory.lots WHERE product_id = $1")
+            .bind(product_id)
+            .fetch_one(&db)
+            .await
+            .unwrap();
+    assert_eq!(lot_count, 0);
+
+    let applied = run(&app, entity, &csv, Value::Null, false).await;
+    assert!(errors(&applied).is_empty());
+    assert_eq!(counts(&applied), (3, 0, 0));
+    let report = opening_stock_report(&app, "WH1").await;
+    assert_eq!(
+        report,
+        json!([[product, "WH1/MAIN", 15.5625], [product, "WH1/SHELF", 2.0]])
+    );
+
+    let retried = run(&app, entity, &csv, Value::Null, false).await;
+    assert!(errors(&retried).is_empty());
+    assert_eq!(counts(&retried), (0, 0, 3));
+    assert_eq!(opening_stock_report(&app, "WH1").await, report);
+    let differing_expiry = csv.replace("2028-08-31", "2028-09-01");
+    let rejected = run(&app, entity, &differing_expiry, Value::Null, false).await;
+    assert!(has_error(&rejected, 2, "expiry_date", "different"));
+
+    let moves: Vec<(String, Option<String>, String)> = sqlx::query_as(
+        "SELECT l.lot_number, l.expiry_date::text, m.quantity::text FROM inventory.stock_moves m
+         JOIN inventory.lots l ON l.id = m.lot_id AND l.company_id = m.company_id
+         WHERE m.product_id = $1 AND m.reason = 'opening_balance'
+         ORDER BY l.lot_number, m.quantity DESC",
+    )
+    .bind(product_id)
+    .fetch_all(&db)
+    .await
+    .unwrap();
+    assert_eq!(
+        moves,
+        [
+            ("LOT-A".into(), Some("2028-08-31".into()), "12.5000".into()),
+            ("LOT-A".into(), Some("2028-08-31".into()), "2.0000".into()),
+            ("LOT-B".into(), None, "3.0625".into()),
+        ]
+    );
+    let exported = export(&app, entity).await;
+    assert!(exported.contains(&format!("{product},WH1,MAIN,LOT-A,2028-08-31,12.5")));
+    assert!(exported.contains(&format!("{product},WH1,MAIN,LOT-B,,3.0625")));
 }
