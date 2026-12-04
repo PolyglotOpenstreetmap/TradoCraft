@@ -16872,6 +16872,12 @@ abstract class AppLocalizations {
   /// **'Lot-tracked opening balances'**
   String get impEntityLotOpeningBalances;
 
+  /// No description provided for @impEntityOpenQuotations.
+  ///
+  /// In en, this message translates to:
+  /// **'Open quotations'**
+  String get impEntityOpenQuotations;
+
   /// No description provided for @impEntityOpenSalesOrders.
   ///
   /// In en, this message translates to:

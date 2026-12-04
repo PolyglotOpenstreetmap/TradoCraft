@@ -16,6 +16,7 @@ pub fn entities() -> Vec<ImportEntity> {
         tradocraft_inventory::opening_balances::lot_opening_balances_import(),
         tradocraft_inventory::serial_opening_balances::serial_opening_balances_import(),
         tradocraft_sales::order_import::open_sales_orders_import(),
+        tradocraft_sales::quotation_import::open_quotations_import(),
     ]
 }
 
@@ -46,7 +47,8 @@ mod tests {
                 "stock_opening_balances",
                 "lot_opening_balances",
                 "serial_opening_balances",
-                "open_sales_orders"
+                "open_sales_orders",
+                "open_quotations"
             ]
         );
         assert_eq!(

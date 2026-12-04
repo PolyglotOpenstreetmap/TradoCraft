@@ -237,3 +237,30 @@ TradoCraft order number, creates confirmed revision 1, and snapshots the custome
 order documents and billing. The source order number is searchable in Sales. Identical
 retries leave existing lines unchanged. Changed or additional lines for an already imported
 order require a correction in Sales. The dry run and execution report count source lines.
+
+
+### Open quotations at cutover
+
+Choose **Open quotations** and supply one row per line:
+
+```csv
+source_quotation_number,line_number,customer_code,quote_date,valid_until,status,currency,vat_regime,notes,product_code,quantity,unit_price,vat_rate
+LEGACY-Q17,1,C0001,2026-12-01,2027-01-15,sent,EUR,domestic,,UNIT-100,2,12.34,21
+LEGACY-Q17,2,C0001,2026-12-01,2027-01-15,sent,EUR,domestic,,UNIT-200,1,6.32,21
+```
+
+Include all lines of each quote in one file and repeat its header values on each row.
+Use positive line numbers, active customer and product codes, and the original net unit
+price before VAT in the product's current unit. The customer needs commercial terms
+for the importing company. Notes are optional. The VAT regime defaults to `domestic`,
+and other supported regimes require a zero VAT rate.
+
+The import assigns a TradoCraft number and stores revision 1. Use `draft` for an editable
+offer, or `sent` for an offer already issued by the source system. The latter is eligible
+for the normal acceptance and conversion workflow. Importing it sends no email and keeps
+the original sent date unspecified. Editing a draft uses the normal quotation repricing rules.
+
+Search Sales by the source quotation number to find the quotation and later revisions.
+An identical retry leaves the quotation unchanged even after editing or conversion. The
+import rejects changed or additional source lines for the same company and source number.
+Exports contain the original imported values. Dry-run and import counts refer to source lines.
