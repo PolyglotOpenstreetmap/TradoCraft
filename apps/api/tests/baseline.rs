@@ -1480,3 +1480,46 @@ async fn the_type_code_product_is_reserved(db: PgPool) {
         .await;
     assert!(e.is_err());
 }
+
+#[sqlx::test(migrations = false)]
+async fn baseline_migrations_seed_existing_companies(db: PgPool) {
+    let migrator = &tradocraft_api::MIGRATOR;
+    migrator.run_to(20270210000002, &db).await.unwrap();
+    let first = uuid::Uuid::now_v7();
+    let second = uuid::Uuid::now_v7();
+    sqlx::query("INSERT INTO core.companies (id, name) VALUES ($1, 'First'), ($2, 'Second')")
+        .bind(first)
+        .bind(second)
+        .execute(&db)
+        .await
+        .unwrap();
+
+    migrator.run(&db).await.unwrap();
+
+    for company in [first, second] {
+        let types: Vec<String> = sqlx::query_scalar(
+            "SELECT code FROM crm.baseline_item_types WHERE company_id = $1 ORDER BY code",
+        )
+        .bind(company)
+        .fetch_all(&db)
+        .await
+        .unwrap();
+        assert_eq!(types, ["bell", "bell_group", "clock_dial"]);
+        let rule: (String, String, String) = sqlx::query_as(
+            "SELECT baseline_type_code, baseline_attribute_key, product_attribute_key
+             FROM crm.match_rules WHERE company_id = $1 AND operator = 'within_range'",
+        )
+        .bind(company)
+        .fetch_one(&db)
+        .await
+        .unwrap();
+        assert_eq!(
+            rule,
+            (
+                "clock_dial".into(),
+                "dial_diameter_mm".into(),
+                "dial_size_mm".into()
+            )
+        );
+    }
+}
