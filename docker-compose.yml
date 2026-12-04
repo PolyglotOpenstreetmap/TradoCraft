@@ -58,6 +58,8 @@ services:
       # OIDC_AUDIENCE: tradocraft
       # OIDC_CLIENT_ID: tradocraft-app            # optional, public client of the sign-in page
       # OIDC_SCOPES: openid profile email         # optional, this is the default
+      OIDC_MFA_ROLES: "${OIDC_MFA_ROLES:-}"
+      OIDC_MFA_ACR: "${OIDC_MFA_ACR:-}"
       GRAMMALECTE_CHECK_URL: ${GRAMMALECTE_CHECK_URL:-}
       LANGUAGETOOL_CHECK_URL: ${LANGUAGETOOL_CHECK_URL:-}
       WRITING_TOOLS_JSON: ${WRITING_TOOLS_JSON:-}

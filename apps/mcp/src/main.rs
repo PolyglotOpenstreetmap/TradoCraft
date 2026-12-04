@@ -42,7 +42,10 @@ async fn main() -> anyhow::Result<()> {
         "MCP_RESOURCE_URL must be a canonical HTTPS URL ending in /mcp"
     );
     let issuer = std::env::var("MCP_ISSUER").context("MCP_ISSUER is required")?;
-    let settings = IdpSettings::default();
+    let settings = IdpSettings {
+        mfa: tradocraft_core::auth::MfaPolicy::from_env()?,
+        ..IdpSettings::default()
+    };
     validate_idp_url(&settings, &issuer).map_err(anyhow::Error::msg)?;
     let verifier =
         IdentityProviders::new(settings, Some(ProviderConfig::from_env(&issuer, &resource)));

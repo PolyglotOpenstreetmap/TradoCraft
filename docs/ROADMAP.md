@@ -22,7 +22,7 @@ and report sources for products, current stock and Helpdesk tickets have since m
    `product_code,warehouse_code,location_code,serial_number`, with one row per physical unit.
    It registers new serials or stocks unused registered units. It rejects duplicate serials
    within a file for the same product and units with prior stock movements.
-2. **Helpdesk SLA notices from templates (A6b)** are implemented. **Two-factor authentication (D9)** remains open.
+2. **Helpdesk SLA notices from templates (A6b)** are implemented. **Two-factor authentication (D9)** is implemented for OIDC staff sign-in.
 
 ## Leptos release gate for v0.4.0
 
@@ -102,7 +102,7 @@ The existing [Leptos Helpdesk](../crates/web-ui/src/pages/helpdesk.rs) and
 | D6 Audit log viewer | Done, [ADR 0059](adr/0059-audit-trail-viewer.md); field-level changes are recorded for customers and suppliers, other modules adopt `audit::Changes` |
 | D7 Restrict CORS to configured origins | Done, [ADR 0050](adr/0050-portal-surface.md) |
 | D8 Draft autosave | Leptos draft autosave shipped in v0.5.0. |
-| D9 Two-factor authentication | Open |
+| D9 Two-factor authentication | Implemented through the identity provider, with optional per-role enforcement in TradoCraft ([ADR 0004](adr/0004-authentication.md)) |
 | D10 Data import framework (CSV, XLSX, ODS, Parquet) | Done for the shared importer, CSV/XLSX/ODS readers, XLSX/ODS export, admin screen and background jobs, [ADR 0067](adr/0067-data-import-framework.md); Contact and supplier imports merged (PR #220). Stock opening balances are in progress. Parquet, quotations, orders and tickets remain open |
 | P1 Price lists (zones, chapters, export profiles, PDF and Excel) | Done (PRs #95, #97), [ADR 0074](adr/0074-price-lists.md); never run in a real app (see the release checklist) |
 | P2 Site baseline and product suitability | **Deferred from the first release**, [ADR 0068](adr/0068-site-baseline-and-product-suitability.md) (still Proposed). Baseline, matching, tower configurator import and quotation picker suitability are implemented. The quote can open its linked baseline directly. An end-to-end test remains open. |
@@ -187,7 +187,7 @@ roadmap, against the current code.
 - Remote branches were pruned on 2026-11-26; four unmerged ones remain to review (`claude/trusting-dirac-n4w811`, `feat/product-media`, `fix/duplicate-migration-version`, `fix/logo-wordmark`).
 - No Dependabot PRs are pending; note the deferred `swagger-parser-2` migration (PR #94).
 
-**First-release follow-ups**: D9 and security findings
+**First-release follow-ups**: security findings
 #8 to #17.
 
 ## Sequencing
@@ -383,12 +383,11 @@ production.
 **D8 Draft autosave** (small-medium)
 - Leptos draft autosave shipped in v0.5.0. See the [changelog](../CHANGELOG.md#050---2026-11-30).
 
-**D9 Two-factor authentication** (medium)
-- [ADR 0004](adr/0004-authentication.md) lists MFA as a next step; nothing is built. Decide in the ADR
-  whether it is enforced by the identity provider or by the application: TOTP enrolment with a QR
-  code, single-use recovery codes, an administrator policy (off, optional, required per role) and a
-  reset by an administrator that is audited (D6).
-- Passkeys (WebAuthn) as a later second factor; the customer portal can opt in separately.
+**D9 Two-factor authentication**
+- [ADR 0004](adr/0004-authentication.md) delegates factor enrolment, recovery codes and audited
+  resets to the identity provider. Deployments can require MFA evidence for selected staff roles
+  in the API and delegated MCP service. See the [setup guide](runbooks/identity-provider-setup.md#staff-multi-factor-authentication).
+- Passkeys and customer portal MFA are follow-ups.
 
 **D10 Data import framework** (large, shared importer, XLSX/ODS and background jobs done, [ADR 0067](adr/0067-data-import-framework.md); Parquet and further entities open)
 - The shared importer in `core` supports customers, products, zone prices, price-list items,
