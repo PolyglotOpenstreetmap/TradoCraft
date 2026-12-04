@@ -1117,3 +1117,117 @@ async fn open_sales_orders_group_lines_validate_and_retry(db: PgPool) {
     let retry = run(&app, entity, &exported, Value::Null, true).await;
     assert_eq!(counts(&retry), (0, 0, 2), "{retry}");
 }
+
+#[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
+async fn open_quotations_are_searchable_convertible_and_retryable(db: PgPool) {
+    let app = setup(db.clone()).await;
+    let entity = "open_quotations";
+    let header = "source_quotation_number,line_number,customer_code,quote_date,valid_until,status,currency,vat_regime,notes,product_code,quantity,unit_price,vat_rate";
+    let first =
+        "LEGACY-Q17,1,C0001,2026-12-01,2027-01-15,sent,EUR,domestic,Offer,UNIT-100,2,12.34,21";
+    let second =
+        "LEGACY-Q17,2,C0001,2026-12-01,2027-01-15,sent,EUR,domestic,Offer,UNIT-200,1,6.32,21";
+    let draft = "LEGACY-Q18,1,C0001,2026-12-01,2027-01-15,draft,EUR,domestic,,UNIT-100,1,10,21";
+    let file = format!("{header}\n{second}\n{draft}\n{first}\n");
+
+    let invalid = file.replace("LEGACY-Q17,1,C0001", "LEGACY-Q17,1,C0002");
+    let result = run(&app, entity, &invalid, Value::Null, false).await;
+    assert!(
+        has_error(&result, 4, "", "identical quotation details"),
+        "{result}"
+    );
+    let invalid = file.replace(
+        "LEGACY-Q18,1,C0001,2026-12-01,2027-01-15,draft",
+        "LEGACY-Q18,1,C0001,2026-12-01,2026-11-01,accepted",
+    );
+    let result = run(&app, entity, &invalid, Value::Null, true).await;
+    assert!(
+        has_error(&result, 3, "valid_until", "on or after"),
+        "{result}"
+    );
+    assert!(has_error(&result, 3, "status", "draft or sent"), "{result}");
+
+    let preview = run(&app, entity, &file, Value::Null, true).await;
+    assert_eq!(counts(&preview), (3, 0, 0), "{preview}");
+    let count: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM sales.quotations WHERE source_quotation_number IS NOT NULL",
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert_eq!(count, 0);
+    let imported = run(&app, entity, &file, Value::Null, false).await;
+    assert_eq!(counts(&imported), (3, 0, 0), "{imported}");
+
+    let (_, list) = call(
+        &app,
+        ADMIN,
+        Method::GET,
+        "/api/v1/quotations?q=LEGACY-Q17",
+        None,
+    )
+    .await;
+    assert_eq!(list["total"], 1, "{list}");
+    let id = list["items"][0]["id"].as_str().unwrap();
+    let (status, quote) = call(
+        &app,
+        ADMIN,
+        Method::GET,
+        &format!("/api/v1/quotations/{id}"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{quote}");
+    assert_eq!(quote["status"], "sent");
+    assert!(quote["sent_at"].is_null());
+    assert_eq!(quote["subtotal"], "31.00");
+    assert_eq!(quote["vat_total"], "6.51");
+    assert_eq!(quote["total"], "37.51");
+    assert_eq!(quote["lines"][0]["product_code"], "UNIT-100");
+    assert_eq!(quote["lines"][1]["product_code"], "UNIT-200");
+
+    let (_, list) = call(
+        &app,
+        ADMIN,
+        Method::GET,
+        "/api/v1/quotations?q=LEGACY-Q18",
+        None,
+    )
+    .await;
+    assert_eq!(list["items"][0]["status"], "draft", "{list}");
+    let (status, converted) = call(
+        &app,
+        ADMIN,
+        Method::POST,
+        &format!("/api/v1/quotations/{id}/convert"),
+        Some(json!({"customer_reference": "LEGACY-PO", "notes": ""})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{converted}");
+    assert_eq!(converted["order"]["quotation_id"], id);
+
+    let exported = export(&app, entity).await;
+    let retry = run(&app, entity, &exported, Value::Null, false).await;
+    assert_eq!(counts(&retry), (0, 0, 3), "{retry}");
+    let changed = run(
+        &app,
+        entity,
+        &file.replace("1,6.32,21", "1,7,21"),
+        Value::Null,
+        false,
+    )
+    .await;
+    assert!(has_error(&changed, 2, "", "different values"), "{changed}");
+    let added = run(
+        &app,
+        entity,
+        &file.replace("LEGACY-Q17,2", "LEGACY-Q17,3"),
+        Value::Null,
+        false,
+    )
+    .await;
+    assert!(
+        has_error(&added, 2, "line_number", "already imported"),
+        "{added}"
+    );
+}

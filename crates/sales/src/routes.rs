@@ -141,7 +141,10 @@ const QUOTATION_SORT: &[(&str, &str)] = &[
 /// The `WHERE` clause of the quotation list: $1 company, $2 search pattern, $3 statuses,
 /// $4 customer, $5 opportunity.
 const QUOTATION_WHERE: &str = "WHERE company_id = $1
-          AND ($2::text IS NULL OR lower(number) LIKE $2 OR lower(customer_name) LIKE $2)
+          AND ($2::text IS NULL OR lower(number) LIKE $2 OR lower(customer_name) LIKE $2
+               OR EXISTS (SELECT 1 FROM sales.quotations source
+                          WHERE source.company_id = $1 AND source.number = sales.quotations.number
+                            AND lower(source.source_quotation_number) LIKE $2))
           AND ($3::text[] IS NULL OR status = ANY($3))
           AND ($4::uuid IS NULL OR customer_id = $4)
           AND ($5::uuid IS NULL OR opportunity_id = $5)";

@@ -5,7 +5,7 @@ use std::{
 };
 
 use chrono::{Datelike, NaiveDate};
-use rust_decimal::{Decimal, RoundingStrategy};
+use rust_decimal::Decimal;
 use serde_json::{json, Value};
 use sqlx::{FromRow, PgConnection, PgPool};
 use tradocraft_core::{
@@ -15,7 +15,7 @@ use tradocraft_core::{
     },
     new_id, numbering, AppError, AppResult, CurrentUser, Permission,
 };
-use tradocraft_pricing::{price_line, LineInput, PricedLine};
+use tradocraft_pricing::{price_line, LineInput};
 use uuid::Uuid;
 
 const COLUMNS: &[Column] = &[
@@ -31,8 +31,10 @@ const COLUMNS: &[Column] = &[
     Column::new("unit_price", ColumnKind::Decimal, true),
     Column::new("vat_rate", ColumnKind::Decimal, true),
 ];
-const MONEY_LIMIT: i64 = 10_000_000_000_000_000;
-const UNIT_LIMIT: i64 = 100_000_000_000_000;
+use crate::commercial_import::{
+    amount, currency_cell, date_cell, positive_position, required_text, vat_rate_cell,
+    vat_regime_cell, RunningTotals, MONEY_LIMIT, UNIT_LIMIT,
+};
 
 struct OpenOrders;
 
@@ -70,23 +72,7 @@ struct Group {
     customer_id: Uuid,
     customer_name: String,
     snapshot: Value,
-    subtotal: Decimal,
-    vat_total: Decimal,
-    bases: HashMap<Decimal, Decimal>,
-}
-
-impl Group {
-    fn add_line(&mut self, line: &PricedLine) {
-        let base = self.bases.entry(line.vat_rate).or_default();
-        let vat = |base: Decimal| {
-            (base * line.vat_rate / Decimal::ONE_HUNDRED)
-                .round_dp_with_strategy(2, RoundingStrategy::MidpointAwayFromZero)
-        };
-        let old_vat = vat(*base);
-        *base += line.line_total;
-        self.vat_total += vat(*base) - old_vat;
-        self.subtotal += line.line_total;
-    }
+    totals: RunningTotals,
 }
 
 struct Change {
@@ -97,37 +83,6 @@ struct Change {
     description: String,
     unit: String,
     line_total: Decimal,
-}
-
-fn positive_position(key: &str) -> Option<i32> {
-    key.parse::<i32>().ok().filter(|n| *n > 0)
-}
-
-fn required_text(cells: &mut Cells<'_>, name: &str) -> String {
-    cells.trimmed(name).value().unwrap_or_else(|| {
-        cells.error(Some(name), "A value is required.");
-        String::new()
-    })
-}
-
-fn amount(cells: &mut Cells<'_>, name: &str, scale: u32, limit: Decimal) -> Decimal {
-    let count = cells.error_count();
-    match cells.decimal(name).value() {
-        Some(value) if value.normalize().scale() <= scale && value.abs() < limit => value,
-        Some(_) => {
-            cells.error(
-                Some(name),
-                format!("Use a number within range with at most {scale} decimal places."),
-            );
-            Decimal::ZERO
-        }
-        None => {
-            if !cells.failed_since(count, name) {
-                cells.error(Some(name), "A value is required.");
-            }
-            Decimal::ZERO
-        }
-    }
 }
 
 impl Importable for OpenOrders {
@@ -210,49 +165,14 @@ impl Importable for OpenOrders {
             cells.error(Some("line_number"), "Use a positive whole number.");
             0
         });
-        let order_date = match row.value("order_date") {
-            Some(CellValue::Date(date)) => Some(*date),
-            Some(CellValue::DateTime(date)) => Some(date.date()),
-            _ => cells
-                .trimmed("order_date")
-                .value()
-                .and_then(|date| NaiveDate::parse_from_str(&date, "%Y-%m-%d").ok()),
-        }
-        .unwrap_or_else(|| {
-            cells.error(Some("order_date"), "Use a date in YYYY-MM-DD format.");
-            tradocraft_core::today()
-        });
-        let currency = required_text(cells, "currency").to_ascii_uppercase();
-        if currency.len() != 3 || !currency.bytes().all(|c| c.is_ascii_uppercase()) {
-            cells.error(Some("currency"), "Use a three-letter currency code.");
-        }
-        let vat_regime = cells
-            .trimmed("vat_regime")
-            .value()
-            .unwrap_or_else(|| "domestic".into());
-        if ![
-            "domestic",
-            "domestic_reverse_charge",
-            "intra_eu",
-            "outside_eu",
-        ]
-        .contains(&vat_regime.as_str())
-        {
-            cells.error(Some("vat_regime"), "Use a supported VAT regime.");
-        }
+        let order_date = date_cell(row, cells, "order_date");
+        let currency = currency_cell(cells);
+        let vat_regime = vat_regime_cell(cells);
         let quantity = amount(cells, "quantity", 4, Decimal::from(UNIT_LIMIT));
         let unit_price = amount(cells, "unit_price", 4, Decimal::from(UNIT_LIMIT));
-        let vat_rate = amount(cells, "vat_rate", 2, Decimal::from(1000));
+        let vat_rate = vat_rate_cell(cells, &vat_regime);
         if quantity <= Decimal::ZERO {
             cells.error(Some("quantity"), "Remaining quantity must be positive.");
-        }
-        if !(Decimal::ZERO..=Decimal::ONE_HUNDRED).contains(&vat_rate)
-            || (vat_regime != "domestic" && vat_rate != Decimal::ZERO)
-        {
-            cells.error(
-                Some("vat_rate"),
-                "Use a rate between 0 and 100, or 0 for a non-domestic VAT regime.",
-            );
         }
         let header = Header {
             source_order_number: parts[0].clone(),
@@ -333,9 +253,7 @@ impl Importable for OpenOrders {
                 customer_id,
                 customer_name,
                 snapshot,
-                subtotal: Decimal::ZERO,
-                vat_total: Decimal::ZERO,
-                bases: HashMap::new(),
+                totals: RunningTotals::default(),
             }))
         };
 
@@ -363,11 +281,11 @@ impl Importable for OpenOrders {
         }
         {
             let mut group = group.lock().expect("import group lock");
-            group.add_line(&priced);
+            group.totals.add_line(&priced);
             if [
-                group.subtotal,
-                group.vat_total,
-                group.subtotal + group.vat_total,
+                group.totals.subtotal,
+                group.totals.vat_total,
+                group.totals.subtotal + group.totals.vat_total,
             ]
             .iter()
             .any(|total| total.abs() >= Decimal::from(MONEY_LIMIT))
@@ -409,8 +327,8 @@ impl Importable for OpenOrders {
                 group.customer_id,
                 group.customer_name.clone(),
                 group.snapshot.clone(),
-                group.subtotal,
-                group.vat_total,
+                group.totals.subtotal,
+                group.totals.vat_total,
             )
         };
         let line = &change.input;

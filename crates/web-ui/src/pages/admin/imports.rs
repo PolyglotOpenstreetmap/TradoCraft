@@ -411,6 +411,7 @@ pub(crate) fn entity_label(key: &str) -> &str {
         "lot_opening_balances" => "Lot-tracked opening balances",
         "serial_opening_balances" => "Serial-tracked opening balances",
         "open_sales_orders" => "Open sales orders",
+        "open_quotations" => "Open quotations",
         other => other,
     }
 }
