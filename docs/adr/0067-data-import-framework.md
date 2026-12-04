@@ -276,8 +276,9 @@ LEGACY-T17,Pump stops after startup,pending_customer,high,C0001,service,Ada,ada@
 ```
 
 The source ticket number, subject, status and priority are required. Open statuses are
-`new`, `open`, `pending_customer` and `pending_internal`. Customer codes, when supplied,
-must identify an active customer. Category defaults to `question`, and language defaults
+`new`, `open`, `pending_customer` and `pending_internal`. For new rows, a supplied
+customer code must identify an active customer. Unchanged replays skip the customer
+lookup. Category defaults to `question`, and language defaults
 to the customer's language or the company's default. Contact details and body are optional.
 The body becomes an internal note.
 
