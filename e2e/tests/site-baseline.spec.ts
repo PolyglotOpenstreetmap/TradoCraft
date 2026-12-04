@@ -53,6 +53,6 @@ test('a linked quotation shows its site baseline and checks product suitability'
   await expect(field(page, 'Notes')).toHaveValue('Keep this draft when viewing the site');
 
   await typeInto(field(page, 'Add product'), 'P2-');
-  await expect(page.getByRole('button', { name: /P2-FITS.*\bSuitable\b/i })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^P2-FITS.* · Suitable$/i })).toBeVisible();
   await expect(page.getByRole('button', { name: /P2-SMALL.*Not suitable/i })).toBeVisible();
 });
