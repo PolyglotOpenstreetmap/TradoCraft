@@ -426,7 +426,8 @@ pub fn RecordDetailView(
                                             {kv_row("Number", format!("{} (rev {})", o.order.number, o.revision))}
                                             {kv_row("Status", o.order.status)}
                                             {kv_row("Customer", o.order.customer_name)}
-                                            {kv_row("Quotation", o.order.quotation_number)}
+                                            {o.order.quotation_number.map(|number| kv_row("Quotation", number))}
+                                            {o.order.source_order_number.map(|number| kv_row("Source order number", number))}
                                             {kv_row("Order date", o.order.order_date.to_string())}
                                             {kv_row("Total", format!("{} {}", o.order.currency, o.order.total))}
                                         </div>

@@ -72,7 +72,9 @@ class _OrdersPageState extends ConsumerState<OrdersPage> {
         EntityColumn(l.customerReference, (o) => o.customerReference, flex: 2),
         EntityColumn(
           l.quotation,
-          (o) => '${o.quotationNumber} rev. ${o.quotationRevision}',
+          (o) => o.quotationNumber == null
+              ? '—'
+              : '${o.quotationNumber} rev. ${o.quotationRevision}',
           flex: 2,
         ),
         EntityColumn(

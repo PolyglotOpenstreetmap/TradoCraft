@@ -5275,6 +5275,7 @@
   "impEntityPriceListItems": "Price list items (positions and group titles)",
   "impEntityStockOpeningBalances": "Stock opening balances",
   "impEntityLotOpeningBalances": "Lot-tracked opening balances",
+  "impEntityOpenSalesOrders": "Open sales orders",
   "impEntitySerialOpeningBalances": "Serial-tracked opening balances",
   "impExtRefsHint": "This kind of record keeps the ids of another system: map the old id to external_id and give external_source a fixed value that names the system (for example legacy). Later imports find the records by these ids only when Match rows on is set to External id.",
   "impExtSourceMissing": "external_id needs external_source: map a column to it or give it a fixed value.",

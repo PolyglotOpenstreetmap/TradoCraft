@@ -9563,6 +9563,9 @@ class AppLocalizationsDe extends AppLocalizations {
   String get impEntityLotOpeningBalances => 'Anfangsbestände nach Charge';
 
   @override
+  String get impEntityOpenSalesOrders => 'Offene Kundenaufträge';
+
+  @override
   String get impEntitySerialOpeningBalances =>
       'Anfangsbestände nach Seriennummer';
 

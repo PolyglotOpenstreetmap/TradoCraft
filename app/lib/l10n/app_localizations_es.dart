@@ -9543,6 +9543,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get impEntityLotOpeningBalances => 'Saldos iniciales por lote';
 
   @override
+  String get impEntityOpenSalesOrders => 'Pedidos de venta abiertos';
+
+  @override
   String get impEntitySerialOpeningBalances =>
       'Saldos iniciales por número de serie';
 

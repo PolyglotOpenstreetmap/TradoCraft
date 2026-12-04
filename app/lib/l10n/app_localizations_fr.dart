@@ -9553,6 +9553,9 @@ class AppLocalizationsFr extends AppLocalizations {
   String get impEntityLotOpeningBalances => 'Stocks initiaux par lot';
 
   @override
+  String get impEntityOpenSalesOrders => 'Commandes clients ouvertes';
+
+  @override
   String get impEntitySerialOpeningBalances =>
       'Stocks initiaux par numéro de série';
 

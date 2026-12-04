@@ -214,3 +214,26 @@ database for a week, so backups grow by at most the uploads of that week. A spre
 are stored as text (numbers typed with a leading apostrophe) is read under the CSV rules, so such
 files keep working. Parquet needs a reader that yields the same cells in row batches and nothing
 else.
+
+
+### Open sales orders at cutover
+
+Choose **Open sales orders** in the import wizard. Supply one row per remaining order line:
+
+```csv
+source_order_number,line_number,customer_code,order_date,currency,customer_reference,vat_regime,product_code,quantity,unit_price,vat_rate
+LEGACY-17,1,C0001,2026-12-01,EUR,PO-42,domestic,UNIT-100,2,12.34,21
+LEGACY-17,2,C0001,2026-12-01,EUR,PO-42,domestic,UNIT-200,1,6.32,21
+```
+
+Include all lines of each order in one file and repeat its order details on every row.
+`line_number` is a positive integer unique within the order. Use active customer and
+product codes, the original order date and agreed net unit prices before VAT. Quantities are
+the outstanding quantities in the product's current unit. `customer_reference` is optional,
+and `vat_regime` defaults to `domestic`. Use a zero VAT rate for other supported regimes.
+
+Each source order number identifies one import within a company. The importer assigns a
+TradoCraft order number, creates confirmed revision 1, and snapshots the customer for
+order documents and billing. The source order number is searchable in Sales. Identical
+retries leave existing lines unchanged. Changed or additional lines for an already imported
+order require a correction in Sales. The dry run and execution report count source lines.

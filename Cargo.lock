@@ -4581,6 +4581,7 @@ dependencies = [
  "tradocraft-inventory",
  "tradocraft-products",
  "tradocraft-purchasing",
+ "tradocraft-sales",
  "utoipa",
  "utoipa-axum",
  "uuid",

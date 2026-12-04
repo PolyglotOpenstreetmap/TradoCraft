@@ -9496,6 +9496,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get impEntityLotOpeningBalances => 'Lot-tracked opening balances';
 
   @override
+  String get impEntityOpenSalesOrders => 'Open sales orders';
+
+  @override
   String get impEntitySerialOpeningBalances =>
       'Serial-tracked opening balances';
 
