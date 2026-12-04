@@ -9,6 +9,7 @@ pub mod cooccurrence;
 pub mod favorites;
 mod model;
 pub mod order_doc;
+pub mod order_import;
 pub mod order_portal;
 pub mod order_priority;
 pub mod orders;

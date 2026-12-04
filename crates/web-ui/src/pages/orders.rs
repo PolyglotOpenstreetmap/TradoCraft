@@ -131,6 +131,13 @@ fn order_status_badge_class(status: &str) -> &'static str {
     }
 }
 
+fn quotation_label(order: &tradocraft_api_client::sales::OrderSummary) -> String {
+    match (&order.quotation_number, order.quotation_revision) {
+        (Some(number), Some(revision)) => format!("{number} r{revision}"),
+        _ => "—".into(),
+    }
+}
+
 #[component]
 pub fn OrdersPage() -> impl IntoView {
     let ctx = expect_context::<AppContext>();
@@ -394,7 +401,7 @@ pub fn OrdersPage() -> impl IntoView {
                                                         on:click=move |_| open_order_row(open_summary.clone())
                                                     >
                                                         <td class="tc-mono">{format!("{} r{}", summary.number, summary.current_revision)}</td>
-                                                        <td class="tc-mono">{format!("{} r{}", summary.quotation_number, summary.quotation_revision)}</td>
+                                                        <td class="tc-mono">{quotation_label(&summary)}</td>
                                                         <td>{summary.customer_name}</td>
                                                         <td class="tc-mono">{reference}</td>
                                                         <td class="tc-mono">{summary.order_date.to_string()}</td>
@@ -653,7 +660,7 @@ pub fn OrdersPage() -> impl IntoView {
                                                 </div>
                                                 <div>
                                                     <div class="tc-label">"Source quotation"</div>
-                                                    <div class="tc-mono">{format!("{} r{}", s.quotation_number, s.quotation_revision)}</div>
+                                                    <div class="tc-mono">{quotation_label(&s)}</div>
                                                 </div>
                                                 <div>
                                                     <div class="tc-label">"Customer PO ref"</div>

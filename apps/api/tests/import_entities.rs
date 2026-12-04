@@ -1018,3 +1018,102 @@ async fn serial_opening_balances_register_reconcile_and_retry(db: PgPool) {
     assert!(exported.contains(&format!("{product},WH1,MAIN,OPEN-NEW")));
     assert!(exported.contains(&format!("{product},WH1,SHELF,OPEN-EXISTING")));
 }
+
+#[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
+async fn open_sales_orders_group_lines_validate_and_retry(db: PgPool) {
+    let app = setup(db.clone()).await;
+    let entity = "open_sales_orders";
+    let header = "source_order_number,line_number,customer_code,order_date,currency,customer_reference,vat_regime,product_code,quantity,unit_price,vat_rate";
+    let line1 = "LEGACY-17,1,C0001,2026-12-01,EUR,PO-42,domestic,UNIT-100,2,12.34,21";
+    let line2 = "LEGACY-17,2,C0001,2026-12-01,EUR,PO-42,domestic,UNIT-200,1,6.32,21";
+    let file = format!("{header}\n{line1}\n{line2}\n");
+
+    let malformed = file.replace("1,6.32,21", "1,6.32123,21");
+    let rejected = run(&app, entity, &malformed, Value::Null, false).await;
+    assert!(
+        has_error(&rejected, 3, "unit_price", "decimal places"),
+        "{rejected}"
+    );
+
+    let wrong_customer = file.replace("LEGACY-17,2,C0001", "LEGACY-17,2,C0002");
+    let rejected = run(&app, entity, &wrong_customer, Value::Null, true).await;
+    assert!(
+        has_error(&rejected, 3, "", "identical order details"),
+        "{rejected}"
+    );
+
+    let preview = run(&app, entity, &file, Value::Null, true).await;
+    assert_eq!(counts(&preview), (2, 0, 0), "{preview}");
+    let count: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM sales.orders WHERE source_order_number = 'LEGACY-17'",
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert_eq!(count, 0);
+
+    let imported = run(&app, entity, &file, Value::Null, false).await;
+    assert_eq!(counts(&imported), (2, 0, 0), "{imported}");
+    let (status, list) = call(&app, ADMIN, Method::GET, "/api/v1/orders?q=LEGACY-17", None).await;
+    assert_eq!(status, StatusCode::OK, "{list}");
+    assert_eq!(list["total"], 1);
+    let summary = &list["items"][0];
+    assert_eq!(summary["status"], "confirmed");
+    assert_eq!(summary["source_order_number"], "LEGACY-17");
+    assert!(summary["quotation_id"].is_null());
+    let id = summary["id"].as_str().unwrap();
+    let (status, detail) = call(
+        &app,
+        ADMIN,
+        Method::GET,
+        &format!("/api/v1/orders/{id}"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    assert_eq!(detail["lines"].as_array().unwrap().len(), 2);
+    assert_eq!(detail["order"]["subtotal"], "31.00");
+    assert_eq!(detail["vat_total"], "6.51");
+    assert_eq!(detail["order"]["total"], "37.51");
+
+    sqlx::query("UPDATE crm.customers SET street = 'New Street' WHERE code = 'C0001'")
+        .execute(&db)
+        .await
+        .unwrap();
+    let street: String = sqlx::query_scalar(
+        "SELECT street FROM sales.order_customer_snapshots WHERE order_id = $1::uuid",
+    )
+    .bind(id)
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert_eq!(street, "Havenlaan 10");
+
+    let retry = run(&app, entity, &file, Value::Null, false).await;
+    assert_eq!(counts(&retry), (0, 0, 2), "{retry}");
+    let changed = run(
+        &app,
+        entity,
+        &file.replace("1,6.32,21", "1,7.00,21"),
+        Value::Null,
+        false,
+    )
+    .await;
+    assert!(has_error(&changed, 3, "", "different values"), "{changed}");
+    let added = run(
+        &app,
+        entity,
+        &file.replace("LEGACY-17,2", "LEGACY-17,3"),
+        Value::Null,
+        false,
+    )
+    .await;
+    assert!(
+        has_error(&added, 3, "line_number", "already imported"),
+        "{added}"
+    );
+
+    let exported = export(&app, entity).await;
+    let retry = run(&app, entity, &exported, Value::Null, true).await;
+    assert_eq!(counts(&retry), (0, 0, 2), "{retry}");
+}

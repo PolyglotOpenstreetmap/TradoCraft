@@ -17,9 +17,6 @@ OrderSummary _$OrderSummaryFromJson(Map<String, dynamic> json) => OrderSummary(
   orderDate: DateTime.parse(json['order_date'] as String),
   priority: json['priority'] as String,
   purpose: json['purpose'] as String,
-  quotationId: json['quotation_id'] as String,
-  quotationNumber: json['quotation_number'] as String,
-  quotationRevision: (json['quotation_revision'] as num).toInt(),
   salespersonId: json['salesperson_id'] as String,
   salespersonName: json['salesperson_name'] as String,
   status: json['status'] as String,
@@ -32,6 +29,10 @@ OrderSummary _$OrderSummaryFromJson(Map<String, dynamic> json) => OrderSummary(
   promisedDate: json['promised_date'] == null
       ? null
       : DateTime.parse(json['promised_date'] as String),
+  quotationId: json['quotation_id'] as String?,
+  quotationNumber: json['quotation_number'] as String?,
+  quotationRevision: (json['quotation_revision'] as num?)?.toInt(),
+  sourceOrderNumber: json['source_order_number'] as String?,
   vatRegime: json['vat_regime'] as String?,
 );
 
@@ -51,11 +52,12 @@ Map<String, dynamic> _$OrderSummaryToJson(OrderSummary instance) =>
       'priority': instance.priority,
       'promised_date': ?instance.promisedDate?.toIso8601String(),
       'purpose': instance.purpose,
-      'quotation_id': instance.quotationId,
-      'quotation_number': instance.quotationNumber,
-      'quotation_revision': instance.quotationRevision,
+      'quotation_id': ?instance.quotationId,
+      'quotation_number': ?instance.quotationNumber,
+      'quotation_revision': ?instance.quotationRevision,
       'salesperson_id': instance.salespersonId,
       'salesperson_name': instance.salespersonName,
+      'source_order_number': ?instance.sourceOrderNumber,
       'status': instance.status,
       'subtotal': instance.subtotal,
       'total': instance.total,

@@ -449,9 +449,10 @@ pub struct OrderSummary {
     /// `low` | `normal` | `expedite`
     pub priority: String,
     pub current_revision: i32,
-    pub quotation_id: Uuid,
-    pub quotation_number: String,
-    pub quotation_revision: i32,
+    pub quotation_id: Option<Uuid>,
+    pub quotation_number: Option<String>,
+    pub quotation_revision: Option<i32>,
+    pub source_order_number: Option<String>,
     pub customer_id: Uuid,
     pub customer_name: String,
     pub customer_reference: String,

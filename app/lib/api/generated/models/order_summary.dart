@@ -19,9 +19,6 @@ class OrderSummary {
     required this.orderDate,
     required this.priority,
     required this.purpose,
-    required this.quotationId,
-    required this.quotationNumber,
-    required this.quotationRevision,
     required this.salespersonId,
     required this.salespersonName,
     required this.status,
@@ -31,6 +28,10 @@ class OrderSummary {
     this.deliveryCountryCode,
     this.powerGridId,
     this.promisedDate,
+    this.quotationId,
+    this.quotationNumber,
+    this.quotationRevision,
+    this.sourceOrderNumber,
     this.vatRegime,
   });
   
@@ -73,16 +74,18 @@ class OrderSummary {
 
   /// installation | stock. Locked once the order is confirmed.
   final String purpose;
-  @JsonKey(name: 'quotation_id')
-  final String quotationId;
-  @JsonKey(name: 'quotation_number')
-  final String quotationNumber;
-  @JsonKey(name: 'quotation_revision')
-  final int quotationRevision;
+  @JsonKey(includeIfNull: false,name: 'quotation_id')
+  final String? quotationId;
+  @JsonKey(includeIfNull: false,name: 'quotation_number')
+  final String? quotationNumber;
+  @JsonKey(includeIfNull: false,name: 'quotation_revision')
+  final int? quotationRevision;
   @JsonKey(name: 'salesperson_id')
   final String salespersonId;
   @JsonKey(name: 'salesperson_name')
   final String salespersonName;
+  @JsonKey(includeIfNull: false,name: 'source_order_number')
+  final String? sourceOrderNumber;
 
   /// draft | sent | confirmed | in_planning | planned | in_production | ready_for_shipping |.
   /// partially_shipped | shipped | cancelled.

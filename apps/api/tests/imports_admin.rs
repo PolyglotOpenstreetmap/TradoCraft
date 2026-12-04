@@ -185,7 +185,8 @@ async fn running_a_job_also_needs_the_write_permission_of_the_entity(db: PgPool)
             "suppliers",
             "stock_opening_balances",
             "lot_opening_balances",
-            "serial_opening_balances"
+            "serial_opening_balances",
+            "open_sales_orders"
         ]
     );
     let customers_desc = &list[0];
@@ -219,7 +220,8 @@ async fn running_a_job_also_needs_the_write_permission_of_the_entity(db: PgPool)
             "suppliers",
             "stock_opening_balances",
             "lot_opening_balances",
-            "serial_opening_balances"
+            "serial_opening_balances",
+            "open_sales_orders"
         ]
     );
     let (status, body) = start(

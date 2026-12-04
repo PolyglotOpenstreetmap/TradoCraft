@@ -50663,9 +50663,6 @@
           "status",
           "priority",
           "current_revision",
-          "quotation_id",
-          "quotation_number",
-          "quotation_revision",
           "customer_id",
           "customer_name",
           "customer_reference",
@@ -50747,14 +50744,23 @@
             "description": "installation | stock. Locked once the order is confirmed."
           },
           "quotation_id": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "uuid"
           },
           "quotation_number": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "quotation_revision": {
-            "type": "integer",
+            "type": [
+              "integer",
+              "null"
+            ],
             "format": "int32"
           },
           "salesperson_id": {
@@ -50763,6 +50769,12 @@
           },
           "salesperson_name": {
             "type": "string"
+          },
+          "source_order_number": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "status": {
             "type": "string",
