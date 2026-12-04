@@ -83,7 +83,7 @@ The existing [Leptos Helpdesk](../crates/web-ui/src/pages/helpdesk.rs) and
 | A6 Helpdesk reply templates and language | Done, [ADR 0072](adr/0072-helpdesk-reply-templates.md) (builds on the prepared answers of ADR 0013); customer SLA notices can use templates via A6b |
 | A6b Helpdesk SLA notices from templates | Implemented, [ADR 0064](adr/0064-helpdesk-sla-customer-notices.md) |
 | A7 Helpdesk ticket checklists (templates per team, `apply_checklist` automation action, progress badge, optional close gate) | Done (PR #100), [ADR 0093](adr/0093-helpdesk-ticket-checklists.md) |
-| A8 Helpdesk immediate change notification (concurrent updates seen by both people) | Done, [ADR 0075](adr/0075-helpdesk-live-ticket-updates.md) (builds on the SSE channel of [ADR 0073](adr/0073-concurrent-edit-protection.md)); mail ingested by the worker follows |
+| A8 Helpdesk immediate change notification (concurrent updates seen by both people) | Done, [ADR 0075](adr/0075-helpdesk-live-ticket-updates.md) (builds on the SSE channel of [ADR 0073](adr/0073-concurrent-edit-protection.md)); incoming replies ingested by the worker also use the live ticket stream |
 | A9 Helpdesk ticket bundles (linked tickets: bundle, related, duplicate; bundle mass update with preview) | Done, [ADR 0076](adr/0076-helpdesk-ticket-links-and-bundles.md); list badge, per-customer greeting in a bundle reply and automation on links follow |
 | B1 Inventory foundation | Done, [ADR 0019](adr/0019-inventory-stock-ledger.md) |
 | B2 Purchasing | Done, [ADR 0031](adr/0031-purchasing.md) |

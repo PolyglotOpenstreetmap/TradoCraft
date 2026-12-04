@@ -55,7 +55,7 @@ pub async fn setup_with_vies(db: PgPool, vies: tradocraft_core::vies::ViesConfig
     )
 }
 
-async fn seeded_state(db: PgPool) -> AppState {
+pub async fn seeded_state(db: PgPool) -> AppState {
     let _ = tracing_subscriber::fmt()
         .with_test_writer()
         .with_env_filter("error")

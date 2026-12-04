@@ -33,8 +33,11 @@ Dart client.
   bumping it for a tag would make every property form that is open on that ticket stale. The client
   therefore filters stale events by version only for the kinds that always carry a new one
   (`updated`, `note`, `resync`, see `isVersionedChange`).
-* Mail that arrives through the worker (a customer's reply) is not published: the worker is another
-  process and the hub is in-process, as noted in ADR 0073. The API's own `inbound` path is unchanged.
+* Incoming replies, whether from the mailbox worker or the API's raw-mail endpoint, queue a
+  PostgreSQL notification at the end of the ingestion transaction. On commit, each API instance
+  relays it to its local hub as a versioned `note` event. Clients use the existing permission-checked
+  stream to refresh the ticket. Duplicate messages and rolled-back transactions emit no event.
+  PostgreSQL notifications are live-only and do not replay messages missed during a disconnect.
 
 *App (`TicketScreen`).* On an event from someone else:
 * `presence`: reload the "who is here" list at once.
@@ -59,5 +62,3 @@ Dart client.
   timeline, time entries and checklist all reload when a colleague changes something.
 * Contact link, quotation and opportunity conflicts show as ids when the name is not known to the
   screen (they show names for the ones the screen has loaded).
-* Events for mail ingested by the worker (needs a database `LISTEN/NOTIFY` bridge, which would also
-  make the hub work across several API instances).

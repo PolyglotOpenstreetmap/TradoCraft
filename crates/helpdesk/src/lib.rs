@@ -16,6 +16,7 @@ pub mod email;
 pub mod extras;
 pub mod graph;
 pub mod imap;
+pub mod inbound_events;
 pub mod ingest;
 pub mod language;
 pub mod links;
