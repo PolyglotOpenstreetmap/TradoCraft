@@ -9912,6 +9912,9 @@ class RuntimeAppLocalizations extends AppLocalizations {
   String get linksRelationDuplicatedBy => _m('linksRelationDuplicatedBy', const {}) ?? this.base.linksRelationDuplicatedBy;
 
   @override
+  String get bundleFilter => _m('bundleFilter', const {}) ?? this.base.bundleFilter;
+
+  @override
   String get bundleUpdate => _m('bundleUpdate', const {}) ?? this.base.bundleUpdate;
 
   @override
@@ -14492,6 +14495,7 @@ const runtimeMessageKeys = <String>[
   'linksRelationRelated',
   'linksRelationDuplicateOf',
   'linksRelationDuplicatedBy',
+  'bundleFilter',
   'bundleUpdate',
   'bundleUpdateTitle',
   'bundleUpdateHelp',
