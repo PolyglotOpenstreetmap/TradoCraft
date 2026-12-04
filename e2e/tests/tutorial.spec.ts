@@ -581,6 +581,7 @@ test('the whole tutorial, chapter by chapter', async ({ page, request }) => {
 
     await expectStep(page, 'attributes', 'openController');
     await railTo(page, 'Products');
+    await typeInto(field(page, 'Search'), 'PLC-BASE');
     await page.getByRole('button', { name: /^PLC-BASE Standard PLC/ }).click();
     await expectStep(page, 'attributes', 'suitabilityTab');
     await page.getByRole('tab', { name: 'Suitability' }).click();
@@ -728,6 +729,7 @@ test('chapter 11 (standalone): custom product properties', async ({ page, reques
 
     await expectStep(page, 'attributes', 'openController');
     await railTo(page, 'Products');
+    await typeInto(field(page, 'Search'), 'PLC-BASE');
     await page.getByRole('button', { name: /^PLC-BASE Standard PLC/ }).click();
     await expectStep(page, 'attributes', 'suitabilityTab');
     await page.getByRole('tab', { name: 'Suitability' }).click();
