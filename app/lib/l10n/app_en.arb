@@ -5275,6 +5275,7 @@
   "impEntityPriceListItems": "Price list items (positions and group titles)",
   "impEntityStockOpeningBalances": "Stock opening balances",
   "impEntityLotOpeningBalances": "Lot-tracked opening balances",
+  "impEntityOpenHelpdeskTickets": "Open Helpdesk tickets",
   "impEntityOpenQuotations": "Open quotations",
   "impEntityOpenSalesOrders": "Open sales orders",
   "impEntitySerialOpeningBalances": "Serial-tracked opening balances",

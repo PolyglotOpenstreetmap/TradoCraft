@@ -8737,6 +8737,9 @@ class RuntimeAppLocalizations extends AppLocalizations {
   String get impEntityLotOpeningBalances => _m('impEntityLotOpeningBalances', const {}) ?? this.base.impEntityLotOpeningBalances;
 
   @override
+  String get impEntityOpenHelpdeskTickets => _m('impEntityOpenHelpdeskTickets', const {}) ?? this.base.impEntityOpenHelpdeskTickets;
+
+  @override
   String get impEntityOpenQuotations => _m('impEntityOpenQuotations', const {}) ?? this.base.impEntityOpenQuotations;
 
   @override
@@ -14115,6 +14118,7 @@ const runtimeMessageKeys = <String>[
   'impEntityPriceListItems',
   'impEntityStockOpeningBalances',
   'impEntityLotOpeningBalances',
+  'impEntityOpenHelpdeskTickets',
   'impEntityOpenQuotations',
   'impEntityOpenSalesOrders',
   'impEntitySerialOpeningBalances',

@@ -4578,6 +4578,7 @@ dependencies = [
  "tracing",
  "tradocraft-core",
  "tradocraft-crm",
+ "tradocraft-helpdesk",
  "tradocraft-inventory",
  "tradocraft-products",
  "tradocraft-purchasing",

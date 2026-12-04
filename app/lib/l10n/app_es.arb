@@ -3293,6 +3293,7 @@
   "impEntityPriceListItems": "Líneas de lista de precios (posiciones y títulos de grupo)",
   "impEntityStockOpeningBalances": "Saldos iniciales de inventario",
   "impEntityLotOpeningBalances": "Saldos iniciales por lote",
+  "impEntityOpenHelpdeskTickets": "Tickets de soporte abiertos",
   "impEntityOpenQuotations": "Presupuestos abiertos",
   "impEntityOpenSalesOrders": "Pedidos de venta abiertos",
   "impEntitySerialOpeningBalances": "Saldos iniciales por número de serie",

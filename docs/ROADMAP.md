@@ -23,7 +23,7 @@ and report sources for products, current stock and Helpdesk tickets have since m
    It registers new serials or stocks unused registered units. It rejects duplicate serials
    within a file for the same product and units with prior stock movements.
 2. **Helpdesk SLA notices from templates (A6b)** are implemented. **Two-factor authentication (D9)** is implemented for OIDC staff sign-in.
-3. **Open sales order imports (D10)** support confirmed orders with their remaining lines. Open quotations can also be imported as draft or sent offers. Helpdesk tickets and Parquet remain open.
+3. **Open sales order imports (D10)** support confirmed orders with their remaining lines. Open quotations can also be imported as draft or sent offers. Open Helpdesk tickets can also be imported. Parquet remains open.
 
 ## Leptos release gate for v0.4.0
 
@@ -104,7 +104,7 @@ The existing [Leptos Helpdesk](../crates/web-ui/src/pages/helpdesk.rs) and
 | D7 Restrict CORS to configured origins | Done, [ADR 0050](adr/0050-portal-surface.md) |
 | D8 Draft autosave | Leptos draft autosave shipped in v0.5.0. |
 | D9 Two-factor authentication | Implemented through the identity provider, with optional per-role enforcement in TradoCraft ([ADR 0004](adr/0004-authentication.md)) |
-| D10 Data import framework (CSV, XLSX, ODS, Parquet) | Done for the shared importer, CSV/XLSX/ODS readers, XLSX/ODS export, admin screen and background jobs, [ADR 0067](adr/0067-data-import-framework.md); Contact and supplier imports merged (PR #220). Stock opening balances, open sales orders and open quotations are implemented. Parquet and tickets remain open |
+| D10 Data import framework (CSV, XLSX, ODS, Parquet) | Done for the shared importer, CSV/XLSX/ODS readers, XLSX/ODS export, admin screen and background jobs, [ADR 0067](adr/0067-data-import-framework.md); Contact and supplier imports merged (PR #220). Stock opening balances, open sales orders, open quotations and open Helpdesk tickets are implemented. Parquet remains open |
 | P1 Price lists (zones, chapters, export profiles, PDF and Excel) | Done (PRs #95, #97), [ADR 0074](adr/0074-price-lists.md); never run in a real app (see the release checklist) |
 | P2 Site baseline and product suitability | **Deferred from the first release**, [ADR 0068](adr/0068-site-baseline-and-product-suitability.md) (still Proposed). Baseline, matching, tower configurator import and quotation picker suitability are implemented. The quote can open its linked baseline directly. An end-to-end test remains open. |
 | U1 Shared UI framework (theme tokens and dark mode, repository layer, app switcher and breadcrumbs, global search and notifications, generic list view, server-side sort, filters, facets and saved favourites, group-by, generic form view, kanban, chatter) | In progress. Done and merged: phases 0 to 3 ([ADR 0077](adr/0077-ui-theme-tokens-and-dark-mode.md) to [ADR 0085](adr/0085-generic-form-view.md), including list group-by, [ADR 0089](adr/0089-list-group-by.md)); the generic list view now serves orders, tickets, products and suppliers as well, and the generic form view customers, quotations, orders, products and suppliers (PRs #109 to #113, #119, #123, #159). The invoice line editor and smart buttons on quotations and orders exist. Phase 4, chatter, followers and activities ([ADR 0086](adr/0086-generic-chatter-and-activities.md), accepted, on customers, quotations, orders and opportunities; PR #124): backend, panel, file attachments on notes, field-level messages, assignment mail, live updates and clean-up are done. Phase 5, kanban: the generic board and the opportunity pipeline ([ADR 0087](adr/0087-generic-kanban-view.md), PR #125) and tickets on the board ([ADR 0088](adr/0088-tickets-on-the-kanban-board.md), PR #126) are done. Open: the ticket record screen on the generic form view, a one2many line editor beyond invoices, the calendar view, live updates of the board, team, tag and SLA filters on the ticket board, attachments on activities, messages for quotation and order line changes. |
@@ -406,7 +406,7 @@ production.
 - Larger files than the 5 MB / 20 000 row CSV limit: a background import job through the worker with
   progress and a downloadable error report, instead of one request.
 - Stock opening balances post through the stock ledger ([ADR 0019](adr/0019-inventory-stock-ledger.md)).
-  Open sales orders can be imported as confirmed orders, and open quotations as draft or sent offers. Helpdesk tickets follow.
+  Open sales orders can be imported as confirmed orders, and open quotations as draft or sent offers. Open Helpdesk tickets can be carried over without creation notifications.
 - Permission `<entity>.write` per entity plus an administrator right for saved mappings and
   background jobs.
 

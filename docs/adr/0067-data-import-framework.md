@@ -264,3 +264,29 @@ Search Sales by the source quotation number to find the quotation and later revi
 An identical retry leaves the quotation unchanged even after editing or conversion. The
 import rejects changed or additional source lines for the same company and source number.
 Exports contain the original imported values. Dry-run and import counts refer to source lines.
+
+
+### Open Helpdesk tickets at cutover
+
+Choose **Open Helpdesk tickets** and supply one row per case:
+
+```csv
+source_ticket_number,subject,status,priority,customer_code,category,contact_name,contact_email,language,body
+LEGACY-T17,Pump stops after startup,pending_customer,high,C0001,service,Ada,ada@example.com,en,Awaiting diagnostic readings.
+```
+
+The source ticket number, subject, status and priority are required. Open statuses are
+`new`, `open`, `pending_customer` and `pending_internal`. Customer codes, when supplied,
+must identify an active customer. Category defaults to `question`, and language defaults
+to the customer's language or the company's default. Contact details and body are optional.
+The body becomes an internal note.
+
+The import assigns a TradoCraft ticket number and uses the company's default team when
+configured. Search the Helpdesk list by source ticket number to find the case. Importing
+skips creation rules, emails and SLA scheduling. Imported records use cutover timestamps.
+The normal ticket workflow synchronizes SLA timers when, for example, an agent changes
+the ticket status.
+
+Each source ticket number is unique within a company. Repeating the original row leaves
+the ticket unchanged even after agents edit it. Changed source rows are rejected and exports
+contain the original imported values.

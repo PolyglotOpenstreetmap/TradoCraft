@@ -9540,6 +9540,9 @@ class AppLocalizationsNl extends AppLocalizations {
   String get impEntityLotOpeningBalances => 'Beginvoorraden per partij';
 
   @override
+  String get impEntityOpenHelpdeskTickets => 'Open helpdesktickets';
+
+  @override
   String get impEntityOpenQuotations => 'Open offertes';
 
   @override

@@ -3293,6 +3293,7 @@
   "impEntityPriceListItems": "Prijslijstregels (posities en groepstitels)",
   "impEntityStockOpeningBalances": "Beginvoorraden",
   "impEntityLotOpeningBalances": "Beginvoorraden per partij",
+  "impEntityOpenHelpdeskTickets": "Open helpdesktickets",
   "impEntityOpenQuotations": "Open offertes",
   "impEntityOpenSalesOrders": "Open verkooporders",
   "impEntitySerialOpeningBalances": "Beginvoorraden per serienummer",
