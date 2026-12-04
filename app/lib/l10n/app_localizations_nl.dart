@@ -10854,6 +10854,9 @@ class AppLocalizationsNl extends AppLocalizations {
       'Het andere ticket is een duplicaat van dit ticket';
 
   @override
+  String get bundleFilter => 'Gebundelde tickets';
+
+  @override
   String get bundleUpdate => 'Bundel bijwerken…';
 
   @override

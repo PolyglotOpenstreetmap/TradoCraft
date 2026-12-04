@@ -10885,6 +10885,9 @@ class AppLocalizationsDe extends AppLocalizations {
       'Das andere Ticket ist ein Duplikat dieses Tickets';
 
   @override
+  String get bundleFilter => 'Gebündelte Tickets';
+
+  @override
   String get bundleUpdate => 'Bündel aktualisieren…';
 
   @override

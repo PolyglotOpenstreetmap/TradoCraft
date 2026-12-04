@@ -161,7 +161,10 @@ Future<void> _pump(WidgetTester tester, FakeHttp http, Widget home) async {
       overrides: [dioProvider.overrideWithValue(fakeDio(http))],
       child: MaterialApp(
         locale: const Locale('en'),
-        localizationsDelegates: [AppLocalizations.delegate, ...GlobalMaterialLocalizations.delegates],
+        localizationsDelegates: [
+          AppLocalizations.delegate,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
         supportedLocales: AppLocalizations.supportedLocales,
         builder: (_, child) => ShortcutsHost(child: child!),
         home: home,
@@ -364,7 +367,7 @@ void main() {
     await _leave(tester);
   });
 
-  testWidgets('the ticket list marks unread and escalated tickets', (
+  testWidgets('the ticket list marks unread, escalated and bundled tickets', (
     tester,
   ) async {
     final http = FakeHttp({
@@ -373,7 +376,7 @@ void main() {
       'GET /api/v1/helpdesk/tags': (_) => [],
       'GET /api/v1/tickets': (_) => {
         'items': [
-          _ticket(unread: true, escalated: true),
+          {..._ticket(unread: true, escalated: true), 'bundled': true},
           _ticket(id: 't2', number: 'T2026-00008', subject: 'Calm one'),
         ],
         'total': 2,
@@ -384,6 +387,7 @@ void main() {
     expect(find.byKey(const ValueKey('unread-t2')), findsNothing);
     expect(find.byKey(const ValueKey('escalated-t1')), findsOneWidget);
     expect(find.byKey(const ValueKey('escalated-t2')), findsNothing);
+    expect(find.byTooltip('Bundle'), findsOneWidget);
     final bold = tester.widget<Text>(find.text('Pump is noisy'));
     expect(bold.style?.fontWeight, FontWeight.bold);
     final plain = tester.widget<Text>(find.text('Calm one'));
@@ -398,6 +402,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(http.queries.last['watching'], true);
     expect(http.queries.last['unread'], true);
+    await tester.tap(find.widgetWithText(FilterChip, 'Bundled tickets'));
+    await tester.pumpAndSettle();
+    expect(http.queries.last['bundled'], true);
+    expect(http.queries.last['unread'], true);
     await tester.tap(find.byKey(const ValueKey('filter-escalated')));
     await tester.pumpAndSettle();
     expect(http.queries.last['escalated'], true);
@@ -405,6 +413,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(http.queries.last['unread'], isNull);
     expect(http.queries.last['escalated'], true);
+    await tester.tap(find.widgetWithText(FilterChip, 'Bundled tickets'));
+    await tester.pumpAndSettle();
+    expect(http.queries.last['bundled'], isNull);
   });
 
   testWidgets(

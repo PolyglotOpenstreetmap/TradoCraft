@@ -6065,6 +6065,7 @@
   "linksRelationRelated": "Related to the other ticket",
   "linksRelationDuplicateOf": "This ticket is a duplicate of the other",
   "linksRelationDuplicatedBy": "The other ticket is a duplicate of this one",
+  "bundleFilter": "Bundled tickets",
   "bundleUpdate": "Update bundle…",
   "bundleUpdateTitle": "Update the bundle",
   "bundleUpdateHelp": "Send the same reply, note or status to every ticket in the bundle. You see what would happen first; nothing changes until you apply.",

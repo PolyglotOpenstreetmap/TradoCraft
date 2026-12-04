@@ -80,6 +80,9 @@ pub struct Ticket {
     pub opportunity_number: Option<String>,
     pub order_id: Option<Uuid>,
     pub order_number: Option<String>,
+    /// This ticket is a parent or child in a bundle.
+    #[schema(required = false)]
+    pub bundled: bool,
     pub article_count: i64,
     pub checklist_total: i64,
     pub checklist_done: i64,
@@ -219,6 +222,8 @@ pub struct ListParams {
     pub watching: Option<bool>,
     /// Only tickets that were escalated by hand.
     pub escalated: Option<bool>,
+    /// Only bundle parents and children when true.
+    pub bundled: Option<bool>,
     pub limit: Option<i64>,
     pub offset: Option<i64>,
 }
@@ -360,7 +365,16 @@ pub struct InboundResult {
     pub duplicate: bool,
 }
 
-const SELECT: &str = "SELECT t.id, t.version, t.number, t.subject, t.status, t.priority, t.category, t.suggested_category,
+// Use separate predicates so PostgreSQL can use the source and target indexes.
+const BUNDLED: &str = "(EXISTS (
+    SELECT 1 FROM helpdesk.ticket_links l
+    WHERE l.company_id = t.company_id AND l.kind = 'bundle' AND l.source_id = t.id
+) OR EXISTS (
+    SELECT 1 FROM helpdesk.ticket_links l
+    WHERE l.company_id = t.company_id AND l.kind = 'bundle' AND l.target_id = t.id
+))";
+
+const SELECT_FIELDS: &str = "t.id, t.version, t.number, t.subject, t.status, t.priority, t.category, t.suggested_category,
         t.language::text AS language, t.language_source, t.customer_id, c.name AS customer_name, t.contact_id, t.contact_name, t.contact_email,
         t.owner_user_id, u.display_name AS owner_name, t.internal,
         t.quotation_id, q.number AS quotation_number, q.revision AS quotation_revision, q.status AS quotation_status,
@@ -391,7 +405,7 @@ const SELECT: &str = "SELECT t.id, t.version, t.number, t.subject, t.status, t.p
 
 pub async fn load_ticket(conn: &mut PgConnection, company_id: Uuid, id: Uuid) -> AppResult<Ticket> {
     let ticket = sqlx::query_as::<_, Ticket>(sqlx::AssertSqlSafe(format!(
-        "{SELECT} WHERE t.id = $1 AND t.company_id = $2"
+        "SELECT {BUNDLED} AS bundled, {SELECT_FIELDS} WHERE t.id = $1 AND t.company_id = $2"
     )))
     .bind(id)
     .bind(company_id)
@@ -667,6 +681,7 @@ async fn list_tickets(
           AND (NOT $14 OR {watching})
           AND (NOT $15 OR t.escalated_at IS NOT NULL)
           AND ($16::uuid IS NULL OR t.contact_id = $16)
+          AND (NOT $17 OR {BUNDLED})
           AND {}",
         sla_filter.as_deref().unwrap_or("true"),
         unread = crate::collab::unread_sql("$10"),
@@ -675,9 +690,9 @@ async fn list_tickets(
     let mine = p.mine.unwrap_or(false);
     let only_unassigned = p.unassigned.unwrap_or(false);
     let items: Vec<Ticket> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "{SELECT} {filter}
-         ORDER BY CASE t.priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 ELSE 2 END, t.updated_at DESC
-         LIMIT $17 OFFSET $18"
+        "SELECT {BUNDLED} AS bundled, {SELECT_FIELDS} {filter}
+         ORDER BY CASE t.priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 ELSE 2 END, t.updated_at DESC, t.id
+         LIMIT $18 OFFSET $19"
     )))
     .bind(user.company_id)
     .bind(&pattern)
@@ -695,6 +710,7 @@ async fn list_tickets(
     .bind(p.watching.unwrap_or(false))
     .bind(p.escalated.unwrap_or(false))
     .bind(p.contact_id)
+    .bind(p.bundled.unwrap_or(false))
     .bind(p.limit.unwrap_or(50).clamp(1, 500))
     .bind(p.offset.unwrap_or(0).max(0))
     .fetch_all(&state.db)
@@ -738,6 +754,7 @@ async fn list_tickets(
     .bind(p.watching.unwrap_or(false))
     .bind(p.escalated.unwrap_or(false))
     .bind(p.contact_id)
+    .bind(p.bundled.unwrap_or(false))
     .fetch_one(&state.db)
     .await?;
     Ok(Json(TicketPage { items, total }))

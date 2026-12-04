@@ -10871,6 +10871,9 @@ class AppLocalizationsFr extends AppLocalizations {
       'L\'autre ticket est un doublon de celui-ci';
 
   @override
+  String get bundleFilter => 'Tickets groupés';
+
+  @override
   String get bundleUpdate => 'Mettre à jour le lot…';
 
   @override

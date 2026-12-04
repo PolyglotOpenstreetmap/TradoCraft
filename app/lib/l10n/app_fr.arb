@@ -3748,6 +3748,7 @@
   "linksRelationRelated": "Lié à l'autre ticket",
   "linksRelationDuplicateOf": "Ce ticket est un doublon de l'autre",
   "linksRelationDuplicatedBy": "L'autre ticket est un doublon de celui-ci",
+  "bundleFilter": "Tickets groupés",
   "bundleUpdate": "Mettre à jour le lot…",
   "bundleUpdateTitle": "Mettre à jour le lot",
   "bundleUpdateHelp": "Envoyez la même réponse, note ou le même statut à chaque ticket du lot. Vous voyez d'abord ce qui se passerait ; rien ne change avant que vous appliquiez.",

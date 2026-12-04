@@ -3748,6 +3748,7 @@
   "linksRelationRelated": "Relacionado con el otro ticket",
   "linksRelationDuplicateOf": "Este ticket es un duplicado del otro",
   "linksRelationDuplicatedBy": "El otro ticket es un duplicado de este",
+  "bundleFilter": "Tickets agrupados",
   "bundleUpdate": "Actualizar el lote…",
   "bundleUpdateTitle": "Actualizar el lote",
   "bundleUpdateHelp": "Envíe la misma respuesta, nota o estado a cada ticket del lote. Primero ve lo que pasaría; no cambia nada hasta que aplique.",

@@ -84,6 +84,8 @@ pub struct TicketSummary {
     pub order_id: Option<Uuid>,
     #[serde(default)]
     pub order_number: Option<String>,
+    #[serde(default)]
+    pub bundled: bool,
     pub article_count: i64,
     pub checklist_total: i64,
     pub checklist_done: i64,
@@ -509,6 +511,8 @@ pub struct ListTicketsParams {
     pub watching: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub escalated: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bundled: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub limit: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]

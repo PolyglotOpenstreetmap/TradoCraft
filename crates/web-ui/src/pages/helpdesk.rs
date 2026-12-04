@@ -611,6 +611,7 @@ pub fn HelpdeskPage() -> impl IntoView {
 
     let search = RwSignal::new(String::new());
     let status_filter = RwSignal::new(String::new());
+    let bundled_only = RwSignal::new(false);
 
     let loading = RwSignal::new(false);
     let error = RwSignal::new(Option::<String>::None);
@@ -684,6 +685,7 @@ pub fn HelpdeskPage() -> impl IntoView {
         let active_session = ctx.session.get();
         let q = search.get();
         let status = status_filter.get();
+        let bundled = bundled_only.get();
         let request = fetch_generation.get_value() + 1;
         fetch_generation.set_value(request);
 
@@ -700,6 +702,7 @@ pub fn HelpdeskPage() -> impl IntoView {
         let params = ListTicketsParams {
             q: (!q.trim().is_empty()).then_some(q),
             status: (!status.trim().is_empty()).then_some(status),
+            bundled: bundled.then_some(true),
             limit: Some(50),
             offset: Some(0),
             ..ListTicketsParams::default()
@@ -923,6 +926,14 @@ pub fn HelpdeskPage() -> impl IntoView {
                                     <option value="pending_internal">"Pending internal"</option>
                                     <option value="closed">"Closed"</option>
                                 </select>
+                                <label>
+                                    <input
+                                        type="checkbox"
+                                        prop:checked=move || bundled_only.get()
+                                        on:change=move |ev| bundled_only.set(event_target_checked(&ev))
+                                    />
+                                    " Bundled tickets"
+                                </label>
                             </div>
 
                             {move || error.get().map(|msg| view! {
@@ -978,7 +989,7 @@ pub fn HelpdeskPage() -> impl IntoView {
                                         >
                                             <For
                                                 each=move || items.get()
-                                                key=|t| (t.id, t.version, t.status.clone(), t.priority.clone(), t.updated_at, t.checklist_done, t.checklist_total)
+                                                key=|t| (t.id, t.version, t.status.clone(), t.priority.clone(), t.updated_at, t.checklist_done, t.checklist_total, t.bundled)
                                                 children=move |summary| {
                                                     let open_summary = summary.clone();
                                                     let row_tab_id = format!("ticket:{}", summary.id);
@@ -1019,6 +1030,9 @@ pub fn HelpdeskPage() -> impl IntoView {
                                                             <td class="tc-mono">{summary.number}</td>
                                                             <td>
                                                                 <div style="font-weight: 600;">{summary.subject}</div>
+                                                                {summary.bundled.then(|| view! {
+                                                                    <span class="tc-badge">"Bundle"</span>
+                                                                })}
                                                                 <ChecklistProgress done=summary.checklist_done total=summary.checklist_total />
                                                                 {(!summary.tags.is_empty()).then(|| view! {
                                                                     <div class="tc-text-xs">

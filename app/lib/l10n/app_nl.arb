@@ -3748,6 +3748,7 @@
   "linksRelationRelated": "Gerelateerd aan het andere ticket",
   "linksRelationDuplicateOf": "Dit ticket is een duplicaat van het andere",
   "linksRelationDuplicatedBy": "Het andere ticket is een duplicaat van dit ticket",
+  "bundleFilter": "Gebundelde tickets",
   "bundleUpdate": "Bundel bijwerken…",
   "bundleUpdateTitle": "De bundel bijwerken",
   "bundleUpdateHelp": "Stuur hetzelfde antwoord, dezelfde notitie of status naar elk ticket in de bundel. U ziet eerst wat er zou gebeuren; er verandert niets tot u toepast.",

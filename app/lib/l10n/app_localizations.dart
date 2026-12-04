@@ -19116,6 +19116,12 @@ abstract class AppLocalizations {
   /// **'The other ticket is a duplicate of this one'**
   String get linksRelationDuplicatedBy;
 
+  /// No description provided for @bundleFilter.
+  ///
+  /// In en, this message translates to:
+  /// **'Bundled tickets'**
+  String get bundleFilter;
+
   /// No description provided for @bundleUpdate.
   ///
   /// In en, this message translates to:

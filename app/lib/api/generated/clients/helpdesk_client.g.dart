@@ -1380,6 +1380,7 @@ class _HelpdeskClient implements HelpdeskClient {
     bool? unread,
     bool? watching,
     bool? escalated,
+    bool? bundled,
     int? limit,
     int? offset,
   }) async {
@@ -1399,6 +1400,7 @@ class _HelpdeskClient implements HelpdeskClient {
       r'unread': unread,
       r'watching': watching,
       r'escalated': escalated,
+      r'bundled': bundled,
       r'limit': limit,
       r'offset': offset,
     };
