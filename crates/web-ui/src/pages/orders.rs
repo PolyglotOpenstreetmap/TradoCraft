@@ -660,7 +660,7 @@ pub fn OrdersPage() -> impl IntoView {
                                                 </div>
                                                 <div>
                                                     <div class="tc-label">"Source quotation"</div>
-                                                    <div class="tc-mono">{quotation_label(&s)}</div>
+                                                    <div class="tc-mono">{quotation_label(s)}</div>
                                                 </div>
                                                 <div>
                                                     <div class="tc-label">"Customer PO ref"</div>
