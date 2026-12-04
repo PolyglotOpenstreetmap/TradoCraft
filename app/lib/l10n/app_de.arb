@@ -3293,6 +3293,7 @@
   "impEntityPriceListItems": "Preislisteneinträge (Positionen und Gruppentitel)",
   "impEntityStockOpeningBalances": "Anfangsbestände",
   "impEntityLotOpeningBalances": "Anfangsbestände nach Charge",
+  "impEntityOpenHelpdeskTickets": "Offene Helpdesk-Tickets",
   "impEntityOpenQuotations": "Offene Angebote",
   "impEntityOpenSalesOrders": "Offene Kundenaufträge",
   "impEntitySerialOpeningBalances": "Anfangsbestände nach Seriennummer",

@@ -471,7 +471,10 @@ fn check_one_of(field: &str, value: &str, allowed: &[&str]) -> AppResult<()> {
     }
 }
 
-async fn next_ticket_number(conn: &mut PgConnection, company_id: Uuid) -> AppResult<String> {
+pub(crate) async fn next_ticket_number(
+    conn: &mut PgConnection,
+    company_id: Uuid,
+) -> AppResult<String> {
     let year = Utc::now().year();
     let n = tradocraft_core::numbering::next_number(conn, company_id, "ticket", year).await?;
     Ok(format!("T{year}-{n:05}"))
@@ -588,7 +591,7 @@ async fn set_status(
     Ok(())
 }
 
-async fn customer_language(
+pub(crate) async fn customer_language(
     conn: &mut PgConnection,
     customer_id: Option<Uuid>,
     company_id: Uuid,
@@ -648,6 +651,7 @@ async fn list_tickets(
     let filter = format!(
         "WHERE t.company_id = $1
           AND ($2::text IS NULL OR lower(t.number) LIKE $2 OR lower(t.subject) LIKE $2
+               OR lower(t.source_ticket_number) LIKE $2
                OR lower(t.contact_email) LIKE $2 OR lower(t.contact_name) LIKE $2 OR lower(coalesce(c.name, '')) LIKE $2)
           AND ($3::text IS NULL OR ($3 = 'active' AND t.status <> 'closed') OR t.status = $3)
           AND ($4::uuid IS NULL OR t.owner_user_id = $4)

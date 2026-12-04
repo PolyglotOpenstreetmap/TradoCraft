@@ -29,6 +29,7 @@ pub mod sla;
 pub mod sla_notice;
 pub mod split;
 pub mod teams;
+pub mod ticket_import;
 pub mod tickets;
 
 use tradocraft_core::AppState;

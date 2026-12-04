@@ -36,6 +36,7 @@ String entityLabel(AppLocalizations l, String key) => switch (key) {
   'serial_opening_balances' => l.impEntitySerialOpeningBalances,
   'open_sales_orders' => l.impEntityOpenSalesOrders,
   'open_quotations' => l.impEntityOpenQuotations,
+  'open_helpdesk_tickets' => l.impEntityOpenHelpdeskTickets,
   _ => key,
 };
 

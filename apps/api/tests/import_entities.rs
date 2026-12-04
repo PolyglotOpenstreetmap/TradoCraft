@@ -1231,3 +1231,129 @@ async fn open_quotations_are_searchable_convertible_and_retryable(db: PgPool) {
         "{added}"
     );
 }
+
+#[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
+async fn open_helpdesk_tickets_import_without_notifications_and_retry(db: PgPool) {
+    let app = setup(db.clone()).await;
+    let (status, rule) = call(
+        &app, ADMIN, Method::POST, "/api/v1/helpdesk/automation/rules",
+        Some(json!({
+            "name": "Notify on creation", "trigger": "created", "conditions": {},
+            "actions": [
+                {"kind": "set_priority", "value": "urgent"},
+                {"kind": "send_email", "recipient": "customer", "subject": "New ticket", "body": "Hello"}
+            ]
+        })),
+    ).await;
+    assert_eq!(status, StatusCode::CREATED, "{rule}");
+
+    let entity = "open_helpdesk_tickets";
+    let header = "source_ticket_number,subject,status,priority,customer_code,category,contact_name,contact_email,language,body";
+    let row = "LEGACY-T17,Pump stops,pending_customer,high,C0001,service,Ada,ADA@example.com,,Awaiting diagnostic readings.";
+    let file = format!("{header}\n{row}\n");
+    let invalid = file.replace("pending_customer,high,C0001", "closed,high,C9999");
+    let invalid = run(&app, entity, &invalid, Value::Null, false).await;
+    assert!(
+        has_error(&invalid, 2, "status", "pending_customer"),
+        "{invalid}"
+    );
+    let missing_customer = run(
+        &app,
+        entity,
+        &file.replace("C0001", "C9999"),
+        Value::Null,
+        false,
+    )
+    .await;
+    assert!(
+        has_error(&missing_customer, 2, "customer_code", "active customer"),
+        "{missing_customer}"
+    );
+
+    let preview = run(&app, entity, &file, Value::Null, true).await;
+    assert_eq!(counts(&preview), (1, 0, 0), "{preview}");
+    let (status, list) = call(
+        &app,
+        ADMIN,
+        Method::GET,
+        "/api/v1/tickets?q=LEGACY-T17",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{list}");
+    assert_eq!(list["total"], 0);
+
+    let imported = run(&app, entity, &file, Value::Null, false).await;
+    assert_eq!(counts(&imported), (1, 0, 0), "{imported}");
+    let (_, list) = call(
+        &app,
+        ADMIN,
+        Method::GET,
+        "/api/v1/tickets?q=LEGACY-T17",
+        None,
+    )
+    .await;
+    assert_eq!(list["total"], 1, "{list}");
+    let id = list["items"][0]["id"].as_str().unwrap();
+    let (status, result) = call(
+        &app,
+        ADMIN,
+        Method::GET,
+        &format!("/api/v1/tickets/{id}"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{result}");
+    let ticket = &result["ticket"];
+    assert_eq!(ticket["subject"], "Pump stops");
+    assert_eq!(ticket["status"], "pending_customer");
+    assert_eq!(ticket["priority"], "high");
+    assert_eq!(ticket["customer_name"], "Alpha Installaties NV");
+    assert_eq!(ticket["contact_email"], "ada@example.com");
+    assert_eq!(ticket["language"], "nl");
+    assert!(ticket["sla"]["first_response"]["due_at"].is_null());
+    assert!(ticket["sla"]["resolution"]["due_at"].is_null());
+    assert_eq!(result["articles"].as_array().unwrap().len(), 1);
+    assert_eq!(result["articles"][0]["kind"], "note");
+    assert_eq!(
+        result["articles"][0]["body"],
+        "Awaiting diagnostic readings."
+    );
+    let outbox: i64 = sqlx::query_scalar("SELECT count(*) FROM core.mail_outbox")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert_eq!(outbox, 0);
+
+    let (status, result) = call(
+        &app,
+        ADMIN,
+        Method::POST,
+        &format!("/api/v1/tickets/{id}/status"),
+        Some(json!({"status": "open"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{result}");
+    let exported = export(&app, entity).await;
+    let retry = run(&app, entity, &exported, Value::Null, false).await;
+    assert_eq!(counts(&retry), (0, 0, 1), "{retry}");
+    let (_, detail) = call(
+        &app,
+        ADMIN,
+        Method::GET,
+        &format!("/api/v1/tickets/{id}"),
+        None,
+    )
+    .await;
+    assert_eq!(detail["ticket"]["status"], "open");
+    assert!(detail["ticket"]["sla"]["resolution"]["due_at"].is_string());
+    let changed = run(
+        &app,
+        entity,
+        &file.replace("Pump stops", "Different subject"),
+        Value::Null,
+        false,
+    )
+    .await;
+    assert!(has_error(&changed, 2, "", "different values"), "{changed}");
+}
