@@ -63,8 +63,12 @@ searchable list) and removes them. On a parent, **Update bundle** opens a dialog
 **Preview** shows each ticket with where the mail would go and what is refused; unticking a ticket
 leaves it out; **Apply** sends only the ticked ones.
 
+The Flutter and Leptos ticket lists mark bundle parents and children and offer a **Bundled tickets**
+filter. The API applies `bundled=true` before pagination and includes the membership flag on each
+ticket. Related and duplicate links do not count as bundle membership.
+
 **Not done (follow-ups).**
-* A link badge and a "bundles" filter in the ticket list; a bundle shown on the customer.
+* Show a bundle on the customer.
 * Per-customer greeting and language in a bundle reply (templates, A6).
 * Closing the parent offered to the children, and automation rules that react to a link.
 * Mail ingested by the worker (a customer replying) does not suggest linking to an open bundle.

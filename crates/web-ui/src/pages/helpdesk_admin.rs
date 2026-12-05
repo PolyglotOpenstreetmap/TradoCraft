@@ -6,7 +6,7 @@ use chrono::NaiveDate;
 use leptos::ev::SubmitEvent;
 use leptos::prelude::*;
 use leptos_router::components::A;
-use tradocraft_api_client::helpdesk::Team;
+use tradocraft_api_client::helpdesk::{ListPreparedAnswersParams, PreparedAnswer, Team};
 use tradocraft_api_client::helpdesk_admin::{
     AutomationDryRun, AutomationRule, AutomationRuleInput, BusinessCalendar, CalendarInput,
     ChecklistTemplate, ChecklistTemplateInput, ChecklistTemplateItemInput, DryRunInput,
@@ -45,6 +45,138 @@ fn HelpdeskSubNav(active: &'static str) -> impl IntoView {
     }
 }
 
+#[component]
+fn SlaNoticesEditor(
+    notices: RwSignal<Vec<SlaNoticeRule>>,
+    answers: RwSignal<Vec<PreparedAnswer>>,
+    teams: RwSignal<Vec<Team>>,
+    loaded: RwSignal<bool>,
+    busy: RwSignal<u32>,
+    fb: Feedback,
+) -> impl IntoView {
+    let ctx = expect_context::<AppContext>();
+    view! {
+        <section class="tc-card" data-target="helpdesk-sla-notices">
+            <h2>"SLA Notices"</h2>
+            <p class="tc-muted">{move || format!("{} SLA notice rule(s) configured.", notices.with(Vec::len))}</p>
+            {move || notices.get().into_iter().enumerate().map(|(index, rule)| {
+                view! {
+                    <fieldset disabled=move || { !loaded.get() || busy.get() > 0 }>
+                        <label>
+                            "Team"
+                            <select on:change=move |event| {
+                                let team_id = Uuid::parse_str(&event_target_value(&event)).ok();
+                                notices.update(|rules| {
+                                    let rule = &mut rules[index];
+                                    rule.team_id = team_id;
+                                    rule.ack_answer_id = None;
+                                    rule.breach_answer_id = None;
+                                });
+                            }>
+                                <option value="" selected=rule.team_id.is_none()>"All teams"</option>
+                                {teams.get().into_iter().map(|team| {
+                                    let selected = rule.team_id == Some(team.id);
+                                    view! {
+                                        <option value=team.id.to_string() selected=selected>{team.name}</option>
+                                    }
+                                }).collect_view()}
+                            </select>
+                        </label>
+                        <label>
+                            "Priority"
+                            <select on:change=move |event| {
+                                notices.update(|rules| rules[index].priority = opt_trimmed(&event_target_value(&event)));
+                            }>
+                                <option value="" selected=rule.priority.is_none()>"All priorities"</option>
+                                {["low", "normal", "high", "urgent"].into_iter().map(|priority| {
+                                    let selected = rule.priority.as_deref() == Some(priority);
+                                    view! {
+                                        <option value=priority selected=selected>{priority}</option>
+                                    }
+                                }).collect_view()}
+                            </select>
+                        </label>
+                        <label>
+                            <input type="checkbox" prop:checked=rule.ack_enabled on:change=move |event| {
+                                notices.update(|rules| rules[index].ack_enabled = event_target_checked(&event));
+                            }/>
+                            "Send acknowledgement"
+                        </label>
+                        <label>
+                            <input type="checkbox" prop:checked=rule.breach_enabled on:change=move |event| {
+                                notices.update(|rules| rules[index].breach_enabled = event_target_checked(&event));
+                            }/>
+                            "Send breach notice"
+                        </label>
+                        {[(true, "Acknowledgement template", rule.ack_answer_id),
+                            (false, "Breach template", rule.breach_answer_id)]
+                            .into_iter().map(|(ack, label, selected)| {
+                                let choices = answers.with(|answers| answers.iter()
+                                    .filter(|answer| answer.team_id.is_none() || answer.team_id == rule.team_id)
+                                    .map(|answer| (answer.id, answer.name.clone())).collect::<Vec<_>>());
+                                view! {
+                                    <label>
+                                        {label}
+                                        <select on:change=move |event| {
+                                            let id = Uuid::parse_str(&event_target_value(&event)).ok();
+                                            notices.update(|rules| {
+                                                if ack {
+                                                    rules[index].ack_answer_id = id;
+                                                } else {
+                                                    rules[index].breach_answer_id = id;
+                                                }
+                                            });
+                                        }>
+                                            <option value="" selected=selected.is_none()>"Built-in message"</option>
+                                            {selected.filter(|id| !choices.iter().any(|(choice, _)| choice == id))
+                                                .map(|id| view! { <option value=id.to_string() selected=true>{id.to_string()}</option> })}
+                                            {choices.into_iter().map(|(id, name)| {
+                                                let selected = selected == Some(id);
+                                                view! { <option value=id.to_string() selected=selected>{name}</option> }
+                                            }).collect_view()}
+                                        </select>
+                                    </label>
+                                }
+                            }).collect_view()}
+                        <button type="button" class="tc-btn" on:click=move |_| {
+                            notices.update(|rules| { rules.remove(index); });
+                        }>"Remove rule"</button>
+                    </fieldset>
+                }
+            }).collect_view()}
+
+            <div class="tc-form-actions">
+                <button type="button" class="tc-btn" disabled=move || { !loaded.get() || busy.get() > 0 }
+                    on:click=move |_| notices.update(|rules| rules.push(SlaNoticeRule {
+                        team_id: None,
+                        priority: None,
+                        ack_enabled: true,
+                        breach_enabled: false,
+                        ack_answer_id: None,
+                        breach_answer_id: None,
+                    }))>"Add rule"</button>
+                <button type="button" class="tc-btn" data-target="sla-notices-save"
+                    disabled=move || { !loaded.get() || busy.get() > 0 }
+                    on:click=move |_| {
+                        let req = SlaNoticeSettings { rules: notices.get_untracked() };
+                        busy.update(|b| *b += 1);
+                        spawn_api(
+                            ctx,
+                            move |c| async move { c.update_sla_notices(&req).await },
+                            move |res| {
+                                busy.try_update(|b| *b = b.saturating_sub(1));
+                                match res {
+                                    Ok(v) => { set_alive(notices, v.rules); fb.ok("SLA notices saved."); }
+                                    Err(e) => { fb.fail(e.user_message()); }
+                                }
+                            },
+                        );
+                    }>"Save SLA notices"</button>
+            </div>
+        </section>
+    }
+}
+
 /// `/helpdesk/settings`
 #[component]
 pub fn HelpdeskSettingsPage() -> impl IntoView {
@@ -60,6 +192,8 @@ pub fn HelpdeskSettingsPage() -> impl IntoView {
     let mailboxes = RwSignal::new(Vec::<Mailbox>::new());
     let policies = RwSignal::new(Vec::<SlaPolicy>::new());
     let notices = RwSignal::new(Vec::<SlaNoticeRule>::new());
+    let notices_initialized = RwSignal::new(false);
+    let notice_answers = RwSignal::new(Vec::<PreparedAnswer>::new());
     let templates = RwSignal::new(Vec::<ChecklistTemplate>::new());
     let loaded = RwSignal::new(false);
 
@@ -91,14 +225,19 @@ pub fn HelpdeskSettingsPage() -> impl IntoView {
                 let sp = c.list_sla_policies().await?;
                 let sn = c.get_sla_notices().await?;
                 let ct = c.list_checklist_templates().await?;
-                Ok::<_, tradocraft_api_client::ApiError>((st, tm, mb, sp, sn, ct))
+                let answers = c
+                    .list_prepared_answers(
+                        &ListPreparedAnswersParams::new().active(true).kind("notice"),
+                    )
+                    .await;
+                Ok::<_, tradocraft_api_client::ApiError>((st, tm, mb, sp, sn, ct, answers))
             },
             move |res| {
                 if !guard.is_current(token) {
                     return;
                 }
                 match res {
-                    Ok((st, tm, mb, sp, sn, ct)) => {
+                    Ok((st, tm, mb, sp, sn, ct, answers)) => {
                         set_alive(csat_enabled, st.csat_enabled);
                         set_alive(
                             default_team_id,
@@ -109,7 +248,18 @@ pub fn HelpdeskSettingsPage() -> impl IntoView {
                         set_alive(teams, tm);
                         set_alive(mailboxes, mb);
                         set_alive(policies, sp);
-                        set_alive(notices, sn.rules);
+                        if notices_initialized.try_get_untracked() == Some(false) {
+                            set_alive(notices, sn.rules);
+                            set_alive(notices_initialized, true);
+                        }
+                        match answers {
+                            Ok(answers) => {
+                                set_alive(notice_answers, answers);
+                            }
+                            Err(error) => {
+                                fb.fail(error.user_message());
+                            }
+                        };
                         set_alive(templates, ct);
                         set_alive(loaded, true);
                     }
@@ -432,29 +582,8 @@ pub fn HelpdeskSettingsPage() -> impl IntoView {
                 </div>
             </section>
 
-            <section class="tc-card" data-target="helpdesk-sla-notices">
-                <h2>"SLA Notices"</h2>
-                <p class="tc-muted">{move || format!("{} SLA notice rule(s) configured.", notices.with(Vec::len))}</p>
-                <div class="tc-form-actions">
-                    <button type="button" class="tc-btn" data-target="sla-notices-save"
-                        disabled=move || { !loaded.get() || busy.get() > 0 }
-                        on:click=move |_| {
-                            let req = SlaNoticeSettings { rules: notices.get_untracked() };
-                            busy.update(|b| *b += 1);
-                            spawn_api(
-                                ctx,
-                                move |c| async move { c.update_sla_notices(&req).await },
-                                move |res| {
-                                    busy.try_update(|b| *b = b.saturating_sub(1));
-                                    match res {
-                                        Ok(v) => { set_alive(notices, v.rules); fb.ok("SLA notices saved."); }
-                                        Err(e) => { fb.fail(e.user_message()); }
-                                    }
-                                },
-                            );
-                        }>"Save SLA notices"</button>
-                </div>
-            </section>
+            <SlaNoticesEditor notices=notices answers=notice_answers teams=teams
+                loaded=loaded busy=busy fb=fb/>
 
             <section class="tc-card" data-target="helpdesk-checklist-templates">
                 <h2>"Checklist templates"</h2>

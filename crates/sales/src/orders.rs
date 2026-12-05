@@ -42,9 +42,10 @@ pub struct OrderSummary {
     pub priority: String,
     /// The latest revision.
     pub current_revision: i32,
-    pub quotation_id: Uuid,
-    pub quotation_number: String,
-    pub quotation_revision: i32,
+    pub quotation_id: Option<Uuid>,
+    pub quotation_number: Option<String>,
+    pub quotation_revision: Option<i32>,
+    pub source_order_number: Option<String>,
     pub customer_id: Uuid,
     pub customer_name: String,
     pub customer_reference: String,
@@ -243,13 +244,13 @@ pub struct ListParams {
 }
 
 const SELECT: &str = "SELECT o.id, o.number, o.status, o.priority, o.current_revision, o.quotation_id,
-        q.number AS quotation_number, q.revision AS quotation_revision, o.customer_id, o.customer_name,
+        q.number AS quotation_number, q.revision AS quotation_revision, o.source_order_number, o.customer_id, o.customer_name,
         o.customer_reference, o.purpose, o.vat_regime, o.building_construction_year,
         o.delivery_country_code::text AS delivery_country_code,
         o.power_grid_id, o.order_date, o.promised_date, o.currency::text AS currency, o.subtotal, o.total, o.salesperson_id,
         u.display_name AS salesperson_name
      FROM sales.orders o
-     JOIN sales.quotations q ON q.id = o.quotation_id
+     LEFT JOIN sales.quotations q ON q.id = o.quotation_id AND q.company_id = o.company_id
      JOIN core.users u ON u.id = o.salesperson_id";
 
 /// The order row, locked for the rest of the transaction.
@@ -260,7 +261,7 @@ pub(crate) struct Head {
     pub status: String,
     pub current_revision: i32,
     pub customer_id: Uuid,
-    pub quotation_id: Uuid,
+    pub quotation_id: Option<Uuid>,
     pub version: i64,
 }
 
@@ -780,7 +781,8 @@ async fn list_orders(
             .map(|q| format!("%{}%", q.trim().to_lowercase()));
     let filter = "WHERE o.company_id = $1
           AND ($2::text IS NULL OR lower(o.number) LIKE $2 OR lower(q.number) LIKE $2
-               OR lower(o.customer_name) LIKE $2 OR lower(o.customer_reference) LIKE $2)
+               OR lower(o.customer_name) LIKE $2 OR lower(o.customer_reference) LIKE $2
+               OR lower(o.source_order_number) LIKE $2)
           AND ($3::uuid IS NULL OR o.customer_id = $3)
           AND ($4::text IS NULL OR o.status = $4)";
     let items = sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -795,7 +797,7 @@ async fn list_orders(
     .fetch_all(&state.db)
     .await?;
     let total = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-        "SELECT count(*) FROM sales.orders o JOIN sales.quotations q ON q.id = o.quotation_id {filter}"
+        "SELECT count(*) FROM sales.orders o LEFT JOIN sales.quotations q ON q.id = o.quotation_id AND q.company_id = o.company_id {filter}"
     )))
     .bind(user.company_id)
     .bind(&pattern)
@@ -1214,36 +1216,37 @@ async fn recipient(
 
 async fn customer_snapshot(
     conn: &mut PgConnection,
-    quotation_id: Uuid,
+    company_id: Uuid,
+    order_id: Uuid,
 ) -> AppResult<(CustomerSnapshot, String)> {
     #[derive(FromRow)]
     struct Snap {
-        number: String,
-        customer_vat_number: Option<String>,
-        customer_street: String,
-        customer_postal_code: String,
-        customer_city: String,
-        customer_country_code: String,
-        customer_language: String,
+        quotation_number: Option<String>,
+        vat_number: Option<String>,
+        street: String,
+        postal_code: String,
+        city: String,
+        country_code: String,
+        language: String,
     }
     let r: Snap = sqlx::query_as(
-        "SELECT number, customer_vat_number, customer_street, customer_postal_code, customer_city,
-                customer_country_code::text AS customer_country_code, customer_language::text AS customer_language
-         FROM sales.quotations WHERE id = $1",
+        "SELECT quotation_number, vat_number, street, postal_code, city, country_code, language
+         FROM sales.order_customer_snapshots WHERE order_id = $1 AND company_id = $2",
     )
-    .bind(quotation_id)
+    .bind(order_id)
+    .bind(company_id)
     .fetch_one(conn)
     .await?;
     Ok((
         CustomerSnapshot {
-            vat_number: r.customer_vat_number,
-            street: r.customer_street,
-            postal_code: r.customer_postal_code,
-            city: r.customer_city,
-            country_code: r.customer_country_code,
-            quotation_number: r.number,
+            vat_number: r.vat_number,
+            street: r.street,
+            postal_code: r.postal_code,
+            city: r.city,
+            country_code: r.country_code,
+            quotation_number: r.quotation_number.unwrap_or_default(),
         },
-        r.customer_language,
+        r.language,
     ))
 }
 
@@ -1352,7 +1355,7 @@ async fn send_order(
             head.number, head.status
         )));
     }
-    let (snapshot, customer_language) = customer_snapshot(&mut tx, head.quotation_id).await?;
+    let (snapshot, customer_language) = customer_snapshot(&mut tx, user.company_id, id).await?;
     let to = recipient(&mut tx, user.company_id, &head, &customer_language).await?;
     sqlx::query("UPDATE sales.orders SET contact_id = $2 WHERE id = $1")
         .bind(id)
@@ -1436,8 +1439,7 @@ async fn order_pdf(
     user.require(Permission::OrdersRead)?;
     let mut conn = state.db.acquire().await?;
     let order = load_order(&mut conn, user.company_id, id, Some(revision)).await?;
-    let (snapshot, customer_language) =
-        customer_snapshot(&mut conn, order.order.quotation_id).await?;
+    let (snapshot, customer_language) = customer_snapshot(&mut conn, user.company_id, id).await?;
     let contact: Option<Uuid> =
         sqlx::query_scalar("SELECT contact_id FROM sales.orders WHERE id = $1")
             .bind(id)
@@ -1584,17 +1586,12 @@ async fn confirm(
     )
     .await?;
     let mut order = load_order_locked(&mut tx, user.company_id, id, None).await?;
-    let customer_country: String = sqlx::query_scalar(
-        "SELECT customer_country_code::text FROM sales.quotations WHERE id = $1",
-    )
-    .bind(order.order.quotation_id)
-    .fetch_one(&mut *tx)
-    .await?;
+    let (snapshot, _) = customer_snapshot(&mut tx, user.company_id, id).await?;
     let country = order
         .order
         .delivery_country_code
         .clone()
-        .unwrap_or(customer_country);
+        .unwrap_or(snapshot.country_code);
     let refs: Vec<(Option<Uuid>, &str)> = order
         .lines
         .iter()

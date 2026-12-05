@@ -16,6 +16,7 @@ pub mod email;
 pub mod extras;
 pub mod graph;
 pub mod imap;
+pub mod inbound_events;
 pub mod ingest;
 pub mod language;
 pub mod links;
@@ -29,6 +30,7 @@ pub mod sla;
 pub mod sla_notice;
 pub mod split;
 pub mod teams;
+pub mod ticket_import;
 pub mod tickets;
 
 use tradocraft_core::AppState;

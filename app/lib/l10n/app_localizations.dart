@@ -992,6 +992,42 @@ abstract class AppLocalizations {
   /// **'Code and name are required.'**
   String get codeNameRequired;
 
+  /// No description provided for @incomingCallNoOpenTickets.
+  ///
+  /// In en, this message translates to:
+  /// **'No open tickets for this person.'**
+  String get incomingCallNoOpenTickets;
+
+  /// No description provided for @incomingCallNoneOfThese.
+  ///
+  /// In en, this message translates to:
+  /// **'None of these'**
+  String get incomingCallNoneOfThese;
+
+  /// No description provided for @incomingCallOpenTickets.
+  ///
+  /// In en, this message translates to:
+  /// **'Open tickets'**
+  String get incomingCallOpenTickets;
+
+  /// No description provided for @incomingCallShared.
+  ///
+  /// In en, this message translates to:
+  /// **'Several people share this number. Who is calling?'**
+  String get incomingCallShared;
+
+  /// No description provided for @incomingCallStatusLine.
+  ///
+  /// In en, this message translates to:
+  /// **'{status} · updated {date}'**
+  String incomingCallStatusLine(String status, String date);
+
+  /// No description provided for @incomingCallSwitchAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch account'**
+  String get incomingCallSwitchAccount;
+
   /// No description provided for @poLineVatInvalid.
   ///
   /// In en, this message translates to:
@@ -16824,6 +16860,42 @@ abstract class AppLocalizations {
   /// **'Price list items (positions and group titles)'**
   String get impEntityPriceListItems;
 
+  /// No description provided for @impEntityStockOpeningBalances.
+  ///
+  /// In en, this message translates to:
+  /// **'Stock opening balances'**
+  String get impEntityStockOpeningBalances;
+
+  /// No description provided for @impEntityLotOpeningBalances.
+  ///
+  /// In en, this message translates to:
+  /// **'Lot-tracked opening balances'**
+  String get impEntityLotOpeningBalances;
+
+  /// No description provided for @impEntityOpenHelpdeskTickets.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Helpdesk tickets'**
+  String get impEntityOpenHelpdeskTickets;
+
+  /// No description provided for @impEntityOpenQuotations.
+  ///
+  /// In en, this message translates to:
+  /// **'Open quotations'**
+  String get impEntityOpenQuotations;
+
+  /// No description provided for @impEntityOpenSalesOrders.
+  ///
+  /// In en, this message translates to:
+  /// **'Open sales orders'**
+  String get impEntityOpenSalesOrders;
+
+  /// No description provided for @impEntitySerialOpeningBalances.
+  ///
+  /// In en, this message translates to:
+  /// **'Serial-tracked opening balances'**
+  String get impEntitySerialOpeningBalances;
+
   /// No description provided for @impExtRefsHint.
   ///
   /// In en, this message translates to:
@@ -19043,6 +19115,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The other ticket is a duplicate of this one'**
   String get linksRelationDuplicatedBy;
+
+  /// No description provided for @bundleFilter.
+  ///
+  /// In en, this message translates to:
+  /// **'Bundled tickets'**
+  String get bundleFilter;
 
   /// No description provided for @bundleUpdate.
   ///

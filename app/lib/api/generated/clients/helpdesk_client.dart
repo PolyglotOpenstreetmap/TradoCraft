@@ -368,6 +368,8 @@ abstract class HelpdeskClient {
   ///
   /// [owner] - `me` for my tickets, `none` for unassigned, or a user id.
   ///
+  /// [contactId] - Tickets raised by this contact.
+  ///
   /// [teamId] - Tickets in this team.
   ///
   /// [mine] - Tickets that are mine: I own them, or nobody owns them and they are in one of my teams.
@@ -383,12 +385,15 @@ abstract class HelpdeskClient {
   /// [watching] - Only tickets I follow.
   ///
   /// [escalated] - Only tickets that were escalated by hand.
+  ///
+  /// [bundled] - Only bundle parents and children when true.
   @GET('/api/v1/tickets')
   Future<TicketPage> listTickets({
     @Query('q') String? q,
     @Query('status') String? status,
     @Query('owner') String? owner,
     @Query('customer_id') String? customerId,
+    @Query('contact_id') String? contactId,
     @Query('category') String? category,
     @Query('team_id') String? teamId,
     @Query('mine') bool? mine,
@@ -398,6 +403,7 @@ abstract class HelpdeskClient {
     @Query('unread') bool? unread,
     @Query('watching') bool? watching,
     @Query('escalated') bool? escalated,
+    @Query('bundled') bool? bundled,
     @Query('limit') int? limit,
     @Query('offset') int? offset,
   });

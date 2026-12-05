@@ -1370,6 +1370,7 @@ class _HelpdeskClient implements HelpdeskClient {
     String? status,
     String? owner,
     String? customerId,
+    String? contactId,
     String? category,
     String? teamId,
     bool? mine,
@@ -1379,6 +1380,7 @@ class _HelpdeskClient implements HelpdeskClient {
     bool? unread,
     bool? watching,
     bool? escalated,
+    bool? bundled,
     int? limit,
     int? offset,
   }) async {
@@ -1388,6 +1390,7 @@ class _HelpdeskClient implements HelpdeskClient {
       r'status': status,
       r'owner': owner,
       r'customer_id': customerId,
+      r'contact_id': contactId,
       r'category': category,
       r'team_id': teamId,
       r'mine': mine,
@@ -1397,6 +1400,7 @@ class _HelpdeskClient implements HelpdeskClient {
       r'unread': unread,
       r'watching': watching,
       r'escalated': escalated,
+      r'bundled': bundled,
       r'limit': limit,
       r'offset': offset,
     };

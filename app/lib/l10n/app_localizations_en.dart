@@ -479,6 +479,27 @@ class AppLocalizationsEn extends AppLocalizations {
   String get codeNameRequired => 'Code and name are required.';
 
   @override
+  String get incomingCallNoOpenTickets => 'No open tickets for this person.';
+
+  @override
+  String get incomingCallNoneOfThese => 'None of these';
+
+  @override
+  String get incomingCallOpenTickets => 'Open tickets';
+
+  @override
+  String get incomingCallShared =>
+      'Several people share this number. Who is calling?';
+
+  @override
+  String incomingCallStatusLine(String status, String date) {
+    return '$status · updated $date';
+  }
+
+  @override
+  String get incomingCallSwitchAccount => 'Switch account';
+
+  @override
   String get poLineVatInvalid => 'VAT rate must be between 0 and 100.';
 
   @override
@@ -9469,6 +9490,25 @@ class AppLocalizationsEn extends AppLocalizations {
       'Price list items (positions and group titles)';
 
   @override
+  String get impEntityStockOpeningBalances => 'Stock opening balances';
+
+  @override
+  String get impEntityLotOpeningBalances => 'Lot-tracked opening balances';
+
+  @override
+  String get impEntityOpenHelpdeskTickets => 'Open Helpdesk tickets';
+
+  @override
+  String get impEntityOpenQuotations => 'Open quotations';
+
+  @override
+  String get impEntityOpenSalesOrders => 'Open sales orders';
+
+  @override
+  String get impEntitySerialOpeningBalances =>
+      'Serial-tracked opening balances';
+
+  @override
   String get impExtRefsHint =>
       'This kind of record keeps the ids of another system: map the old id to external_id and give external_source a fixed value that names the system (for example legacy). Later imports find the records by these ids only when Match rows on is set to External id.';
 
@@ -10757,6 +10797,9 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get linksRelationDuplicatedBy =>
       'The other ticket is a duplicate of this one';
+
+  @override
+  String get bundleFilter => 'Bundled tickets';
 
   @override
   String get bundleUpdate => 'Update bundle…';

@@ -337,7 +337,7 @@ endpoints = [
         [
             "q", "status", "owner", "customer_id", "category", "team_id",
             "mine", "unassigned", "sla", "tag", "unread", "watching",
-            "escalated", "limit", "offset",
+            "escalated", "bundled", "limit", "offset",
         ],
         None,
         "TicketPage",

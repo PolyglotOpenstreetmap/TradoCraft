@@ -516,16 +516,16 @@ async fn invoice_context(
     delivery_note_id: Uuid,
 ) -> AppResult<InvoiceContext> {
     sqlx::query_as(
-        "SELECT n.customer_id, q.customer_language::text AS language, o.currency::text AS currency,
+        "SELECT n.customer_id, s.language, o.currency::text AS currency,
                 o.vat_regime,
-                jsonb_build_object('name', o.customer_name, 'street', q.customer_street,
-                    'postal_code', q.customer_postal_code, 'city', q.customer_city,
-                    'country_code', q.customer_country_code, 'vat_number', q.customer_vat_number) AS customer,
+                jsonb_build_object('name', o.customer_name, 'street', s.street,
+                    'postal_code', s.postal_code, 'city', s.city,
+                    'country_code', s.country_code, 'vat_number', s.vat_number) AS customer,
                 COALESCE(t.payment_terms_days, 30) AS payment_terms_days,
                 (n.shipped_at AT TIME ZONE 'UTC')::date AS shipped_date
          FROM delivery.delivery_notes n
          JOIN sales.orders o ON o.id = n.order_id
-         JOIN sales.quotations q ON q.id = o.quotation_id
+         JOIN sales.order_customer_snapshots s ON s.order_id = o.id AND s.company_id = n.company_id
          LEFT JOIN crm.customer_terms t ON t.customer_id = n.customer_id AND t.company_id = n.company_id
          WHERE n.id = $1 AND n.company_id = $2 AND n.status = 'shipped'
          FOR UPDATE OF n, o",

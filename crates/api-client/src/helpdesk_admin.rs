@@ -116,6 +116,10 @@ pub struct SlaNoticeRule {
     pub ack_enabled: bool,
     pub breach_enabled: bool,
     #[serde(default)]
+    pub ack_answer_id: Option<Uuid>,
+    #[serde(default)]
+    pub breach_answer_id: Option<Uuid>,
+    #[serde(default)]
     pub priority: Option<String>,
     #[serde(default)]
     pub team_id: Option<Uuid>,

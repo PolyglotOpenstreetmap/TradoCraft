@@ -21,42 +21,43 @@ class Ticket {
     required this.articleCount,
     required this.id,
     required this.internal,
-    required this.language,
+    required this.tags,
     required this.subject,
     required this.status,
     required this.sla,
     required this.watching,
-    required this.updatedAt,
     required this.number,
-    required this.languageSource,
-    required this.unread,
     required this.timeMinutes,
-    required this.tags,
+    required this.languageSource,
+    required this.language,
+    required this.unread,
+    required this.updatedAt,
     this.firstResponseAt,
+    this.escalatedByName,
     this.mergedIntoId,
     this.escalatedBy,
-    this.escalatedByName,
+    this.escalatedAt,
     this.opportunityId,
     this.opportunityNumber,
     this.orderId,
     this.orderNumber,
     this.ownerName,
     this.ownerUserId,
-    this.escalatedAt,
+    this.customerName,
     this.quotationId,
     this.quotationNumber,
     this.quotationRevision,
     this.quotationStatus,
-    this.customerName,
     this.customerId,
     this.csatRating,
-    this.suggestedCategory,
     this.csatRatedAt,
+    this.suggestedCategory,
+    this.csatComment,
     this.teamId,
     this.teamName,
-    this.csatComment,
     this.contactId,
     this.closedAt,
+    this.bundled,
     this.version,
     this.mergedIntoNumber,
   });
@@ -65,6 +66,10 @@ class Ticket {
   
   @JsonKey(name: 'article_count')
   final int articleCount;
+
+  /// This ticket is a parent or child in a bundle.
+  @JsonKey(includeIfNull: false)
+  final bool? bundled;
 
   /// question | lead | quote_change | order_confirmation | production_question | service | complaint | other
   final String category;

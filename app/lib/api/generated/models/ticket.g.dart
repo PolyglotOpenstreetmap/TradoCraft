@@ -17,56 +17,58 @@ Ticket _$TicketFromJson(Map<String, dynamic> json) => Ticket(
   articleCount: (json['article_count'] as num).toInt(),
   id: json['id'] as String,
   internal: json['internal'] as bool,
-  language: json['language'] as String,
+  tags: (json['tags'] as List<dynamic>).map((e) => e as String).toList(),
   subject: json['subject'] as String,
   status: json['status'] as String,
   sla: TicketSla.fromJson(json['sla'] as Map<String, dynamic>),
   watching: json['watching'] as bool,
-  updatedAt: DateTime.parse(json['updated_at'] as String),
   number: json['number'] as String,
-  languageSource: json['language_source'] as String,
-  unread: json['unread'] as bool,
   timeMinutes: (json['time_minutes'] as num).toInt(),
-  tags: (json['tags'] as List<dynamic>).map((e) => e as String).toList(),
+  languageSource: json['language_source'] as String,
+  language: json['language'] as String,
+  unread: json['unread'] as bool,
+  updatedAt: DateTime.parse(json['updated_at'] as String),
   firstResponseAt: json['first_response_at'] == null
       ? null
       : DateTime.parse(json['first_response_at'] as String),
+  escalatedByName: json['escalated_by_name'] as String?,
   mergedIntoId: json['merged_into_id'] as String?,
   escalatedBy: json['escalated_by'] as String?,
-  escalatedByName: json['escalated_by_name'] as String?,
+  escalatedAt: json['escalated_at'] == null
+      ? null
+      : DateTime.parse(json['escalated_at'] as String),
   opportunityId: json['opportunity_id'] as String?,
   opportunityNumber: json['opportunity_number'] as String?,
   orderId: json['order_id'] as String?,
   orderNumber: json['order_number'] as String?,
   ownerName: json['owner_name'] as String?,
   ownerUserId: json['owner_user_id'] as String?,
-  escalatedAt: json['escalated_at'] == null
-      ? null
-      : DateTime.parse(json['escalated_at'] as String),
+  customerName: json['customer_name'] as String?,
   quotationId: json['quotation_id'] as String?,
   quotationNumber: json['quotation_number'] as String?,
   quotationRevision: (json['quotation_revision'] as num?)?.toInt(),
   quotationStatus: json['quotation_status'] as String?,
-  customerName: json['customer_name'] as String?,
   customerId: json['customer_id'] as String?,
   csatRating: json['csat_rating'] as String?,
-  suggestedCategory: json['suggested_category'] as String?,
   csatRatedAt: json['csat_rated_at'] == null
       ? null
       : DateTime.parse(json['csat_rated_at'] as String),
+  suggestedCategory: json['suggested_category'] as String?,
+  csatComment: json['csat_comment'] as String?,
   teamId: json['team_id'] as String?,
   teamName: json['team_name'] as String?,
-  csatComment: json['csat_comment'] as String?,
   contactId: json['contact_id'] as String?,
   closedAt: json['closed_at'] == null
       ? null
       : DateTime.parse(json['closed_at'] as String),
+  bundled: json['bundled'] as bool?,
   version: (json['version'] as num?)?.toInt(),
   mergedIntoNumber: json['merged_into_number'] as String?,
 );
 
 Map<String, dynamic> _$TicketToJson(Ticket instance) => <String, dynamic>{
   'article_count': instance.articleCount,
+  'bundled': ?instance.bundled,
   'category': instance.category,
   'checklist_done': instance.checklistDone,
   'checklist_total': instance.checklistTotal,

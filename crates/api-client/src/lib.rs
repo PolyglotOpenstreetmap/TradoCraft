@@ -74,10 +74,10 @@ pub use customer_billing::{
 };
 pub use customer_details::{
     ClosureInput, Contact, ContactEmail, ContactInput, ContactPhone, CustomerCounts,
-    CustomerExportParams, CustomerGroupsParams, CustomerRebate, DeliveryCheck, GroupCount,
-    GroupPage, ListClosuresParams, ListContactsParams, MailMergeDraft, MailMergePreview,
-    MailMergeRecipient, MailingDelivery, MailingOptOut, MailingOptOutInput, PhoneInput,
-    RebateInput,
+    CustomerExportParams, CustomerGroupsParams, CustomerMatch, CustomerRebate, DeliveryCheck,
+    GroupCount, GroupPage, ListClosuresParams, ListContactsParams, LookupContactsParams,
+    LookupResult, MailMergeDraft, MailMergePreview, MailMergeRecipient, MailingDelivery,
+    MailingOptOut, MailingOptOutInput, PhoneInput, RebateInput,
 };
 pub use customers::{
     CreateCustomerRequest, Customer, CustomerInput, CustomerPage, ListCustomersParams,

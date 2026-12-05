@@ -17,8 +17,13 @@ company planning lock longer than necessary.
      or `net_change` when requested).
    - A `net_change` run computes the closure of dirty products plus all BOM ancestors and
      descendants, loads and replans only that subgraph under the company planning lock, supersedes
-     open proposals only for those products, and clears their `mrp.dirty_products` rows.
-   - If the dirty set is empty, a `net_change` run is a fast no-op.
+     open proposals only for those products, and clears only the `mrp.dirty_products` marks that
+     were read by that run (matching the captured `marked_at` / per-row version `<=` the run's
+     snapshot, or serializing marks and runs) so any mark committed after the read survives for
+     the next `net_change` run.
+   - If the dirty set is empty, a `net_change` run is a fast no-op—except that products with open
+     orders previously beyond `horizon_end` must be marked dirty as the horizon advances (or
+     periodic `regenerative` runs must be scheduled frequently enough) so entering demand is planned.
 3. **Scheduled worker job.** Add a per-company MRP schedule configuration (`mrp.schedules`:
    `enabled`, `cron` or interval, `horizon_days`, `mode`) and a polling pass in `apps/worker` that
    runs MRP in the background using the same `tradocraft-mrp` runner and planning lock.

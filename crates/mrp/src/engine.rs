@@ -148,9 +148,14 @@ pub struct Proposal {
     pub pegging: Vec<Peg>,
 }
 
-/// The bills of materials call each other.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct BomCycle;
+/// Why planning could not complete.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PlanError {
+    /// The bills of materials call each other.
+    BomCycle,
+    /// A routing or supplier calendar could not be scheduled within the calendar horizon.
+    Unschedulable { product_code: String },
+}
 
 fn add_days(d: NaiveDate, n: i64) -> NaiveDate {
     d.checked_add_days(Days::new(n.max(0) as u64)).unwrap_or(d)
@@ -171,7 +176,7 @@ fn lot(target: Decimal, moq: Decimal, multiple: Option<Decimal>) -> Decimal {
 }
 
 /// The depth of each item below the top of the bills of materials (0: nobody uses it).
-fn levels(items: &[Item], index: &HashMap<Uuid, usize>) -> Result<Vec<usize>, BomCycle> {
+fn levels(items: &[Item], index: &HashMap<Uuid, usize>) -> Result<Vec<usize>, PlanError> {
     let n = items.len();
     let mut level = vec![0_usize; n];
     for _ in 0..=n {
@@ -180,7 +185,7 @@ fn levels(items: &[Item], index: &HashMap<Uuid, usize>) -> Result<Vec<usize>, Bo
             for b in &it.bom {
                 if let Some(&c) = index.get(&b.component) {
                     if c == i {
-                        return Err(BomCycle);
+                        return Err(PlanError::BomCycle);
                     }
                     if level[c] < level[i] + 1 {
                         level[c] = level[i] + 1;
@@ -193,12 +198,12 @@ fn levels(items: &[Item], index: &HashMap<Uuid, usize>) -> Result<Vec<usize>, Bo
             return Ok(level);
         }
     }
-    Err(BomCycle)
+    Err(PlanError::BomCycle)
 }
 
 /// Plans the items. Products that are built come before their components, so what a proposal to
 /// build needs of its components is part of their requirements.
-pub fn plan(mut items: Vec<Item>, s: &Settings) -> Result<Vec<Proposal>, BomCycle> {
+pub fn plan(mut items: Vec<Item>, s: &Settings) -> Result<Vec<Proposal>, PlanError> {
     let index: HashMap<Uuid, usize> = items
         .iter()
         .enumerate()
@@ -214,7 +219,7 @@ pub fn plan(mut items: Vec<Item>, s: &Settings) -> Result<Vec<Proposal>, BomCycl
     let mut out = Vec::new();
     for i in order {
         let before = out.len();
-        plan_item(&mut items, i, &index, s, &mut out);
+        plan_item(&mut items, i, &index, s, &mut out)?;
         debug_assert!(out.len() >= before);
     }
     out.sort_by(|a, b| {
@@ -236,7 +241,7 @@ fn plan_item(
     index: &HashMap<Uuid, usize>,
     s: &Settings,
     out: &mut Vec<Proposal>,
-) {
+) -> Result<(), PlanError> {
     let requirements = std::mem::take(&mut items[i].requirements);
     let receipts = std::mem::take(&mut items[i].receipts);
     let it = items[i].clone();
@@ -290,7 +295,7 @@ fn plan_item(
         if quantity <= Decimal::ZERO {
             continue;
         }
-        let (order_date, need_date, late) = schedule_order_date(&it, quantity, date, s);
+        let (order_date, need_date, late) = schedule_order_date(&it, quantity, date, s)?;
         out.push(Proposal {
             product_id: it.product_id,
             kind,
@@ -331,6 +336,7 @@ fn plan_item(
             }
         }
     }
+    Ok(())
 }
 
 /// Computes `(order_date, need_date, late)` for a proposal of `quantity` needed on `need_date`.
@@ -342,9 +348,9 @@ fn schedule_order_date(
     quantity: Decimal,
     need_date: NaiveDate,
     s: &Settings,
-) -> (NaiveDate, NaiveDate, bool) {
+) -> Result<(NaiveDate, NaiveDate, bool), PlanError> {
     if matches!(it.supply, Supply::Make) && !it.routing.is_empty() {
-        let specs: Option<Vec<OpSpec>> = it
+        let specs: Vec<OpSpec> = it
             .routing
             .iter()
             .map(|op| {
@@ -355,14 +361,17 @@ fn schedule_order_date(
                     }
                 })
             })
-            .collect();
-        if let Some(specs) = specs
-            && let Ok(placed) = schedule_backward(&specs, &s.calendars, need_date)
-            && let Some(first) = placed.first()
-        {
-            let ideal = first.start;
-            return (ideal.max(s.today), need_date, ideal < s.today);
-        }
+            .collect::<Option<Vec<_>>>()
+            .ok_or_else(|| PlanError::Unschedulable {
+                product_code: it.code.clone(),
+            })?;
+        let placed = schedule_backward(&specs, &s.calendars, need_date).map_err(|_| {
+            PlanError::Unschedulable {
+                product_code: it.code.clone(),
+            }
+        })?;
+        let ideal = placed[0].start;
+        return Ok((ideal.max(s.today), need_date, ideal < s.today));
     }
     if let Supply::Buy {
         calendar: Some(cal_idx),
@@ -370,12 +379,26 @@ fn schedule_order_date(
     } = it.supply
         && let Some(cal) = s.supplier_calendars.get(cal_idx)
     {
-        let (ideal, snapped_need) = cal.schedule_backward(need_date, it.lead_days);
-        return (ideal.max(s.today), snapped_need, ideal < s.today);
+        let (ideal, snapped_need) =
+            cal.schedule_backward(need_date, it.lead_days)
+                .map_err(|_| PlanError::Unschedulable {
+                    product_code: it.code.clone(),
+                })?;
+        let (order_date, late) = if ideal < s.today {
+            let next = cal
+                .snap_forward(s.today)
+                .map_err(|_| PlanError::Unschedulable {
+                    product_code: it.code.clone(),
+                })?;
+            (next, true)
+        } else {
+            (ideal, false)
+        };
+        return Ok((order_date, snapped_need, late));
     }
     let order_date = sub_days(need_date, it.lead_days).max(s.today);
     let arrival = add_days(order_date, it.lead_days);
-    (order_date, need_date, arrival > need_date)
+    Ok((order_date, need_date, arrival > need_date))
 }
 
 #[cfg(test)]
@@ -715,9 +738,15 @@ mod tests {
     fn a_bill_of_materials_that_calls_itself_is_refused() {
         let a = made(1, dec!(0), 0, vec![uses(2, dec!(1))]);
         let b = made(2, dec!(0), 0, vec![uses(1, dec!(1))]);
-        assert_eq!(plan(vec![a, b], &settings()).unwrap_err(), BomCycle);
+        assert_eq!(
+            plan(vec![a, b], &settings()).unwrap_err(),
+            PlanError::BomCycle
+        );
         let own = made(3, dec!(0), 0, vec![uses(3, dec!(1))]);
-        assert_eq!(plan(vec![own], &settings()).unwrap_err(), BomCycle);
+        assert_eq!(
+            plan(vec![own], &settings()).unwrap_err(),
+            PlanError::BomCycle
+        );
     }
 
     #[test]
@@ -816,5 +845,63 @@ mod tests {
         assert_eq!(r[0].need_date, d(3));
         assert_eq!(r[0].order_date, d(1));
         assert!(!r[0].late);
+    }
+
+    #[test]
+    fn late_supplier_order_advances_today_to_next_working_day() {
+        // today = Saturday 2027-03-06. Supplier works Mon-Fri.
+        // Need Tuesday 2027-03-09 with 5 working days lead -> ideal < today -> clamped to Mon 8, late.
+        let mut s = settings();
+        s.today = d(6);
+        s.supplier_calendars = vec![SupplierCalendar::new(vec![1, 2, 3, 4, 5], vec![])];
+        let mut p = bought(1, dec!(0), 5);
+        p.supply = Supply::Buy {
+            supplier_id: Some(id(900)),
+            moq: Decimal::ZERO,
+            calendar: Some(0),
+        };
+        p.requirements = vec![need(9, dec!(1))];
+        let r = plan(vec![p], &s).unwrap();
+        assert_eq!(r[0].order_date, d(8));
+        assert!(r[0].late);
+    }
+
+    #[test]
+    fn unschedulable_routing_or_supplier_calendar_fails_instead_of_falling_back() {
+        let forever = (
+            NaiveDate::from_ymd_opt(2020, 1, 1).unwrap(),
+            NaiveDate::from_ymd_opt(2035, 12, 31).unwrap(),
+        );
+        let mut s = settings();
+        s.calendars = vec![Calendar::new(vec![], vec![forever], 1)];
+        let mut p = made(1, dec!(0), 1, vec![]);
+        p.routing = vec![RoutingOp {
+            setup_minutes: 60,
+            run_minutes_per_unit: dec!(0),
+            calendar: 0,
+        }];
+        p.requirements = vec![need(10, dec!(1))];
+        assert_eq!(
+            plan(vec![p], &s).unwrap_err(),
+            PlanError::Unschedulable {
+                product_code: "P1".into()
+            }
+        );
+
+        let mut s2 = settings();
+        s2.supplier_calendars = vec![SupplierCalendar::new(vec![1, 2, 3, 4, 5], vec![forever])];
+        let mut p2 = bought(2, dec!(0), 1);
+        p2.supply = Supply::Buy {
+            supplier_id: Some(id(900)),
+            moq: Decimal::ZERO,
+            calendar: Some(0),
+        };
+        p2.requirements = vec![need(10, dec!(1))];
+        assert_eq!(
+            plan(vec![p2], &s2).unwrap_err(),
+            PlanError::Unschedulable {
+                product_code: "P2".into()
+            }
+        );
     }
 }

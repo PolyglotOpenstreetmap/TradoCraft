@@ -11,5 +11,13 @@
 * Roles per company map to permissions in code (`core::auth::role_grants`), checked in handlers.
 * `AUTH_MODE=dev` trusts an `X-Dev-User` header for local development only.
 
-**Next.** Interactive sign-in in the Flutter app (authorization code + PKCE), MFA enforced at the
-identity provider, field-level restrictions (e.g. purchase prices and margins hidden from sales).
+**Multi-factor authentication (D9).** The identity provider enrols and verifies factors,
+issues and invalidates recovery codes, and handles administrator resets and their audit records.
+TradoCraft does not store factor secrets or recovery codes. Deployments can require MFA
+for selected staff roles via `OIDC_MFA_ROLES`. The API checks the roles in the requested
+company and the signed authentication claims on every request. With no role policy configured,
+the identity provider alone decides when MFA is required. See the
+[staff MFA setup](../runbooks/identity-provider-setup.md#staff-multi-factor-authentication).
+The customer portal has separate authentication.
+
+**Next.** Field-level restrictions (e.g. purchase prices and margins hidden from sales).

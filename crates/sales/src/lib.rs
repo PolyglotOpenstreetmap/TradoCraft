@@ -4,15 +4,18 @@
 //! current price lists on every change; from `sent` onwards it is immutable and
 //! changes go through a new revision (same number, revision + 1).
 
+mod commercial_import;
 pub mod configured;
 pub mod cooccurrence;
 pub mod favorites;
 mod model;
 pub mod order_doc;
+pub mod order_import;
 pub mod order_portal;
 pub mod order_priority;
 pub mod orders;
 mod pdf;
+pub mod quotation_import;
 pub mod remarks;
 mod routes;
 pub mod service;

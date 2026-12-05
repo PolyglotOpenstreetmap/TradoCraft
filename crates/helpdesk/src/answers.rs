@@ -591,6 +591,21 @@ async fn suggest(
         else {
             continue;
         };
+        let notice_values = if r.kind == "notice" {
+            let mut notice_values = values.clone();
+            crate::sla_notice::add_preview_values(
+                &mut conn,
+                user.company_id,
+                ticket_id,
+                &text.language,
+                &mut notice_values,
+            )
+            .await?;
+            Some(notice_values)
+        } else {
+            None
+        };
+        let render_values = notice_values.as_ref().unwrap_or(&values);
         out.push(SuggestedAnswer {
             answer_id: r.id,
             code: r.code,
@@ -599,8 +614,8 @@ async fn suggest(
             team_id: r.team_id,
             language: text.language.clone(),
             fallback,
-            subject: render(&text.subject, &values),
-            body: render(&text.body, &values),
+            subject: render(&text.subject, render_values),
+            body: render(&text.body, render_values),
             score: s,
         });
     }
@@ -749,10 +764,20 @@ async fn render_answer(
 ) -> AppResult<Json<RenderedAnswer>> {
     user.require(Permission::HelpdeskRead)?;
     let mut conn = state.db.acquire().await?;
-    let (language, values) = ticket_values(&mut conn, &user, ticket_id).await?;
+    let (language, mut values) = ticket_values(&mut conn, &user, ticket_id).await?;
     let answer = load(&mut conn, user.company_id, answer_id).await?;
     let (text, fallback) = pick_text(&answer.texts, &language, &values["__company_language"])
         .ok_or_else(|| AppError::Validation("this prepared answer has no text".into()))?;
+    if answer.kind == "notice" {
+        crate::sla_notice::add_preview_values(
+            &mut conn,
+            user.company_id,
+            ticket_id,
+            &text.language,
+            &mut values,
+        )
+        .await?;
+    }
     Ok(Json(RenderedAnswer {
         answer_id,
         language: text.language.clone(),

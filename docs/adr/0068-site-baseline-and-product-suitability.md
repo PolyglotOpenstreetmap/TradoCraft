@@ -1,6 +1,6 @@
 # 0068 — Site baseline on opportunities and product suitability
 
-**Status:** Proposed (extends [ADR 0025](0025-power-grid-compatibility.md) and [ADR 0034](0034-configurators.md))
+**Status:** Accepted (extends [ADR 0025](0025-power-grid-compatibility.md) and [ADR 0034](0034-configurators.md))
 
 **Context.** An opportunity starts from what the customer already has at the site: clock dials with
 a size, groups of bells with diameter, height, weight and motion, sometimes named. That baseline
@@ -30,6 +30,12 @@ bell maker, but the model must stay general and tunable by an administrator.
 7. **Matching is advisory.** `GET /opportunities/{id}/product-matches` returns `suitable`,
    `unsuitable` or `unknown` per product with reasons, like `power_warnings`; the UI may offer an
    "only suitable" filter. Missing data is `unknown`, never `unsuitable`.
+
+**Module switches.** Site baselines use the Customers module's opportunity permissions. Product
+matching also requires Products read access, and administering baseline types and match rules
+requires Products write access. Quotations use the Sales module and show the linked baseline only
+to users with opportunity read access. These existing switches and permissions cover the workflow
+without a separate P2 switch.
 
 **Consequences.** Delivered in phases (definitions, product suitability, baseline backend and UI,
 matching, quotation integration), each with its own migration after `20270208000002`. DC ranges

@@ -32,7 +32,8 @@ pub use engine::{
 pub use entity::{BoxFuture, ImportEntity};
 pub use external_refs::{ExternalRef, MatchOn, EXTERNAL_ID, EXTERNAL_SOURCE};
 pub use filter::{
-    clean_filters, keep_one_per_key, skip_filtered, FilterOp, OnDuplicate, RowFilter, MAX_FILTERS,
+    clean_filters, keep_one_per_key, keep_one_per_normalized_key, skip_filtered, FilterOp,
+    OnDuplicate, RowFilter, MAX_FILTERS,
 };
 pub use format::{detect, download, BinaryFile, Format};
 pub use importable::{

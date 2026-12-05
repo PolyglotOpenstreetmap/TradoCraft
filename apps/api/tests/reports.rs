@@ -192,6 +192,110 @@ async fn run(app: &axum::Router, user: &str, definition: Value) -> (StatusCode, 
 }
 
 #[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
+async fn ticket_reports_scope_backlog_and_use_helpdesk_sla_rules(db: PgPool) {
+    let app = setup(db.clone()).await;
+    seed(&db).await;
+    sqlx::query(
+        "INSERT INTO helpdesk.tickets
+            (id, company_id, number, subject, language, status, created_at, first_response_due_at)
+         VALUES (gen_random_uuid(), $1::uuid, 'RPT-OPEN', 'Open', 'en', 'open',
+                 now() - interval '2 days', now() - interval '1 day'),
+                (gen_random_uuid(), $1::uuid, 'RPT-CLOSED', 'Closed', 'en', 'closed', now(), NULL),
+                (gen_random_uuid(), $2::uuid, 'RPT-OTHER', 'Other company', 'en', 'open', now(), NULL)",
+    )
+    .bind(COMPANY)
+    .bind(OTHER_COMPANY)
+    .execute(&db)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO helpdesk.tickets
+            (id, company_id, number, subject, language, status, merged_into_id)
+         SELECT gen_random_uuid(), company_id, 'RPT-MERGED', 'Merged', 'en', 'closed', id
+         FROM helpdesk.tickets WHERE number = 'RPT-OPEN'",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+
+    let mut conn = db.acquire().await.unwrap();
+    let timed_tickets: Vec<uuid::Uuid> = sqlx::query_scalar(
+        "INSERT INTO helpdesk.tickets
+            (id, company_id, number, subject, language, status, priority, created_at)
+         VALUES (gen_random_uuid(), $1::uuid, 'RPT-AT-RISK', 'At risk', 'en', 'open',
+                 'urgent', now() - interval '52 minutes'),
+                (gen_random_uuid(), $1::uuid, 'RPT-ON-TIME', 'On time', 'en', 'open', 'urgent', now())
+         RETURNING id",
+    )
+    .bind(COMPANY)
+    .fetch_all(&mut *conn)
+    .await
+    .unwrap();
+    // Helpdesk writes both the deadline and the risk threshold for the urgent SLA.
+    for id in timed_tickets {
+        tradocraft_helpdesk::sla::sync(&mut conn, id).await.unwrap();
+    }
+    drop(conn);
+
+    let definition = json!({
+        "object": "ticket",
+        "columns": [{"field": "ticket.number"}, {"field": "ticket.sla_state"},
+                    {"field": "ticket.age_days"}],
+        "filters": [{"field": "ticket.number", "op": "starts_with", "value": "RPT-"},
+                    {"field": "ticket.backlog", "op": "eq", "value": true}],
+        "sort": [{"column": "ticket.number", "dir": "asc"}]
+    });
+    let (status, report) = run(&app, ADMIN, definition.clone()).await;
+    assert_eq!(status, StatusCode::OK, "{report}");
+    assert_eq!(
+        strings(col(&report, 0)),
+        ["RPT-AT-RISK", "RPT-ON-TIME", "RPT-OPEN"]
+    );
+    assert_eq!(strings(col(&report, 1)), ["at_risk", "on_time", "breached"]);
+    assert_eq!(report["rows"][2][2], json!(2.0));
+    assert_eq!(report["total"], 3);
+
+    let mut all_tickets = definition.clone();
+    all_tickets["filters"].as_array_mut().unwrap().pop();
+    let (status, all_tickets) = run(&app, ADMIN, all_tickets).await;
+    assert_eq!(status, StatusCode::OK, "{all_tickets}");
+    assert_eq!(
+        strings(col(&all_tickets, 0)),
+        ["RPT-AT-RISK", "RPT-CLOSED", "RPT-ON-TIME", "RPT-OPEN"]
+    );
+    assert_eq!(
+        strings(col(&all_tickets, 1)),
+        ["at_risk", "none", "on_time", "breached"]
+    );
+
+    let (status, saved) = post(
+        &app,
+        ADMIN,
+        "/custom-reports",
+        json!({"name": "Helpdesk backlog", "definition": definition}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{saved}");
+    let id = saved["id"].as_str().unwrap();
+    let (status, saved_run) = get(&app, ADMIN, &format!("/custom-reports/{id}/run")).await;
+    assert_eq!(status, StatusCode::OK, "{saved_run}");
+    assert_eq!(saved_run["rows"], report["rows"]);
+
+    let (status, report) = run(
+        &app,
+        ADMIN,
+        json!({
+            "object": "ticket",
+            "columns": [{"field": "ticket.records", "summary": "count"}],
+            "filters": [{"field": "ticket.number", "op": "starts_with", "value": "RPT-"}]
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{report}");
+    assert_eq!(report["rows"], json!([[4]]));
+}
+
+#[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
 async fn plain_report_filters_sorts_pages_and_stays_in_the_company(db: PgPool) {
     let app = setup(db.clone()).await;
     seed(&db).await;
@@ -595,7 +699,7 @@ async fn running_needs_the_report_permission_and_the_objects_read_permission(db:
         .iter()
         .map(|o| o["name"].as_str().unwrap())
         .collect();
-    assert_eq!(objects, ["customer"]);
+    assert_eq!(objects, ["customer", "product", "stock", "ticket"]);
     assert!(cat["links"].as_array().unwrap().is_empty());
 }
 
@@ -610,7 +714,17 @@ async fn catalog_lists_objects_fields_and_links(db: PgPool) {
         .iter()
         .map(|o| o["name"].as_str().unwrap())
         .collect();
-    assert_eq!(objects, ["customer", "quotation", "order"]);
+    assert_eq!(
+        objects,
+        [
+            "customer",
+            "quotation",
+            "order",
+            "product",
+            "stock",
+            "ticket"
+        ]
+    );
     let q = &cat["objects"][1];
     assert!(q["fields"]
         .as_array()

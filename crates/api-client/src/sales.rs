@@ -182,6 +182,8 @@ pub struct QuotationLine {
     pub production_remark: String,
     #[serde(default)]
     pub favorite_item_id: Option<Uuid>,
+    #[serde(default)]
+    pub delivery_date: Option<NaiveDate>,
 }
 
 /// Detailed quotation returned by `GET /api/v1/quotations/{id}`, `POST /api/v1/quotations`,
@@ -276,6 +278,8 @@ pub struct QuotationLineInput {
     pub favorite_item_id: Option<Uuid>,
     #[serde(default)]
     pub add_options: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delivery_date: Option<NaiveDate>,
 }
 
 impl Default for QuotationLineInput {
@@ -297,6 +301,7 @@ impl Default for QuotationLineInput {
             production_remark: String::new(),
             favorite_item_id: None,
             add_options: false,
+            delivery_date: None,
         }
     }
 }
@@ -449,9 +454,10 @@ pub struct OrderSummary {
     /// `low` | `normal` | `expedite`
     pub priority: String,
     pub current_revision: i32,
-    pub quotation_id: Uuid,
-    pub quotation_number: String,
-    pub quotation_revision: i32,
+    pub quotation_id: Option<Uuid>,
+    pub quotation_number: Option<String>,
+    pub quotation_revision: Option<i32>,
+    pub source_order_number: Option<String>,
     pub customer_id: Uuid,
     pub customer_name: String,
     pub customer_reference: String,

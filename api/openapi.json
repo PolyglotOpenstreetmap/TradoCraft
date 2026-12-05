@@ -34463,6 +34463,19 @@
             }
           },
           {
+            "name": "contact_id",
+            "in": "query",
+            "description": "Tickets raised by this contact.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          },
+          {
             "name": "category",
             "in": "query",
             "required": false,
@@ -34562,6 +34575,18 @@
             "name": "escalated",
             "in": "query",
             "description": "Only tickets that were escalated by hand.",
+            "required": false,
+            "schema": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "bundled",
+            "in": "query",
+            "description": "Only bundle parents and children when true.",
             "required": false,
             "schema": {
               "type": [
@@ -50650,9 +50675,6 @@
           "status",
           "priority",
           "current_revision",
-          "quotation_id",
-          "quotation_number",
-          "quotation_revision",
           "customer_id",
           "customer_name",
           "customer_reference",
@@ -50734,14 +50756,23 @@
             "description": "installation | stock. Locked once the order is confirmed."
           },
           "quotation_id": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "uuid"
           },
           "quotation_number": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "quotation_revision": {
-            "type": "integer",
+            "type": [
+              "integer",
+              "null"
+            ],
             "format": "int32"
           },
           "salesperson_id": {
@@ -50750,6 +50781,12 @@
           },
           "salesperson_name": {
             "type": "string"
+          },
+          "source_order_number": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "status": {
             "type": "string",
@@ -60891,9 +60928,25 @@
           "breach_enabled"
         ],
         "properties": {
+          "ack_answer_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Prepared answer for the acknowledgement. Absent uses the built-in message."
+          },
           "ack_enabled": {
             "type": "boolean",
             "description": "Send an acknowledgement (ticket number and target response time) on creation."
+          },
+          "breach_answer_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Prepared answer for the breach notice. Absent uses the built-in message."
           },
           "breach_enabled": {
             "type": "boolean",
@@ -62158,6 +62211,10 @@
           "article_count": {
             "type": "integer",
             "format": "int64"
+          },
+          "bundled": {
+            "type": "boolean",
+            "description": "This ticket is a parent or child in a bundle."
           },
           "category": {
             "type": "string",

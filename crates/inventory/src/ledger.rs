@@ -144,6 +144,8 @@ pub struct NewMove {
     pub reversed_of: Option<Uuid>,
     /// Issues and transfers may not take stock that is reserved for orders.
     pub respect_reservations: bool,
+    /// Opening balances may only be posted into a balance with zero stock.
+    pub(crate) require_empty_destination: bool,
     /// Cost per stock unit booked by the caller (purchasing: the price paid). When absent the
     /// standard cost of the product is used, in the currency of the company.
     pub unit_cost: Option<Decimal>,
@@ -189,6 +191,7 @@ impl NewMove {
             entered: None,
             reversed_of: None,
             respect_reservations: false,
+            require_empty_destination: false,
             unit_cost: None,
             currency: None,
             inherit_cost: false,
@@ -663,11 +666,13 @@ async fn apply_balance(
                 .await?;
         }
     } else {
-        sqlx::query(
+        let require_empty = m.require_empty_destination && location_id == m.to_location_id;
+        let result = sqlx::query(
             "INSERT INTO inventory.stock_balances (company_id, product_id, location_id, lot_id, quantity, allow_negative)
              VALUES ($1, $2, $3, $4, $5, $6)
              ON CONFLICT (company_id, product_id, location_id, (COALESCE(lot_id, '00000000-0000-0000-0000-000000000000'::uuid)))
-             DO UPDATE SET quantity = inventory.stock_balances.quantity + EXCLUDED.quantity, updated_at = now()",
+             DO UPDATE SET quantity = inventory.stock_balances.quantity + EXCLUDED.quantity, updated_at = now()
+             WHERE NOT $7 OR inventory.stock_balances.quantity = 0",
         )
         .bind(m.company_id)
         .bind(m.product_id)
@@ -675,8 +680,15 @@ async fn apply_balance(
         .bind(m.lot_id)
         .bind(delta)
         .bind(!internal)
+        .bind(require_empty)
         .execute(conn)
         .await?;
+        if result.rows_affected() == 0 {
+            return Err(AppError::Conflict(format!(
+                "stock of {} at {label} changed during the opening balance import",
+                product.code
+            )));
+        }
     }
     Ok(())
 }
@@ -786,6 +798,19 @@ pub async fn reserved_at(
     .bind(lot_id)
     .fetch_one(conn)
     .await?)
+}
+
+/// Serializes inventory paths that look up or register a unit by its unique serial number.
+pub(crate) async fn lock_serial_number(
+    conn: &mut PgConnection,
+    product_id: Uuid,
+    serial: &str,
+) -> AppResult<()> {
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(format!("serial:{product_id}:{serial}"))
+        .execute(conn)
+        .await?;
+    Ok(())
 }
 
 /// Keeps `inventory.serial_stock` and the status of the serial unit in step with the move.
@@ -1028,7 +1053,8 @@ pub async fn get_or_create_lot(
     .execute(&mut *conn)
     .await?;
     let (id, current): (Uuid, Option<NaiveDate>) = sqlx::query_as(
-        "SELECT id, expiry_date FROM inventory.lots WHERE company_id = $1 AND product_id = $2 AND lot_number = $3",
+        "SELECT id, expiry_date FROM inventory.lots
+         WHERE company_id = $1 AND product_id = $2 AND lot_number = $3",
     )
     .bind(company_id)
     .bind(product_id)
@@ -1040,11 +1066,21 @@ pub async fn get_or_create_lot(
             "lot {lot_number} exists with expiry date {c}"
         ))),
         (Some(e), None) => {
-            sqlx::query("UPDATE inventory.lots SET expiry_date = $2 WHERE id = $1")
-                .bind(id)
-                .bind(e)
-                .execute(conn)
-                .await?;
+            // Another receipt may have set an expiry since the read above.
+            let result = sqlx::query(
+                "UPDATE inventory.lots SET expiry_date = $2
+                 WHERE id = $1 AND company_id = $3 AND (expiry_date IS NULL OR expiry_date = $2)",
+            )
+            .bind(id)
+            .bind(e)
+            .bind(company_id)
+            .execute(conn)
+            .await?;
+            if result.rows_affected() == 0 {
+                return Err(AppError::Conflict(format!(
+                    "lot {lot_number} was assigned a different expiry date"
+                )));
+            }
             Ok(id)
         }
         _ => Ok(id),

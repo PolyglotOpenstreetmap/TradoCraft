@@ -234,7 +234,7 @@ fn limit_reached(width_errors: &[RowError], planned: usize, line: usize) -> bool
 /// them is missing.
 fn row_key<E: Importable>(row: &crate::import::Row) -> Option<String> {
     let parts: Option<Vec<&str>> = E::KEY_COLUMNS.iter().map(|c| row.get_trimmed(c)).collect();
-    Some(composite_key(&parts?))
+    Some(E::normalize_key(composite_key(&parts?)))
 }
 
 /// A key as a person reads it: its parts joined with ` / `.

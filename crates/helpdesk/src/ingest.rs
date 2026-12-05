@@ -384,6 +384,10 @@ pub async fn ingest_from(
         !mail.auto_submitted,
     )
     .await?;
+    if !new_ticket {
+        // PostgreSQL delivers the event only once the article and ticket changes commit.
+        crate::inbound_events::notify(&mut tx, company_id, ticket_id, &mail.from_name).await?;
+    }
     tx.commit().await?;
     Ok(IngestResult {
         ticket_id,

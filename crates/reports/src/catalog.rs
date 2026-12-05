@@ -30,6 +30,9 @@ pub struct Field {
     pub sql: &'static str,
     /// The row counter: it can only be counted.
     pub count_only: bool,
+    pub permission: Option<Permission>,
+    /// A unit column that must have one value within any numeric summary.
+    pub unit_sql: Option<&'static str>,
 }
 
 const fn field(
@@ -44,6 +47,8 @@ const fn field(
         ty,
         sql,
         count_only: false,
+        permission: None,
+        unit_sql: None,
     }
 }
 
@@ -54,6 +59,8 @@ const fn records(sql: &'static str) -> Field {
         ty: ReportFieldType::Text,
         sql,
         count_only: true,
+        permission: None,
+        unit_sql: None,
     }
 }
 
@@ -140,8 +147,103 @@ const ORDER_FIELDS: &[Field] = &[
     field("created_at", "Created", Datetime, "o.created_at"),
 ];
 
+const PRODUCT_FIELDS: &[Field] = &[
+    records("p.id"),
+    field("code", "Code", Text, "p.code"),
+    field("name", "Name", Text, "p.name"),
+    field("description", "Description", Text, "p.description"),
+    field("unit", "Unit", Text, "p.unit"),
+    field("product_type", "Product type", Text, "p.product_type"),
+    field("active", "Active", Bool, "p.active"),
+    field("created_at", "Created", Datetime, "p.created_at"),
+    Field {
+        permission: Some(Permission::InventoryCost),
+        ..field("standard_cost", "Standard cost", Number, "p.standard_cost")
+    },
+];
+
+const fn stock_quantity(name: &'static str, label: &'static str, sql: &'static str) -> Field {
+    Field {
+        unit_sql: Some("s.unit"),
+        ..field(name, label, Number, sql)
+    }
+}
+
+const STOCK_FIELDS: &[Field] = &[
+    records("s.id"),
+    field("product_code", "Product code", Text, "s.product_code"),
+    field("product_name", "Product", Text, "s.product_name"),
+    field("warehouse", "Warehouse or van", Text, "s.warehouse"),
+    field("warehouse_kind", "Warehouse type", Text, "s.warehouse_kind"),
+    field("location", "Location", Text, "s.location"),
+    field("unit", "Unit", Text, "s.unit"),
+    stock_quantity("on_hand", "On hand", "s.on_hand"),
+    stock_quantity("reserved", "Reserved", "s.reserved"),
+    stock_quantity("available", "Available", "s.available"),
+];
+
+// Match the inventory stock screen's company and internal-location scope. Aggregate
+// reservations at lot level before rolling up to one row per product and location.
+const STOCK_FROM: &str =
+    "(SELECT ARRAY[b.product_id, l.id] AS id, p.code AS product_code, p.name AS product_name,
+    p.unit, w.code AS warehouse, w.kind AS warehouse_kind, w.code || '/' || l.code AS location,
+    sum(b.quantity) AS on_hand, sum(COALESCE(r.quantity, 0)) AS reserved,
+    sum(b.quantity - COALESCE(r.quantity, 0)) AS available
+    FROM inventory.stock_balances b
+    JOIN inventory.locations l ON l.id = b.location_id AND l.kind = 'internal'
+    JOIN inventory.warehouses w ON w.id = l.warehouse_id
+    JOIN products.products p ON p.id = b.product_id
+    LEFT JOIN LATERAL (
+        SELECT sum(r.quantity) AS quantity
+        FROM inventory.reservations r
+        WHERE r.company_id = b.company_id AND r.product_id = b.product_id
+          AND r.location_id = b.location_id AND r.lot_id IS NOT DISTINCT FROM b.lot_id
+          AND r.status = 'active'
+    ) r ON TRUE
+    WHERE b.company_id = {company}
+    GROUP BY b.product_id, p.id, w.id, l.id) s";
+
+const TICKET_FIELDS: &[Field] = &[
+    records("t.id"),
+    field("number", "Number", Text, "t.number"),
+    field("subject", "Subject", Text, "t.subject"),
+    field("status", "Status", Text, "t.status"),
+    field("priority", "Priority", Text, "t.priority"),
+    field("category", "Category", Text, "t.category"),
+    field("channel", "Channel", Text, "t.channel"),
+    field("internal", "Internal", Bool, "t.internal"),
+    field("backlog", "In backlog", Bool, "(t.status <> 'closed')"),
+    field("created_at", "Created", Datetime, "t.created_at"),
+    field("closed_at", "Closed", Datetime, "t.closed_at"),
+    field(
+        "age_days",
+        "Age in days",
+        Number,
+        "round(extract(epoch FROM (coalesce(t.closed_at, now()) - t.created_at)) / 86400, 2)",
+    ),
+    field("sla_state", "SLA status", Text, "t.sla_state"),
+];
+
+fn ticket_from() -> &'static str {
+    static FROM: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    FROM.get_or_init(|| {
+        use tradocraft_helpdesk::sla::sql;
+        format!(
+            "(SELECT t.*, CASE
+                WHEN t.internal OR (t.first_response_due_at IS NULL AND t.resolution_due_at IS NULL) THEN 'none'
+                WHEN {} THEN 'breached'
+                WHEN {} THEN 'at_risk'
+                ELSE 'on_time'
+             END AS sla_state FROM helpdesk.tickets t
+             WHERE t.company_id = {{company}} AND t.merged_into_id IS NULL) t",
+            sql::breached(),
+            sql::at_risk()
+        )
+    })
+}
+
 /// Every object a report can use.
-pub static OBJECTS: [Object; 3] = [
+pub static OBJECTS: [Object; 6] = [
     Object {
         name: "customer",
         label: "Customers",
@@ -162,6 +264,27 @@ pub static OBJECTS: [Object; 3] = [
         alias: "o",
         permission: Permission::OrdersRead,
         fields: ORDER_FIELDS,
+    },
+    Object {
+        name: "product",
+        label: "Products",
+        alias: "p",
+        permission: Permission::ProductsRead,
+        fields: PRODUCT_FIELDS,
+    },
+    Object {
+        name: "stock",
+        label: "Current stock",
+        alias: "s",
+        permission: Permission::InventoryRead,
+        fields: STOCK_FIELDS,
+    },
+    Object {
+        name: "ticket",
+        label: "Helpdesk tickets",
+        alias: "t",
+        permission: Permission::HelpdeskRead,
+        fields: TICKET_FIELDS,
     },
 ];
 
@@ -216,7 +339,11 @@ pub fn base_from(obj: &Object) -> &'static str {
             "crm.customers c LEFT JOIN crm.customer_terms ct ON ct.customer_id = c.id AND ct.company_id = {company}"
         }
         "quotation" => "sales.quotations q",
-        _ => "sales.orders o",
+        "order" => "sales.orders o",
+        "product" => "products.products p",
+        "stock" => STOCK_FROM,
+        "ticket" => ticket_from(),
+        _ => unreachable!("uncatalogued report source"),
     }
 }
 
@@ -227,7 +354,8 @@ pub fn join_from(obj: &Object) -> &'static str {
             " LEFT JOIN crm.customers c ON {on} LEFT JOIN crm.customer_terms ct ON ct.customer_id = c.id AND ct.company_id = {company}"
         }
         "quotation" => " LEFT JOIN sales.quotations q ON {on} AND q.company_id = {company}",
-        _ => " LEFT JOIN sales.orders o ON {on} AND o.company_id = {company}",
+        "order" => " LEFT JOIN sales.orders o ON {on} AND o.company_id = {company}",
+        _ => unreachable!("report source does not support joins"),
     }
 }
 
@@ -252,7 +380,7 @@ mod tests {
                 let (ro, rf) = resolve(&format!("{}.{}", o.name, f.name)).unwrap();
                 assert_eq!((ro.name, rf.name), (o.name, f.name));
                 assert!(
-                    f.sql.starts_with(o.alias) || f.sql.starts_with("ct."),
+                    f.sql.contains(&format!("{}.", o.alias)) || f.sql.starts_with("ct."),
                     "{}.{}",
                     o.name,
                     f.name

@@ -11,7 +11,7 @@ use tradocraft_core::{audit, new_id, numbering, AppError, AppResult, CurrentUser
 use uuid::Uuid;
 
 use crate::engine::{
-    plan, BomCycle, BomUse, Flow, Item, Peg, PegKind, Proposal, ProposalKind, Reason, RoutingOp,
+    plan, BomUse, Flow, Item, Peg, PegKind, PlanError, Proposal, ProposalKind, Reason, RoutingOp,
     Settings, Supply,
 };
 use tradocraft_production::schedule::Calendar;
@@ -509,10 +509,13 @@ pub async fn run(
             supplier_calendars,
         },
     )
-    .map_err(|BomCycle| {
-        AppError::Validation(
+    .map_err(|err| match err {
+        PlanError::BomCycle => AppError::Validation(
             "the bills of materials call each other; planning is not possible".into(),
-        )
+        ),
+        PlanError::Unschedulable { product_code } => AppError::Validation(format!(
+            "product {product_code}: cannot schedule within its work-centre or supplier calendar"
+        )),
     })?;
 
     // Keep the result.

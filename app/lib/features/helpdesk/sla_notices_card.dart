@@ -12,6 +12,11 @@ final _noticesProvider = FutureProvider.autoDispose<SlaNoticeSettings>(
   (ref) => ref.watch(apiProvider).helpdesk.getSlaNotices(),
 );
 
+final _noticeAnswersProvider = FutureProvider.autoDispose<List<PreparedAnswer>>(
+  (ref) =>
+      ref.watch(apiProvider).helpdesk.listAnswers(active: true, kind: 'notice'),
+);
+
 /// Which customers get an acknowledgement and a "your request is late" notice, per team and
 /// priority (helpdesk administrators). Nothing is sent until a rule is added.
 class SlaNoticesCard extends ConsumerStatefulWidget {
@@ -44,8 +49,56 @@ class _SlaNoticesCardState extends ConsumerState<SlaNoticesCard> {
       priority: priority,
       ackEnabled: ack,
       breachEnabled: breach,
+      ackAnswerId: team == _rules![i].teamId ? _rules![i].ackAnswerId : null,
+      breachAnswerId: team == _rules![i].teamId
+          ? _rules![i].breachAnswerId
+          : null,
     ),
   );
+
+  Widget _templatePicker(
+    int index,
+    bool acknowledgement,
+    List<PreparedAnswer> answers,
+  ) {
+    final l = context.l10n;
+    final rule = _rules![index];
+    final selected = acknowledgement ? rule.ackAnswerId : rule.breachAnswerId;
+    final choices = answers.where(
+      (answer) => answer.teamId == null || answer.teamId == rule.teamId,
+    );
+    return SizedBox(
+      width: 240,
+      child: DropdownButtonFormField<String>(
+        key: ValueKey((index, acknowledgement, selected)),
+        initialValue: selected ?? '',
+        isExpanded: true,
+        decoration: InputDecoration(
+          labelText: acknowledgement ? l.slaNoticeAck : l.slaNoticeBreach,
+          helperText: l.mailTemplate,
+        ),
+        items: [
+          DropdownMenuItem(value: '', child: Text(l.mailTemplateNone)),
+          if (selected != null &&
+              !choices.any((answer) => answer.id == selected))
+            DropdownMenuItem(value: selected, child: Text(selected)),
+          for (final answer in choices)
+            DropdownMenuItem(value: answer.id, child: Text(answer.name)),
+        ],
+        onChanged: (value) => setState(() {
+          final id = value == '' ? null : value;
+          _rules![index] = SlaNoticeRule(
+            teamId: rule.teamId,
+            priority: rule.priority,
+            ackEnabled: rule.ackEnabled,
+            breachEnabled: rule.breachEnabled,
+            ackAnswerId: acknowledgement ? id : rule.ackAnswerId,
+            breachAnswerId: acknowledgement ? rule.breachAnswerId : id,
+          );
+        }),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -53,6 +106,7 @@ class _SlaNoticesCardState extends ConsumerState<SlaNoticesCard> {
     final theme = Theme.of(context);
     final teams = ref.watch(teamsProvider).value ?? const <Team>[];
     final notices = ref.watch(_noticesProvider);
+    final answers = ref.watch(_noticeAnswersProvider);
     return Card(
       key: const ValueKey('sla-notices'),
       child: Padding(
@@ -70,6 +124,7 @@ class _SlaNoticesCardState extends ConsumerState<SlaNoticesCard> {
                 Text(l.slaNoticesHelp, style: theme.textTheme.bodySmall),
                 const SizedBox(height: 12),
                 if (rules.isEmpty) Text(l.slaNoticesNone),
+                if (answers.hasError) Text(errorMessage(answers.error!)),
                 for (var i = 0; i < rules.length; i++)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 4),
@@ -141,6 +196,8 @@ class _SlaNoticesCardState extends ConsumerState<SlaNoticesCard> {
                             ),
                           ),
                         ),
+                        _templatePicker(i, true, answers.value ?? const []),
+                        _templatePicker(i, false, answers.value ?? const []),
                         FilterChip(
                           key: ValueKey('notice-ack-$i'),
                           label: Text(l.slaNoticeAck),

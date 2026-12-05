@@ -18,16 +18,19 @@ apply them in `tradocraft-mrp`.
 2. **MRP date snapping.** In `crates/mrp/src/engine.rs`:
    - `need_date` (expected delivery) is snapped backwards to the nearest working day (not closed) on
      or before the requirement date if the supplier has closures or non-working delivery days.
-   - `order_date` is computed by subtracting `lead_time_days` (working days when a supplier calendar
-     is configured, or calendar days otherwise) and snapping backwards to a valid order weekday that
-     is not in a closure range. If `order_date < today`, the proposal is clamped to `today` and
-     flagged `late`.
+   - `order_date` is computed by subtracting `lead_time_days` working days from the snapped
+     `need_date` (avoiding non-order weekdays and closure ranges). If `order_date < today`, it is
+     clamped to `today` and advanced to the next supplier working day while flagging the proposal
+     `late`; an already valid future `order_date` is left unchanged. If no working day exists
+     within the calendar walk limit, the MRP run fails rather than scheduling on a closed date.
 3. **UI & API.** Expose supplier order days and closures in the `purchasing` API (`GET`/`PUT` on
    the supplier resource) and in the Supplier detail screen in both Flutter and Leptos.
 
 **Consequences.**
 
-- Suppliers without configured closures or custom order days keep the existing Monday–Friday (or
-  calendar-day) default without extra setup.
+- The migration assigns Monday–Friday `order_weekdays` to all existing suppliers, so MRP uses
+  working-day lead times for items with a preferred supplier even when no custom calendar was
+  configured (for example, a Monday `need_date` with a 1-day lead time moves `order_date` from
+  Sunday to Friday).
 - Purchase proposals no longer suggest placing orders on weekends or during known supplier
   shutdowns.

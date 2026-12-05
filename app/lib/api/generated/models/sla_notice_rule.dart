@@ -11,15 +11,25 @@ class SlaNoticeRule {
   const SlaNoticeRule({
     required this.ackEnabled,
     required this.breachEnabled,
+    this.ackAnswerId,
+    this.breachAnswerId,
     this.priority,
     this.teamId,
   });
   
   factory SlaNoticeRule.fromJson(Map<String, Object?> json) => _$SlaNoticeRuleFromJson(json);
   
+  /// Prepared answer for the acknowledgement. Absent uses the built-in message.
+  @JsonKey(includeIfNull: false,name: 'ack_answer_id')
+  final String? ackAnswerId;
+
   /// Send an acknowledgement (ticket number and target response time) on creation.
   @JsonKey(name: 'ack_enabled')
   final bool ackEnabled;
+
+  /// Prepared answer for the breach notice. Absent uses the built-in message.
+  @JsonKey(includeIfNull: false,name: 'breach_answer_id')
+  final String? breachAnswerId;
 
   /// Send a notice when the first response time has run out without an answer.
   @JsonKey(name: 'breach_enabled')

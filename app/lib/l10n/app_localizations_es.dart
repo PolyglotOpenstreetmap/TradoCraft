@@ -481,6 +481,28 @@ class AppLocalizationsEs extends AppLocalizations {
   String get codeNameRequired => 'El código y el nombre son obligatorios.';
 
   @override
+  String get incomingCallNoOpenTickets =>
+      'No hay tickets abiertos para esta persona.';
+
+  @override
+  String get incomingCallNoneOfThese => 'Ninguno de ellos';
+
+  @override
+  String get incomingCallOpenTickets => 'Tickets abiertos';
+
+  @override
+  String get incomingCallShared =>
+      'Varias personas comparten este número. ¿Quién llama?';
+
+  @override
+  String incomingCallStatusLine(String status, String date) {
+    return '$status · actualizado el $date';
+  }
+
+  @override
+  String get incomingCallSwitchAccount => 'Cambiar de cuenta';
+
+  @override
   String get poLineVatInvalid => 'El tipo de IVA debe estar entre 0 y 100.';
 
   @override
@@ -9515,6 +9537,25 @@ class AppLocalizationsEs extends AppLocalizations {
       'Líneas de lista de precios (posiciones y títulos de grupo)';
 
   @override
+  String get impEntityStockOpeningBalances => 'Saldos iniciales de inventario';
+
+  @override
+  String get impEntityLotOpeningBalances => 'Saldos iniciales por lote';
+
+  @override
+  String get impEntityOpenHelpdeskTickets => 'Tickets de soporte abiertos';
+
+  @override
+  String get impEntityOpenQuotations => 'Presupuestos abiertos';
+
+  @override
+  String get impEntityOpenSalesOrders => 'Pedidos de venta abiertos';
+
+  @override
+  String get impEntitySerialOpeningBalances =>
+      'Saldos iniciales por número de serie';
+
+  @override
   String get impExtRefsHint =>
       'Este tipo de registro guarda los identificadores de otro sistema: asigne el identificador antiguo a external_id y dé a external_source un valor fijo que nombre el sistema (por ejemplo legacy). Las importaciones posteriores solo encuentran los registros por estos identificadores si Emparejar filas por está en Identificador externo.';
 
@@ -10811,6 +10852,9 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get linksRelationDuplicatedBy =>
       'El otro ticket es un duplicado de este';
+
+  @override
+  String get bundleFilter => 'Tickets agrupados';
 
   @override
   String get bundleUpdate => 'Actualizar el lote…';

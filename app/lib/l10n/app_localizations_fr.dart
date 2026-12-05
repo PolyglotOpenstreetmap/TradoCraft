@@ -481,6 +481,28 @@ class AppLocalizationsFr extends AppLocalizations {
   String get codeNameRequired => 'Le code et le nom sont obligatoires.';
 
   @override
+  String get incomingCallNoOpenTickets =>
+      'Aucun ticket ouvert pour cette personne.';
+
+  @override
+  String get incomingCallNoneOfThese => 'Aucun de ceux-ci';
+
+  @override
+  String get incomingCallOpenTickets => 'Tickets ouverts';
+
+  @override
+  String get incomingCallShared =>
+      'Plusieurs personnes partagent ce numéro. Qui appelle ?';
+
+  @override
+  String incomingCallStatusLine(String status, String date) {
+    return '$status · mis à jour le $date';
+  }
+
+  @override
+  String get incomingCallSwitchAccount => 'Changer de compte';
+
+  @override
   String get poLineVatInvalid =>
       'Le taux de TVA doit être compris entre 0 et 100.';
 
@@ -9525,6 +9547,25 @@ class AppLocalizationsFr extends AppLocalizations {
       'Lignes de liste de prix (positions et titres de groupe)';
 
   @override
+  String get impEntityStockOpeningBalances => 'Stocks initiaux';
+
+  @override
+  String get impEntityLotOpeningBalances => 'Stocks initiaux par lot';
+
+  @override
+  String get impEntityOpenHelpdeskTickets => 'Tickets d’assistance ouverts';
+
+  @override
+  String get impEntityOpenQuotations => 'Devis ouverts';
+
+  @override
+  String get impEntityOpenSalesOrders => 'Commandes clients ouvertes';
+
+  @override
+  String get impEntitySerialOpeningBalances =>
+      'Stocks initiaux par numéro de série';
+
+  @override
   String get impExtRefsHint =>
       'Ce type d\'enregistrement conserve les identifiants d\'un autre système : associez l\'ancien identifiant à external_id et donnez à external_source une valeur fixe qui nomme le système (par exemple legacy). Les imports suivants ne retrouvent les enregistrements par ces identifiants que si Faire correspondre les lignes sur vaut Identifiant externe.';
 
@@ -10828,6 +10869,9 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get linksRelationDuplicatedBy =>
       'L\'autre ticket est un doublon de celui-ci';
+
+  @override
+  String get bundleFilter => 'Tickets groupés';
 
   @override
   String get bundleUpdate => 'Mettre à jour le lot…';

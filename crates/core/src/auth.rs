@@ -35,6 +35,83 @@ pub enum AuthConfig {
     Disabled,
 }
 
+/// Staff roles that require MFA evidence from the configured OIDC provider.
+#[derive(Debug, Clone, Default)]
+pub struct MfaPolicy {
+    all_roles: bool,
+    roles: Vec<String>,
+    acr: Option<String>,
+}
+
+impl MfaPolicy {
+    /// An empty role list leaves enforcement to the provider. `*` requires MFA for all staff.
+    pub fn from_config(roles: Option<&str>, acr: Option<&str>) -> Result<Self, &'static str> {
+        let roles = roles.unwrap_or_default().trim();
+        let all_roles = roles == "*";
+        let roles = if roles.is_empty() || all_roles {
+            Vec::new()
+        } else {
+            let roles: Vec<_> = roles.split(',').map(str::trim).collect();
+            if roles.iter().any(|role| !ROLES.contains(role)) {
+                return Err("OIDC_MFA_ROLES must contain known staff roles or *");
+            }
+            roles.into_iter().map(str::to_owned).collect()
+        };
+        let acr = acr.map(str::trim).filter(|acr| !acr.is_empty());
+        if !all_roles && roles.is_empty() && acr.is_some() {
+            return Err("OIDC_MFA_ACR requires OIDC_MFA_ROLES");
+        }
+        Ok(Self {
+            all_roles,
+            roles,
+            acr: acr.map(str::to_owned),
+        })
+    }
+
+    /// Read the shared staff API and MCP deployment settings.
+    pub fn from_env() -> anyhow::Result<Self> {
+        fn setting(name: &str) -> anyhow::Result<Option<String>> {
+            match std::env::var(name) {
+                Ok(value) => Ok(Some(value)),
+                Err(std::env::VarError::NotPresent) => Ok(None),
+                Err(std::env::VarError::NotUnicode(_)) => anyhow::bail!("{name} must be UTF-8"),
+            }
+        }
+        Self::from_config(
+            setting("OIDC_MFA_ROLES")?.as_deref(),
+            setting("OIDC_MFA_ACR")?.as_deref(),
+        )
+        .map_err(anyhow::Error::msg)
+    }
+
+    /// Check the roles of the active company against claims from a verified token.
+    pub fn require(&self, roles: &[String], claims: &Claims) -> Result<(), AppError> {
+        if !self.all_roles && !roles.iter().any(|role| self.roles.contains(role)) {
+            return Ok(());
+        }
+        let claim_contains = |name, expected| {
+            claims
+                .raw
+                .get(name)
+                .and_then(serde_json::Value::as_array)
+                .is_some_and(|values| values.iter().any(|value| value.as_str() == Some(expected)))
+        };
+        let has_mfa = match self.acr.as_deref() {
+            Some(expected) => {
+                claims.raw.get("acr").and_then(serde_json::Value::as_str) == Some(expected)
+                    || claim_contains("acrs", expected)
+            }
+            None => claim_contains("amr", "mfa"),
+        };
+        if !has_mfa {
+            return Err(AppError::Forbidden(
+                "Multi-factor authentication is required for your role. Sign in with MFA at your identity provider, then sign in again.".into(),
+            ));
+        }
+        Ok(())
+    }
+}
+
 /// Whether `AUTH_MODE=dev` may start listening on `bind` (ADR 0070, ADR 0092). Dev authentication
 /// trusts a client-supplied header, so it only runs where nobody else can reach it: on loopback,
 /// or on another address when `ALLOW_INSECURE_DEV_AUTH=true` acknowledges that the port is not
@@ -866,22 +943,29 @@ impl FromRequestParts<AppState> for CurrentUser {
         parts: &mut Parts,
         state: &AppState,
     ) -> Result<Self, Self::Rejection> {
-        let user = match state.auth.as_ref() {
+        let (user, oidc) = match state.auth.as_ref() {
             AuthConfig::Dev { default_email } => {
                 let email = header(parts, DEV_USER_HEADER)
                     .map(str::to_string)
                     .or_else(|| default_email.clone())
                     .ok_or(AppError::Unauthorized)?;
-                find_user_by_email(state, &email)
+                let user = find_user_by_email(state, &email)
                     .await?
-                    .ok_or(AppError::Unauthorized)?
+                    .ok_or(AppError::Unauthorized)?;
+                (user, None)
             }
             AuthConfig::Oidc(verifier) => {
                 let token = header(parts, "authorization")
                     .and_then(|h| h.strip_prefix("Bearer "))
                     .ok_or(AppError::Unauthorized)?;
                 let verified = verifier.verify(token).await?;
-                resolve_oidc_user(state, &verified.provider, &verified.claims).await?
+                let decision = decide(state, &verified.provider, &verified.claims).await?;
+                let user = decision.user.ok_or(AppError::Unauthorized)?;
+                let binding = decision.bind.then_some(decision.subject);
+                (
+                    user,
+                    Some((&verifier.settings().mfa, verified.claims, binding)),
+                )
             }
             AuthConfig::Disabled => return Err(AppError::Unauthorized),
         };
@@ -894,7 +978,14 @@ impl FromRequestParts<AppState> for CurrentUser {
             None => None,
         };
         let membership = find_membership(&state.db, user.id, requested_company).await?;
-        CurrentUser::assemble(user.id, user.email, user.display_name, membership)
+        let current = CurrentUser::assemble(user.id, user.email, user.display_name, membership)?;
+        if let Some((policy, claims, binding)) = oidc {
+            policy.require(&current.roles, &claims)?;
+            if let Some(subject) = binding {
+                bind_subject(state, current.user_id, &subject).await?;
+            }
+        }
+        Ok(current)
     }
 }
 
@@ -1052,37 +1143,28 @@ pub async fn preview_binding(
     Ok(decide(state, cfg, claims).await?.preview)
 }
 
-/// Users are provisioned in the ERP (with roles); the identity provider only proves who they are.
-/// On first login the subject is bound to the user found by e-mail, as the provider's policy allows.
-async fn resolve_oidc_user(
-    state: &AppState,
-    cfg: &ProviderConfig,
-    claims: &Claims,
-) -> Result<UserRow, AppError> {
-    let d = decide(state, cfg, claims).await?;
-    let user = d.user.ok_or(AppError::Unauthorized)?;
-    if d.bind {
-        let done = sqlx::query(
-            "UPDATE core.users SET oidc_subject = $1 WHERE id = $2 AND oidc_subject IS NULL",
-        )
-        .bind(&d.subject)
-        .bind(user.id)
-        .execute(&state.db)
-        .await?;
-        if done.rows_affected() != 1 {
-            // Another sign-in bound the user first: only the same identity may continue.
-            let now: Option<String> =
-                sqlx::query_scalar("SELECT oidc_subject FROM core.users WHERE id = $1")
-                    .bind(user.id)
-                    .fetch_optional(&state.db)
-                    .await?
-                    .flatten();
-            if now.as_deref() != Some(d.subject.as_str()) {
-                return Err(AppError::Unauthorized);
-            }
+/// Persist the subject only after the caller has passed the request's authentication policy.
+async fn bind_subject(state: &AppState, user_id: Uuid, subject: &str) -> Result<(), AppError> {
+    let done = sqlx::query(
+        "UPDATE core.users SET oidc_subject = $1 WHERE id = $2 AND oidc_subject IS NULL",
+    )
+    .bind(subject)
+    .bind(user_id)
+    .execute(&state.db)
+    .await?;
+    if done.rows_affected() != 1 {
+        // Another sign-in bound the user first: only the same identity may continue.
+        let now: Option<String> =
+            sqlx::query_scalar("SELECT oidc_subject FROM core.users WHERE id = $1")
+                .bind(user_id)
+                .fetch_optional(&state.db)
+                .await?
+                .flatten();
+        if now.as_deref() != Some(subject) {
+            return Err(AppError::Unauthorized);
         }
     }
-    Ok(user)
+    Ok(())
 }
 
 /// Resolves (and on first sign-in binds) the user a verified identity of `cfg` belongs to;
@@ -1092,7 +1174,12 @@ pub async fn bind_oidc_user(
     cfg: &ProviderConfig,
     claims: &Claims,
 ) -> Result<Uuid, AppError> {
-    Ok(resolve_oidc_user(state, cfg, claims).await?.id)
+    let decision = decide(state, cfg, claims).await?;
+    let user = decision.user.ok_or(AppError::Unauthorized)?;
+    if decision.bind {
+        bind_subject(state, user.id, &decision.subject).await?;
+    }
+    Ok(user.id)
 }
 
 /// The issuer of the caller's bearer token (unverified; use only after [`CurrentUser`] succeeded
@@ -1120,6 +1207,41 @@ impl FromRequestParts<AppState> for CallerIssuer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mfa_policy_checks_exact_signed_claim_shapes_and_configuration() {
+        let roles = vec!["admin".to_string()];
+        let claims = |evidence: serde_json::Value| {
+            let mut raw = evidence.as_object().unwrap().clone();
+            raw.insert("sub".into(), serde_json::json!("subject"));
+            Claims::from_map(raw).unwrap()
+        };
+        let policy = MfaPolicy::from_config(Some("admin, viewer"), None).unwrap();
+        for rejected in [
+            serde_json::json!({}),
+            serde_json::json!({"amr": "mfa"}),
+            serde_json::json!({"amr": ["pwd", "otp"]}),
+            serde_json::json!({"amr": ["MFA"]}),
+        ] {
+            assert!(policy.require(&roles, &claims(rejected)).is_err());
+        }
+        let mfa = claims(serde_json::json!({"amr": ["mfa"]}));
+        assert!(policy.require(&roles, &mfa).is_ok());
+
+        let context = MfaPolicy::from_config(Some("*"), Some("require-mfa")).unwrap();
+        assert!(context.require(&roles, &mfa).is_err());
+        assert!(context
+            .require(&[], &claims(serde_json::json!({})))
+            .is_err());
+        for accepted in [
+            serde_json::json!({"acr": "require-mfa"}),
+            serde_json::json!({"acrs": ["other", "require-mfa"]}),
+        ] {
+            assert!(context.require(&roles, &claims(accepted)).is_ok());
+        }
+        assert!(MfaPolicy::from_config(Some("admin, typo"), None).is_err());
+        assert!(MfaPolicy::from_config(None, Some("require-mfa")).is_err());
+    }
 
     #[test]
     fn dev_auth_starts_on_loopback_and_elsewhere_only_when_acknowledged_loudly() {

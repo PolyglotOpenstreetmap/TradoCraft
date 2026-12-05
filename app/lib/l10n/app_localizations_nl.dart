@@ -480,6 +480,28 @@ class AppLocalizationsNl extends AppLocalizations {
   String get codeNameRequired => 'Code en naam zijn verplicht.';
 
   @override
+  String get incomingCallNoOpenTickets =>
+      'Geen openstaande tickets voor deze persoon.';
+
+  @override
+  String get incomingCallNoneOfThese => 'Geen van deze';
+
+  @override
+  String get incomingCallOpenTickets => 'Openstaande tickets';
+
+  @override
+  String get incomingCallShared =>
+      'Meerdere personen delen dit nummer. Wie belt er?';
+
+  @override
+  String incomingCallStatusLine(String status, String date) {
+    return '$status · bijgewerkt $date';
+  }
+
+  @override
+  String get incomingCallSwitchAccount => 'Van account wisselen';
+
+  @override
   String get poLineVatInvalid => 'Het btw-tarief moet tussen 0 en 100 liggen.';
 
   @override
@@ -9512,6 +9534,24 @@ class AppLocalizationsNl extends AppLocalizations {
       'Prijslijstregels (posities en groepstitels)';
 
   @override
+  String get impEntityStockOpeningBalances => 'Beginvoorraden';
+
+  @override
+  String get impEntityLotOpeningBalances => 'Beginvoorraden per partij';
+
+  @override
+  String get impEntityOpenHelpdeskTickets => 'Open helpdesktickets';
+
+  @override
+  String get impEntityOpenQuotations => 'Open offertes';
+
+  @override
+  String get impEntityOpenSalesOrders => 'Open verkooporders';
+
+  @override
+  String get impEntitySerialOpeningBalances => 'Beginvoorraden per serienummer';
+
+  @override
   String get impExtRefsHint =>
       'Dit soort record bewaart de id\'s van een ander systeem: koppel de oude id aan external_id en geef external_source een vaste waarde die het systeem benoemt (bijvoorbeeld legacy). Latere imports vinden de records alleen via deze id\'s terug als bij Rijen koppelen op voor Externe id gekozen is.';
 
@@ -10812,6 +10852,9 @@ class AppLocalizationsNl extends AppLocalizations {
   @override
   String get linksRelationDuplicatedBy =>
       'Het andere ticket is een duplicaat van dit ticket';
+
+  @override
+  String get bundleFilter => 'Gebundelde tickets';
 
   @override
   String get bundleUpdate => 'Bundel bijwerken…';

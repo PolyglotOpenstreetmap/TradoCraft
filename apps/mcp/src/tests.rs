@@ -100,6 +100,7 @@ async fn delegated_order_reads_recheck_audience_scope_company_and_permissions(db
 
     let verifier = IdentityProviders::new(
         IdpSettings {
+            mfa: tradocraft_core::auth::MfaPolicy::from_config(Some("sales"), None).unwrap(),
             allow_insecure_urls: true,
             ..IdpSettings::default()
         },
@@ -138,6 +139,14 @@ async fn delegated_order_reads_recheck_audience_scope_company_and_permissions(db
     let mut claims = idp.claims(RESOURCE, "sales-user");
     claims["client_id"] = json!("ai-client");
     claims["scope"] = json!(SCOPE);
+    let weak_token = sign(&claims, "at+jwt");
+    assert_eq!(
+        rpc(&app, Some(&weak_token), "tools/call", call(ORDER))
+            .await
+            .status(),
+        StatusCode::FORBIDDEN,
+    );
+    claims["amr"] = json!(["mfa"]);
     let token = sign(&claims, "at+jwt");
     let mut wrong_audience = claims.clone();
     wrong_audience["aud"] = json!("staff-api");

@@ -10,10 +10,18 @@ pub fn entities() -> Vec<ImportEntity> {
         tradocraft_products::products_import(),
         tradocraft_products::zone_prices_import(),
         tradocraft_products::price_list_items_import(),
+        tradocraft_crm::contacts::contacts_import(),
+        tradocraft_purchasing::suppliers::suppliers_import(),
+        tradocraft_inventory::opening_balances::opening_balances_import(),
+        tradocraft_inventory::opening_balances::lot_opening_balances_import(),
+        tradocraft_inventory::serial_opening_balances::serial_opening_balances_import(),
+        tradocraft_sales::order_import::open_sales_orders_import(),
+        tradocraft_sales::quotation_import::open_quotations_import(),
+        tradocraft_helpdesk::ticket_import::open_helpdesk_tickets_import(),
     ]
 }
 
-/// The entity with this key (`customers`, `products`, `zone_prices`, `price_list_items`).
+/// The entity with this key.
 pub fn entity(key: &str) -> Option<ImportEntity> {
     entities().into_iter().find(|e| e.describe().key == key)
 }
@@ -30,7 +38,20 @@ mod tests {
             .collect();
         assert_eq!(
             keys,
-            ["customers", "products", "zone_prices", "price_list_items"]
+            [
+                "customers",
+                "products",
+                "zone_prices",
+                "price_list_items",
+                "contacts",
+                "suppliers",
+                "stock_opening_balances",
+                "lot_opening_balances",
+                "serial_opening_balances",
+                "open_sales_orders",
+                "open_quotations",
+                "open_helpdesk_tickets"
+            ]
         );
         assert_eq!(
             entity("products").map(|e| e.describe().key_columns.clone()),

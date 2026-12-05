@@ -84,6 +84,8 @@ pub struct TicketSummary {
     pub order_id: Option<Uuid>,
     #[serde(default)]
     pub order_number: Option<String>,
+    #[serde(default)]
+    pub bundled: bool,
     pub article_count: i64,
     pub checklist_total: i64,
     pub checklist_done: i64,
@@ -490,6 +492,8 @@ pub struct ListTicketsParams {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub customer_id: Option<Uuid>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub contact_id: Option<Uuid>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub category: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub team_id: Option<Uuid>,
@@ -507,6 +511,8 @@ pub struct ListTicketsParams {
     pub watching: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub escalated: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bundled: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub limit: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -535,6 +541,11 @@ impl ListTicketsParams {
 
     pub fn customer_id(mut self, customer_id: Uuid) -> Self {
         self.customer_id = Some(customer_id);
+        self
+    }
+
+    pub fn contact_id(mut self, contact_id: Uuid) -> Self {
+        self.contact_id = Some(contact_id);
         self
     }
 

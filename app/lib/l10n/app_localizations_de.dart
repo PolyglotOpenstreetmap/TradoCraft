@@ -482,6 +482,28 @@ class AppLocalizationsDe extends AppLocalizations {
   String get codeNameRequired => 'Code und Name sind erforderlich.';
 
   @override
+  String get incomingCallNoOpenTickets =>
+      'Keine offenen Tickets für diese Person.';
+
+  @override
+  String get incomingCallNoneOfThese => 'Keine davon';
+
+  @override
+  String get incomingCallOpenTickets => 'Offene Tickets';
+
+  @override
+  String get incomingCallShared =>
+      'Mehrere Personen teilen sich diese Nummer. Wer ruft an?';
+
+  @override
+  String incomingCallStatusLine(String status, String date) {
+    return '$status · aktualisiert am $date';
+  }
+
+  @override
+  String get incomingCallSwitchAccount => 'Konto wechseln';
+
+  @override
   String get poLineVatInvalid =>
       'Der MwSt.-Satz muss zwischen 0 und 100 liegen.';
 
@@ -9535,6 +9557,25 @@ class AppLocalizationsDe extends AppLocalizations {
       'Preislisteneinträge (Positionen und Gruppentitel)';
 
   @override
+  String get impEntityStockOpeningBalances => 'Anfangsbestände';
+
+  @override
+  String get impEntityLotOpeningBalances => 'Anfangsbestände nach Charge';
+
+  @override
+  String get impEntityOpenHelpdeskTickets => 'Offene Helpdesk-Tickets';
+
+  @override
+  String get impEntityOpenQuotations => 'Offene Angebote';
+
+  @override
+  String get impEntityOpenSalesOrders => 'Offene Kundenaufträge';
+
+  @override
+  String get impEntitySerialOpeningBalances =>
+      'Anfangsbestände nach Seriennummer';
+
+  @override
   String get impExtRefsHint =>
       'Diese Art von Datensatz speichert die IDs eines anderen Systems: Ordnen Sie die alte ID external_id zu und geben Sie external_source einen festen Wert, der das System benennt (zum Beispiel legacy). Spätere Importe finden die Datensätze nur dann über diese IDs, wenn Zeilen zuordnen über auf Externe ID steht.';
 
@@ -10842,6 +10883,9 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get linksRelationDuplicatedBy =>
       'Das andere Ticket ist ein Duplikat dieses Tickets';
+
+  @override
+  String get bundleFilter => 'Gebündelte Tickets';
 
   @override
   String get bundleUpdate => 'Bündel aktualisieren…';

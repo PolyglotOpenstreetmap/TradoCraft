@@ -414,3 +414,58 @@ async fn a_bundle_update_is_validated(db: PgPool) {
     .await;
     assert_eq!(status, StatusCode::FORBIDDEN);
 }
+
+#[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
+async fn bundled_ticket_list_filters_before_pagination(db: PgPool) {
+    let app = setup(db).await;
+    let parent = ticket_from(&app, "anna@alpha.example", "Storm outage", 1).await;
+    let child = ticket_from(&app, "bob@beta.example", "Storm report", 2).await;
+    let related = ticket_from(&app, "cy@gamma.example", "Storm check", 3).await;
+    let (status, bundle) = link(&app, &parent, &child, "child").await;
+    assert_eq!(status, StatusCode::CREATED, "{bundle}");
+    assert_eq!(
+        link(&app, &parent, &related, "related").await.0,
+        StatusCode::CREATED
+    );
+
+    let (status, all) = api(&app, Method::GET, "/tickets?q=Storm&bundled=false", None).await;
+    assert_eq!(status, StatusCode::OK, "{all}");
+    assert_eq!(all["total"], 3);
+    for ticket in all["items"].as_array().unwrap() {
+        assert_eq!(ticket["bundled"], ticket["id"] != related.as_str());
+    }
+
+    let mut ids = Vec::new();
+    for offset in [0, 1] {
+        let (status, page) = api(
+            &app,
+            Method::GET,
+            &format!("/tickets?q=Storm&status=active&bundled=true&limit=1&offset={offset}"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{page}");
+        assert_eq!(page["total"], 2);
+        let items = page["items"].as_array().unwrap();
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0]["bundled"], true);
+        ids.push(items[0]["id"].as_str().unwrap().to_string());
+    }
+    assert!(ids.contains(&parent) && ids.contains(&child));
+
+    let link_id = bundle["children"][0]["link_id"].as_str().unwrap();
+    assert_eq!(
+        api(
+            &app,
+            Method::DELETE,
+            &format!("/tickets/{parent}/links/{link_id}"),
+            None
+        )
+        .await
+        .0,
+        StatusCode::OK,
+    );
+    let (status, filtered) = api(&app, Method::GET, "/tickets?bundled=true", None).await;
+    assert_eq!(status, StatusCode::OK, "{filtered}");
+    assert_eq!(filtered["total"], 0);
+}

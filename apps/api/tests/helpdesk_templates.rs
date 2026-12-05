@@ -513,13 +513,13 @@ async fn a_rule_with_a_template_is_validated_when_saved(db: PgPool) {
     )
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
-    // A typo in a placeholder would reach the customer: refused.
+    // SLA placeholders belong to notice templates, so send_email rejects them.
     let (_, typo) = post(
         &app,
         SUPPORT,
         "/prepared-answers",
         json!({ "code": "typo", "name": "Typo",
-        "texts": [{ "language": "en", "subject": "Hi", "body": "Dear {{contact.nme}}" }] }),
+        "texts": [{ "language": "en", "subject": "Hi", "body": "Due {{sla.first_response_deadline}}" }] }),
     )
     .await;
     let (status, r) = post(
@@ -531,7 +531,10 @@ async fn a_rule_with_a_template_is_validated_when_saved(db: PgPool) {
     .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{r}");
     assert!(
-        r["message"].as_str().unwrap().contains("contact.nme"),
+        r["message"]
+            .as_str()
+            .unwrap()
+            .contains("sla.first_response_deadline"),
         "{r}"
     );
     // Every filled language now needs a subject when the answer itself is saved.
@@ -704,12 +707,15 @@ async fn edited_template_placeholders_are_checked_before_the_mail_guard(db: PgPo
     let ticket_id = ticket.parse().unwrap();
     let mut conn = db.acquire().await.unwrap();
     // Check both fields, including a language other than the ticket's own.
-    for field in ["subject", "body"] {
+    for (field, placeholder) in [
+        ("subject", "{{contact.nme}}"),
+        ("body", "{{sla.first_response_target}}"),
+    ] {
         let mut texts = json!([
             {"language": "en", "subject": "Hello", "body": "Hello"},
             {"language": "fr", "subject": "Salut", "body": "Bonjour"}
         ]);
-        texts[1][field] = json!("{{contact.nme}}");
+        texts[1][field] = json!(placeholder);
         let (status, _) = put(
             &app,
             SUPPORT,

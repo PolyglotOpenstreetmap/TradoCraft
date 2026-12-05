@@ -20,11 +20,16 @@ early inventory.
      `reschedule_in` proposal instead of a duplicate buy/build proposal.
    - When an open receipt arrives significantly earlier than the first uncovered demand (beyond a
      configurable tolerance, default 3 days) or has no remaining demand within the horizon, emit a
-     `reschedule_out` proposal.
+     `reschedule_out` proposal. For purchase orders with multiple open lines sharing the order's
+     `expected_delivery_date`, only propose moving the whole order when the new date is valid for
+     every open line on that PO; otherwise require a line-level reschedule.
 3. **Actions.**
-   - `POST /mrp/proposals/{id}/convert` (or `apply`) updates the PO's `expected_delivery_date` or
-     re-schedules the production order's target ready date (recording an audit event and respecting
-     the MRP advisory lock).
+   - `POST /mrp/proposals/{id}/convert` (or `apply`) acquires the MRP company advisory lock and
+     checks at write time that the target PO or production order still has the recorded `status` and
+     `current_date`; if either differs, it refuses with `409 Conflict` and does not write. Direct
+     PO/MO edits outside MRP do not take the MRP advisory lock, so this write-time check protects
+     against concurrent order changes before updating `expected_delivery_date` or the production
+     order's target ready date (and recording an audit event).
    - `POST /mrp/proposals/{id}/dismiss` sets the reschedule proposal aside, consistent with
      buy/build proposals.
    - Gated by `purchasing.write` for PO reschedules and `production.write` for MO reschedules.

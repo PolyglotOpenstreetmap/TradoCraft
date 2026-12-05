@@ -26,9 +26,17 @@ String jobStatusLabel(AppLocalizations l, ImportJob j) => switch (j.status) {
 /// The name of the entity of a job or a menu entry.
 String entityLabel(AppLocalizations l, String key) => switch (key) {
   'customers' => l.customers,
+  'contacts' => l.contacts,
+  'suppliers' => l.purchSuppliers,
   'products' => l.products,
   'zone_prices' => l.impEntityZonePrices,
   'price_list_items' => l.impEntityPriceListItems,
+  'stock_opening_balances' => l.impEntityStockOpeningBalances,
+  'lot_opening_balances' => l.impEntityLotOpeningBalances,
+  'serial_opening_balances' => l.impEntitySerialOpeningBalances,
+  'open_sales_orders' => l.impEntityOpenSalesOrders,
+  'open_quotations' => l.impEntityOpenQuotations,
+  'open_helpdesk_tickets' => l.impEntityOpenHelpdeskTickets,
   _ => key,
 };
 

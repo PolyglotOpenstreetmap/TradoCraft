@@ -46,7 +46,7 @@ tables below are explicit. The crate is `crates/inventory`, schema `inventory`, 
   (`receipt | issue | transfer | adjustment`), `reason` (text, validated in code so later modules
   add reasons without a migration: `manual_receipt`, `purchase_receipt`, `production_output`,
   `return`, `shipment`, `consumption`, `repair_use`, `scrap`, `transfer`, `van_replenishment`,
-  `count`, `correction`, `reversal`), `reference_type` + `reference_id` (the source document: a
+  `count`, `correction`, `opening_balance`, `reversal`), `reference_type` + `reference_id` (the source document: a
   count, later a purchase receipt, delivery or production order), `note`, `entered_quantity` +
   `entered_uom` (what the user typed, for display), `unit_cost` + `currency` (see *Cost on moves*),
   `reversed_of`, `occurred_at`, `created_by`, `created_at`.
@@ -84,6 +84,31 @@ reference, entered quantity and unit, and the cost when one was given) returns t
 `200`; the same id with different content is a `409` naming the id. A concurrent retry that loses the
 race (`INSERT ... ON CONFLICT (id) DO NOTHING`) re-reads the winner and takes the same path. Reversals
 take their own client id.
+
+### Opening-balance import
+
+The shared importer (ADR 0067) previews and posts opening quantities for active untracked stock
+products in active internal locations. An inventory administrator identifies each row by product,
+warehouse and location code. Quantity is in the stock unit and must be positive. The ledger posts
+an `opening_balance` adjustment from the company's virtual adjustment location only if the
+destination balance is zero when it writes. The import commits the moves, balances and audit
+events in one transaction.
+
+The lot-tracked import also requires a lot number and accepts an optional expiry date. It uses
+the existing lot or creates it when posting. A supplied expiry must agree with any date already
+recorded for the lot and with other rows for that lot. An omitted date leaves an existing date
+in place.
+
+A partial unique index allows one opening balance for each company, product, destination and
+lot, including untracked stock. Rerunning the same quantity leaves the ledger unchanged.
+Corrections use ordinary stock movements, and exports show the original posted quantities and
+the current expiry dates of their lots.
+
+The serial-tracked import takes one row per product and serial number, with a warehouse and
+location. It posts a one-unit `opening_balance` receipt from the virtual adjustment location,
+registering a new serial or using an in-stock registered unit without a location or stock history.
+The ledger and serial projection are written in the same transaction. An identical rerun skips
+the original receipt, and a different destination requires a stock transfer.
 
 ### Units of measure
 * `inventory.uoms` (master data, no company): `code`, `name`, `category`

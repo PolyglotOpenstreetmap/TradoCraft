@@ -475,6 +475,25 @@ class RuntimeAppLocalizations extends AppLocalizations {
   String get codeNameRequired => _m('codeNameRequired', const {}) ?? this.base.codeNameRequired;
 
   @override
+  String get incomingCallNoOpenTickets => _m('incomingCallNoOpenTickets', const {}) ?? this.base.incomingCallNoOpenTickets;
+
+  @override
+  String get incomingCallNoneOfThese => _m('incomingCallNoneOfThese', const {}) ?? this.base.incomingCallNoneOfThese;
+
+  @override
+  String get incomingCallOpenTickets => _m('incomingCallOpenTickets', const {}) ?? this.base.incomingCallOpenTickets;
+
+  @override
+  String get incomingCallShared => _m('incomingCallShared', const {}) ?? this.base.incomingCallShared;
+
+  @override
+  String incomingCallStatusLine(String status, String date) =>
+      _m('incomingCallStatusLine', {'status': status, 'date': date}) ?? this.base.incomingCallStatusLine(status, date);
+
+  @override
+  String get incomingCallSwitchAccount => _m('incomingCallSwitchAccount', const {}) ?? this.base.incomingCallSwitchAccount;
+
+  @override
   String get poLineVatInvalid => _m('poLineVatInvalid', const {}) ?? this.base.poLineVatInvalid;
 
   @override
@@ -8712,6 +8731,24 @@ class RuntimeAppLocalizations extends AppLocalizations {
   String get impEntityPriceListItems => _m('impEntityPriceListItems', const {}) ?? this.base.impEntityPriceListItems;
 
   @override
+  String get impEntityStockOpeningBalances => _m('impEntityStockOpeningBalances', const {}) ?? this.base.impEntityStockOpeningBalances;
+
+  @override
+  String get impEntityLotOpeningBalances => _m('impEntityLotOpeningBalances', const {}) ?? this.base.impEntityLotOpeningBalances;
+
+  @override
+  String get impEntityOpenHelpdeskTickets => _m('impEntityOpenHelpdeskTickets', const {}) ?? this.base.impEntityOpenHelpdeskTickets;
+
+  @override
+  String get impEntityOpenQuotations => _m('impEntityOpenQuotations', const {}) ?? this.base.impEntityOpenQuotations;
+
+  @override
+  String get impEntityOpenSalesOrders => _m('impEntityOpenSalesOrders', const {}) ?? this.base.impEntityOpenSalesOrders;
+
+  @override
+  String get impEntitySerialOpeningBalances => _m('impEntitySerialOpeningBalances', const {}) ?? this.base.impEntitySerialOpeningBalances;
+
+  @override
   String get impExtRefsHint => _m('impExtRefsHint', const {}) ?? this.base.impExtRefsHint;
 
   @override
@@ -9873,6 +9910,9 @@ class RuntimeAppLocalizations extends AppLocalizations {
 
   @override
   String get linksRelationDuplicatedBy => _m('linksRelationDuplicatedBy', const {}) ?? this.base.linksRelationDuplicatedBy;
+
+  @override
+  String get bundleFilter => _m('bundleFilter', const {}) ?? this.base.bundleFilter;
 
   @override
   String get bundleUpdate => _m('bundleUpdate', const {}) ?? this.base.bundleUpdate;
@@ -11435,6 +11475,12 @@ const runtimeMessageKeys = <String>[
   'closuresShowPast',
   'code',
   'codeNameRequired',
+  'incomingCallNoOpenTickets',
+  'incomingCallNoneOfThese',
+  'incomingCallOpenTickets',
+  'incomingCallShared',
+  'incomingCallStatusLine',
+  'incomingCallSwitchAccount',
   'poLineVatInvalid',
   'codeNameVatRequired',
   'completeJob',
@@ -14073,6 +14119,12 @@ const runtimeMessageKeys = <String>[
   'impZonesTruncated',
   'impEntityZonePrices',
   'impEntityPriceListItems',
+  'impEntityStockOpeningBalances',
+  'impEntityLotOpeningBalances',
+  'impEntityOpenHelpdeskTickets',
+  'impEntityOpenQuotations',
+  'impEntityOpenSalesOrders',
+  'impEntitySerialOpeningBalances',
   'impExtRefsHint',
   'impExtSourceMissing',
   'impMatchOn',
@@ -14443,6 +14495,7 @@ const runtimeMessageKeys = <String>[
   'linksRelationRelated',
   'linksRelationDuplicateOf',
   'linksRelationDuplicatedBy',
+  'bundleFilter',
   'bundleUpdate',
   'bundleUpdateTitle',
   'bundleUpdateHelp',

@@ -23,8 +23,8 @@ use tokio::sync::watch;
 use tokio::task::JoinHandle;
 use tradocraft_core::csv_io::{ImportReport, RowError};
 use tradocraft_core::import::{
-    bind_with_values, exceeds_limits, keep_one_per_key, read_raw, skip_filtered, Limits, MatchOn,
-    OnDuplicate, Phase, Progress, RowFilter, RunOptions,
+    bind_with_values, exceeds_limits, keep_one_per_normalized_key, read_raw, skip_filtered, Limits,
+    MatchOn, OnDuplicate, Phase, Progress, RowFilter, RunOptions,
 };
 use tradocraft_core::{AppError, AppResult, CurrentUser, Permission};
 use utoipa::ToSchema;
@@ -284,7 +284,9 @@ async fn execute(
         // Skipped rows are left out before binding: they are neither checked nor counted.
         let filtered = skip_filtered(&mut raw, &filters)?;
         let mut table = bind_with_values(raw, &known, &required, pairs.as_deref(), &fixed)?;
-        let duplicates = keep_one_per_key(&mut table, &required, on_duplicate);
+        let duplicates = keep_one_per_normalized_key(&mut table, &required, on_duplicate, |key| {
+            reader.normalize_key(key)
+        });
         Ok((format, table, filtered + duplicates))
     })
     .await

@@ -5,7 +5,29 @@ and open-source ERPs (helpdesk, knowledge base, field service, planning, MRP) fo
 service company. Statutory accounting stays in the accounting package ([ADR 0008](adr/0008-accounting-stays-external.md)).
 Module overview: [ARCHITECTURE.md](ARCHITECTURE.md).
 
+## Next work as of 2026-12-03
+
+The [changelog](../CHANGELOG.md) records v0.5.1 on December 1. Contact and supplier imports
+and report sources for products, current stock and Helpdesk tickets have since merged
+(PRs #220–#222).
+
+1. **Stock opening-balance imports (D10).** The initial implementation handles
+   positive quantities in the stock unit for active, untracked products at active internal
+   locations with zero stock.
+   The shared import wizard takes `product_code,warehouse_code,location_code,quantity` and
+   posts adjustments through the stock ledger. An identical rerun leaves stock unchanged.
+   The **Lot-tracked opening balances** import also takes a required `lot_number` and an optional
+   `expiry_date` (YYYY-MM-DD), and posts each lot separately. Use a stock adjustment to correct a
+   posted opening balance. The **Serial-tracked opening balances** import takes
+   `product_code,warehouse_code,location_code,serial_number`, with one row per physical unit.
+   It registers new serials or stocks unused registered units. It rejects duplicate serials
+   within a file for the same product and units with prior stock movements.
+2. **Helpdesk SLA notices from templates (A6b)** are implemented. **Two-factor authentication (D9)** is implemented for OIDC staff sign-in.
+3. **Open sales order imports (D10)** support confirmed orders with their remaining lines. Open quotations can also be imported as draft or sent offers. Open Helpdesk tickets can also be imported. Parquet is deferred until an integration needs it.
+
 ## Leptos release gate for v0.4.0
+
+Historical release record.
 
 Hold v0.4.0 until all four workflows pass in the packaged Leptos web frontend at `/app/`.
 Flutter remains available for the rest of the application. Full Flutter feature parity is outside
@@ -58,11 +80,11 @@ The existing [Leptos Helpdesk](../crates/web-ui/src/pages/helpdesk.rs) and
 | User-defined reports (customers, quotations, orders; joins, grouping, charts, CSV and PDF) | Done, [ADR 0042](adr/0042-report-builder.md) |
 | Environment awareness (`/meta/environment`, environment list, banner and switcher in the app) | Done, [ADR 0043](adr/0043-environments.md); clone script, bootstrap wizard and outbound-side-effect switch-off follow |
 | A5 Helpdesk customer mail (`send_email` automation action, SLA notices to the customer, scheduled report mails) | Done, [ADR 0064](adr/0064-helpdesk-sla-customer-notices.md), [ADR 0065](adr/0065-scheduled-report-mails.md), [ADR 0066](adr/0066-helpdesk-send-email-action.md); mail templates are A6 |
-| A6 Helpdesk reply templates and language | Done, [ADR 0072](adr/0072-helpdesk-reply-templates.md) (builds on the prepared answers of ADR 0013); SLA notices to the customer still use built-in texts, see A6b |
-| A6b Helpdesk SLA notices from templates | Open (needs deadline placeholders and rendering without a user) |
+| A6 Helpdesk reply templates and language | Done, [ADR 0072](adr/0072-helpdesk-reply-templates.md) (builds on the prepared answers of ADR 0013); customer SLA notices can use templates via A6b |
+| A6b Helpdesk SLA notices from templates | Implemented, [ADR 0064](adr/0064-helpdesk-sla-customer-notices.md) |
 | A7 Helpdesk ticket checklists (templates per team, `apply_checklist` automation action, progress badge, optional close gate) | Done (PR #100), [ADR 0093](adr/0093-helpdesk-ticket-checklists.md) |
-| A8 Helpdesk immediate change notification (concurrent updates seen by both people) | Done, [ADR 0075](adr/0075-helpdesk-live-ticket-updates.md) (builds on the SSE channel of [ADR 0073](adr/0073-concurrent-edit-protection.md)); mail ingested by the worker follows |
-| A9 Helpdesk ticket bundles (linked tickets: bundle, related, duplicate; bundle mass update with preview) | Done, [ADR 0076](adr/0076-helpdesk-ticket-links-and-bundles.md); list badge, per-customer greeting in a bundle reply and automation on links follow |
+| A8 Helpdesk immediate change notification (concurrent updates seen by both people) | Done, [ADR 0075](adr/0075-helpdesk-live-ticket-updates.md) (builds on the SSE channel of [ADR 0073](adr/0073-concurrent-edit-protection.md)); incoming replies ingested by the worker also use the live ticket stream |
+| A9 Helpdesk ticket bundles (linked tickets: bundle, related, duplicate; bundle mass update with preview) | Done, [ADR 0076](adr/0076-helpdesk-ticket-links-and-bundles.md); ticket-list badge and filter are implemented; per-customer greeting in a bundle reply and automation on links follow |
 | B1 Inventory foundation | Done, [ADR 0019](adr/0019-inventory-stock-ledger.md) |
 | B2 Purchasing | Done, [ADR 0031](adr/0031-purchasing.md) |
 | B2b Supplier invoices and three-way match (AP register, no ledger) | Done, [ADR 0046](adr/0046-supplier-invoices-and-three-way-match.md) |
@@ -80,11 +102,11 @@ The existing [Leptos Helpdesk](../crates/web-ui/src/pages/helpdesk.rs) and
 | D5 Accent-insensitive search | Done for customers, contacts, suppliers and products, [ADR 0057](adr/0057-accent-insensitive-search.md); the other lists follow |
 | D6 Audit log viewer | Done, [ADR 0059](adr/0059-audit-trail-viewer.md); field-level changes are recorded for customers and suppliers, other modules adopt `audit::Changes` |
 | D7 Restrict CORS to configured origins | Done, [ADR 0050](adr/0050-portal-surface.md) |
-| D8 Draft autosave | Open |
-| D9 Two-factor authentication | Open |
-| D10 Data import framework (CSV, XLSX, ODS, Parquet) | Done for the shared importer, CSV/XLSX/ODS readers, XLSX/ODS export, admin screen and background jobs, [ADR 0067](adr/0067-data-import-framework.md); Parquet and further entities (contacts, suppliers, stock opening balances, quotations, orders, tickets) follow |
+| D8 Draft autosave | Leptos draft autosave shipped in v0.5.0. |
+| D9 Two-factor authentication | Implemented through the identity provider, with optional per-role enforcement in TradoCraft ([ADR 0004](adr/0004-authentication.md)) |
+| D10 Data import framework (CSV, XLSX, ODS, Parquet) | Done for the shared importer, CSV/XLSX/ODS readers, XLSX/ODS export, admin screen and background jobs, [ADR 0067](adr/0067-data-import-framework.md); Contact and supplier imports merged (PR #220). Stock opening balances, open sales orders, open quotations and open Helpdesk tickets are implemented. Parquet is deferred until an integration needs it |
 | P1 Price lists (zones, chapters, export profiles, PDF and Excel) | Done (PRs #95, #97), [ADR 0074](adr/0074-price-lists.md); never run in a real app (see the release checklist) |
-| P2 Site baseline and product suitability | **Deferred from the first release**, [ADR 0068](adr/0068-site-baseline-and-product-suitability.md) (still Proposed). Baseline, matching, tower configurator import and quotation picker suitability are implemented. The quote can open its linked baseline directly. An end-to-end test remains open. |
+| P2 Site baseline and product suitability | **Deferred from the first release.** Baseline, matching, tower configurator import and quotation picker suitability are implemented. [ADR 0068](adr/0068-site-baseline-and-product-suitability.md) documents the existing module permissions. The linked quotation workflow and upgrades of existing companies have regression tests. |
 | U1 Shared UI framework (theme tokens and dark mode, repository layer, app switcher and breadcrumbs, global search and notifications, generic list view, server-side sort, filters, facets and saved favourites, group-by, generic form view, kanban, chatter) | In progress. Done and merged: phases 0 to 3 ([ADR 0077](adr/0077-ui-theme-tokens-and-dark-mode.md) to [ADR 0085](adr/0085-generic-form-view.md), including list group-by, [ADR 0089](adr/0089-list-group-by.md)); the generic list view now serves orders, tickets, products and suppliers as well, and the generic form view customers, quotations, orders, products and suppliers (PRs #109 to #113, #119, #123, #159). The invoice line editor and smart buttons on quotations and orders exist. Phase 4, chatter, followers and activities ([ADR 0086](adr/0086-generic-chatter-and-activities.md), accepted, on customers, quotations, orders and opportunities; PR #124): backend, panel, file attachments on notes, field-level messages, assignment mail, live updates and clean-up are done. Phase 5, kanban: the generic board and the opportunity pipeline ([ADR 0087](adr/0087-generic-kanban-view.md), PR #125) and tickets on the board ([ADR 0088](adr/0088-tickets-on-the-kanban-board.md), PR #126) are done. Open: the ticket record screen on the generic form view, a one2many line editor beyond invoices, the calendar view, live updates of the board, team, tag and SLA filters on the ticket board, attachments on activities, messages for quotation and order line changes. |
 | UX1 Frontend UX phases 1 to 5 (entity list search clear and responsive header, active group label and top-bar search pill, five-item navigation bar with a More sheet, role-aware home overview, non-blocking tab editing in the product form) | Done (PRs #152 to #156), [ADR 0095](adr/0095-frontend-ux-navigation-and-home.md) |
 | T1 Tutorial chapters 10 and 11 (10: working a helpdesk ticket; 11: custom product properties) and the tutorial tooling (assisted steps, menu guidance, show control, instance-scoped progress, `tutorial-env` update) | Merged (PRs #116, #127, #128, #133, #134, #136 to #138); both chapters are in the e2e walk (`e2e/tests/tutorial.spec.ts`). The chapter 10 text was written without being run: run `flutter gen-l10n`, the tutorial tests and the e2e walk. Open from chapter 10: links and bundles, checklists, watching, hand-over and the call log |
@@ -96,6 +118,8 @@ The existing [Leptos Helpdesk](../crates/web-ui/src/pages/helpdesk.rs) and
 | M1 MCP pilot (`apps/mcp`: delegated, read-only `get_order` over Streamable HTTP with OAuth, same company boundary and permission as the staff API) | Done as a pilot (PR #115, [README](../apps/mcp/README.md)); [ADR 0094](adr/0094-mcp-pilot.md), no further tools planned |
 
 ## First release checklist
+
+Historical checklist. See the [changelog](../CHANGELOG.md) for subsequent releases.
 
 v0.2.0 and v0.3.0 are tagged and published by `.github/workflows/release.yml` (Docker images, Windows
 artifacts, checksums, a portable Windows demo). Versions are `0.3.0` across Cargo, OpenAPI, the Flutter app and
@@ -142,10 +166,9 @@ roadmap, against the current code.
   the `HEALTHCHECK` in a container, the cosign steps and the release workflow; try them on a test tag in a fork first.
   **Owner action:** create the Android release keystore and the four `ANDROID_*` secrets; the production keys are
   never created or held by the tooling.
-- P2 (site baseline): **deferred from the first release.** It stays in the tree and its migrations run, but it is not
-  part of the first release's scope or support, and [ADR 0068](adr/0068-site-baseline-and-product-suitability.md) stays Proposed.
-  It is not gated by a module switch (it lives inside Customers and Products); decide whether to add one. Before it
-  ships: an end-to-end test, the ADR accepted, and its migrations applied to a database that already has companies.
+- P2 (site baseline) was **deferred from the first release.** The feature uses the existing Customers,
+  Products and Sales controls. The Flutter end-to-end test covers the linked quotation, and the migration
+  test verifies baseline defaults and matching rules for companies that predate the feature.
 - Run in a real app what had only been tested in isolation:
   - Done: one live request to VIES (D4). It worked; the client maps all three real answers (valid, invalid, member
     state busy) correctly, now pinned as tests. A quotation PDF with 18 long lines and a price-list PDF in nl, fr and
@@ -164,7 +187,7 @@ roadmap, against the current code.
 - Remote branches were pruned on 2026-11-26; four unmerged ones remain to review (`claude/trusting-dirac-n4w811`, `feat/product-media`, `fix/duplicate-migration-version`, `fix/logo-wordmark`).
 - No Dependabot PRs are pending; note the deferred `swagger-parser-2` migration (PR #94).
 
-**After the first release**: A6b, D8, D9, and security findings
+**First-release follow-ups**: security findings
 #8 to #17.
 
 ## Sequencing
@@ -201,7 +224,7 @@ Remaining knowledge base gaps (ADR 0018): non-image attachments, analytics, sema
   ([ADR 0042](adr/0042-report-builder.md)) mailed on a schedule (daily, weekly, monthly) to users or
   addresses as CSV or PDF, run by the worker. One scheduler serves both report kinds.
 
-**A6 Reply templates and language detection** (medium, done, [ADR 0072](adr/0072-helpdesk-reply-templates.md)): Prepared answers remain the single template model and gained `kind` (`reply`, `internal_note`, `handover`, `notice`), optional `team_id` scope, and `keywords`. `GET /tickets/{id}/prepared-answers/suggest` returns ranked, filled-in suggestions (excluding other teams' templates), `send_email` automation actions can reference a prepared answer via `answer_id` (validated for subjects and known placeholders on save), tickets record `language_source` (`record`, `detected`, `agent`) with creator-language fallback on internal tickets, and automation rules can match `ticket_languages`. SLA notices to the customer still use built-in texts (deferred to A6b).
+**A6 Reply templates and language detection** (medium, done, [ADR 0072](adr/0072-helpdesk-reply-templates.md)): Prepared answers remain the single template model and gained `kind` (`reply`, `internal_note`, `handover`, `notice`), optional `team_id` scope, and `keywords`. `GET /tickets/{id}/prepared-answers/suggest` returns ranked, filled-in suggestions (excluding other teams' templates), `send_email` automation actions can reference a prepared answer via `answer_id` (validated for subjects and known placeholders on save), tickets record `language_source` (`record`, `detected`, `agent`) with creator-language fallback on internal tickets, and automation rules can match `ticket_languages`. SLA notices can use prepared answers (A6b).
 
 **A7 Ticket checklists** (small-medium, done, PR #100)
 - A checklist per ticket (ordered items, done flag, who and when), applied from checklist templates
@@ -358,29 +381,17 @@ production.
   origins or `PORTAL_ALLOWED_ORIGINS`.
 
 **D8 Draft autosave** (small-medium)
-- A long text (ticket reply, internal note, knowledge base article, quotation remark) is saved as a
-  server-side draft every few seconds and on leaving the screen, per user and record, so a closed
-  tab, a crash or a lost connection loses nothing. The draft is offered again on return and removed
-  once the relevant action succeeds: a send for a reply or note, a save for a quotation remark, a
-  save or publish for a knowledge base article.
-- Between two server saves the app also keeps the text in a local copy on every keystroke batch
-  (reuse [ADR 0022](adr/0022-technician-offline-queue.md) storage), so a crash inside the save
-  interval loses nothing either. Offline, the local copy syncs when the connection is back. The
-  newer of the local and server draft is offered on return. Interacts with D3: a draft records the
-  record version it began on.
+- Leptos draft autosave shipped in v0.5.0. See the [changelog](../CHANGELOG.md#050---2026-11-30).
 
-**D9 Two-factor authentication** (medium)
-- [ADR 0004](adr/0004-authentication.md) lists MFA as a next step; nothing is built. Decide in the ADR
-  whether it is enforced by the identity provider or by the application: TOTP enrolment with a QR
-  code, single-use recovery codes, an administrator policy (off, optional, required per role) and a
-  reset by an administrator that is audited (D6).
-- Passkeys (WebAuthn) as a later second factor; the customer portal can opt in separately.
+**D9 Two-factor authentication**
+- [ADR 0004](adr/0004-authentication.md) delegates factor enrolment, recovery codes and audited
+  resets to the identity provider. Deployments can require MFA evidence for selected staff roles
+  in the API and delegated MCP service. See the [setup guide](runbooks/identity-provider-setup.md#staff-multi-factor-authentication).
+- Passkeys and customer portal MFA are follow-ups.
 
-**D10 Data import framework** (large, shared importer, XLSX/ODS and background jobs done, [ADR 0067](adr/0067-data-import-framework.md); Parquet and further entities open)
-- Today only customers and products import, from CSV ([ADR 0029](adr/0029-csv-export-import.md)), with
-  the code duplicated per entity in `crates/crm/src/csv.rs` and `crates/products/src/csv.rs`.
-  Build one importer in `core` that other crates plug into with a small trait (columns, validation,
-  upsert key, write).
+**D10 Data import framework** (large, shared importer, XLSX/ODS and background jobs done, [ADR 0067](adr/0067-data-import-framework.md); Parquet deferred, further entities open)
+- The shared importer in `core` supports customers, products, zone prices, price-list items,
+  contacts and suppliers through entity-specific columns, validation and writes.
 - File formats behind one reader interface that yields rows of typed cells: CSV (existing), XLSX,
   ODS and Parquet. XLSX and ODS: first sheet by default with a sheet picker, cell values read as
   stored (dates, numbers) instead of display text, formulas read as their cached value, macros
@@ -393,10 +404,8 @@ production.
   record with the source, upsert by code, nothing is deleted.
 - Larger files than the 5 MB / 20 000 row CSV limit: a background import job through the worker with
   progress and a downloadable error report, instead of one request.
-- More entities, in order of onboarding value: contacts, suppliers (after B2), stock opening
-  balances through the stock ledger ([ADR 0019](adr/0019-inventory-stock-ledger.md)), open sales
-  orders and quotations, and helpdesk tickets from another system. Export gets the same formats
-  (XLSX and ODS) so a round trip works.
+- Stock opening balances post through the stock ledger ([ADR 0019](adr/0019-inventory-stock-ledger.md)).
+  Open sales orders can be imported as confirmed orders, and open quotations as draft or sent offers. Open Helpdesk tickets can be carried over without creation notifications.
 - Permission `<entity>.write` per entity plus an administrator right for saved mappings and
   background jobs.
 

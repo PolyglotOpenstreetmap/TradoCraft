@@ -255,9 +255,7 @@ async fn receive(
                         // Two requests registering the same new serial (a retry racing its
                         // original) take turns: the second waits here until the first commits,
                         // then finds the unit instead of failing on the unique serial number.
-                        sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
-                            .bind(format!("serial:{}:{}", product.id, serial.trim()))
-                            .execute(&mut *tx)
+                        crate::ledger::lock_serial_number(&mut tx, product.id, serial.trim())
                             .await?;
                         match serials::find_by_serial(
                             &mut tx,

@@ -50,6 +50,98 @@ async fn ticket(app: &axum::Router, id: &str) -> Value {
     t
 }
 
+#[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
+async fn mailbox_reply_reaches_the_open_ticket_stream(db: PgPool) {
+    use axum::body::Body;
+    use axum::http::Request;
+    use http_body_util::BodyExt;
+    use std::time::Duration;
+    use tower::ServiceExt;
+
+    let state = common::seeded_state(db.clone()).await;
+    let company_id = sqlx::query_scalar("SELECT id FROM core.companies LIMIT 1")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    let blobs = state.blobs.clone();
+    let relay = tradocraft_helpdesk::inbound_events::start(&db, state.live_events.clone())
+        .await
+        .unwrap();
+    let app = tradocraft_api::app(state);
+    let initial = import(
+        &app,
+        mail(
+            "Anna <anna@alpha.example>",
+            "Pump delivery",
+            "When does the pump arrive?",
+            "Message-ID: <live-original@alpha.example>\r\n",
+        ),
+    )
+    .await;
+    let id = initial["ticket_id"].as_str().unwrap();
+    let response = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri(format!(
+                    "/api/v1/events/records?entity_type=ticket&record_id={id}"
+                ))
+                .header("X-Dev-User", SUPPORT)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let mut stream = response.into_body();
+    let reply = mail(
+        "Anna <anna@alpha.example>",
+        "Re: Pump delivery",
+        "Please call before delivery.",
+        "Message-ID: <live-reply@alpha.example>\r\nIn-Reply-To: <live-original@alpha.example>\r\n",
+    );
+    // Call the worker's entry point directly, outside the API router.
+    let result = tradocraft_helpdesk::ingest::ingest_from(&db, &blobs, company_id, &reply, None)
+        .await
+        .unwrap();
+    assert!(!result.new_ticket);
+    let frame = tokio::time::timeout(Duration::from_secs(5), stream.frame())
+        .await
+        .expect("committed reply should reach the event stream")
+        .unwrap()
+        .unwrap()
+        .into_data()
+        .unwrap();
+    let event = std::str::from_utf8(&frame).unwrap();
+    assert!(event.contains("event: record_changed"));
+    let payload = event
+        .lines()
+        .find_map(|line| line.strip_prefix("data: "))
+        .unwrap();
+    let payload: Value = serde_json::from_str(payload).unwrap();
+    let detail = ticket(&app, id).await;
+    assert_eq!(payload["record_id"], id);
+    assert_eq!(payload["version"], detail["ticket"]["version"]);
+    assert_eq!(payload["kind"], "note");
+    assert_eq!(payload["changed_by_name"], "Anna");
+    assert!(payload.get("company_id").is_none());
+    assert_eq!(
+        detail["articles"][1]["body"],
+        "Please call before delivery."
+    );
+
+    let duplicate = tradocraft_helpdesk::ingest::ingest_from(&db, &blobs, company_id, &reply, None)
+        .await
+        .unwrap();
+    assert!(duplicate.duplicate);
+    assert!(
+        tokio::time::timeout(Duration::from_millis(150), stream.frame())
+            .await
+            .is_err()
+    );
+    relay.abort();
+}
+
 /// Creates and sends a quotation as the salesperson; returns it.
 async fn sent_quote(app: &axum::Router) -> Value {
     let (_, q) = call(

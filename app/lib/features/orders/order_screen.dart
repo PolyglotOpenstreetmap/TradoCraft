@@ -871,11 +871,12 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
             ),
         ],
         smartButtons: [
-          OutlinedButton.icon(
-            icon: const Icon(AppIcons.requestQuote),
-            label: Text('${o.quotationNumber} rev. ${o.quotationRevision}'),
-            onPressed: () => context.push('/quotations/${o.quotationId}'),
-          ),
+          if (o.quotationId != null)
+            OutlinedButton.icon(
+              icon: const Icon(AppIcons.requestQuote),
+              label: Text('${o.quotationNumber} rev. ${o.quotationRevision}'),
+              onPressed: () => context.push('/quotations/${o.quotationId}'),
+            ),
           if (perms.contains('helpdesk.write'))
             FilledButton.tonalIcon(
               icon: const Icon(AppIcons.help),

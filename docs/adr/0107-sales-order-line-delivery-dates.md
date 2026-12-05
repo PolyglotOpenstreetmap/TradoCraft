@@ -13,7 +13,8 @@ orders earlier than needed.
 
 1. **Schema & API.** Add a nullable `delivery_date DATE` column to `sales.order_lines` (and
    `sales.quotation_lines` / revision snapshots so confirmed revisions preserve line dates).
-   Expose `delivery_date` on sales order and quotation line DTOs.
+   Expose `delivery_date` on staff sales order and quotation line DTOs (`PortalOrderLine` on the
+   customer portal is out of scope).
 2. **Effective date resolution.** Whenever a line's `delivery_date` is `NULL`, it inherits the
    order's `promised_date` (or `order_date` if `promised_date` is `NULL`).
 3. **MRP & Delivery integration.**
@@ -26,6 +27,8 @@ orders earlier than needed.
 
 **Consequences.**
 
-- Existing orders with `delivery_date IS NULL` behave identically to today.
+- Existing orders with `delivery_date IS NULL` keep the same MRP demand date as before
+  (`COALESCE(o.promised_date, o.order_date)`); note that supplier calendars ([ADR 0105](0105-mrp-supplier-calendars.md))
+  can separately shift purchase proposal dates for existing orders.
 - Phased orders generate staggered MRP requirements per line without needing to split the customer
   order into multiple sales orders.

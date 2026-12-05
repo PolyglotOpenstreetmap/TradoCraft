@@ -1,3 +1,6 @@
+mod import;
+pub use import::suppliers_import;
+
 use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection};
@@ -520,6 +523,11 @@ pub async fn delete_closure(
     Ok(())
 }
 
+/// A supplier calendar found no working day within [`MAX_CALENDAR_WALK`] days (for example,
+/// a supplier closed for longer than two years).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CalendarExhausted;
+
 /// Pure calendar for a supplier: valid order weekdays (1..=7) and inclusive closure ranges.
 #[derive(Debug, Clone)]
 pub struct SupplierCalendar {
@@ -559,18 +567,27 @@ impl SupplierCalendar {
     }
 
     /// Snaps `day` backwards to the nearest working day on or before `day`.
-    pub fn snap_backward(&self, day: NaiveDate) -> NaiveDate {
+    pub fn snap_backward(&self, day: NaiveDate) -> Result<NaiveDate, CalendarExhausted> {
         let mut cur = day;
         for _ in 0..MAX_CALENDAR_WALK {
             if self.is_working_day(cur) {
-                return cur;
+                return Ok(cur);
             }
-            match cur.pred_opt() {
-                Some(prev) => cur = prev,
-                None => break,
-            }
+            cur = cur.pred_opt().ok_or(CalendarExhausted)?;
         }
-        day
+        Err(CalendarExhausted)
+    }
+
+    /// Snaps `day` forwards to the nearest working day on or after `day`.
+    pub fn snap_forward(&self, day: NaiveDate) -> Result<NaiveDate, CalendarExhausted> {
+        let mut cur = day;
+        for _ in 0..MAX_CALENDAR_WALK {
+            if self.is_working_day(cur) {
+                return Ok(cur);
+            }
+            cur = cur.succ_opt().ok_or(CalendarExhausted)?;
+        }
+        Err(CalendarExhausted)
     }
 
     /// Computes `(order_date, snapped_need_date)` by snapping `need_date` backwards onto a working
@@ -579,23 +596,24 @@ impl SupplierCalendar {
         &self,
         need_date: NaiveDate,
         lead_days: i64,
-    ) -> (NaiveDate, NaiveDate) {
-        let delivery = self.snap_backward(need_date);
+    ) -> Result<(NaiveDate, NaiveDate), CalendarExhausted> {
+        let delivery = self.snap_backward(need_date)?;
         let mut cur = delivery;
         let mut left = lead_days.max(0);
         for _ in 0..MAX_CALENDAR_WALK {
             if left == 0 {
-                return (cur, delivery);
+                return Ok((cur, delivery));
             }
-            let Some(prev) = cur.pred_opt() else {
-                break;
-            };
-            cur = prev;
+            cur = cur.pred_opt().ok_or(CalendarExhausted)?;
             if self.is_working_day(cur) {
                 left -= 1;
             }
         }
-        (cur, delivery)
+        if left == 0 {
+            Ok((cur, delivery))
+        } else {
+            Err(CalendarExhausted)
+        }
     }
 }
 
@@ -659,11 +677,25 @@ mod tests {
         // 2027-02-01 is Monday.
         let cal = SupplierCalendar::new(vec![1, 2, 3, 4, 5], vec![(d(2027, 2, 4), d(2027, 2, 5))]);
         // Need date Sunday 2027-02-07 -> snaps past Sat 6, closed Fri 5, closed Thu 4 -> Wed 3.
-        assert_eq!(cal.snap_backward(d(2027, 2, 7)), d(2027, 2, 3));
+        assert_eq!(cal.snap_backward(d(2027, 2, 7)).unwrap(), d(2027, 2, 3));
+        // Forward snap from Thu 4 -> skips Fri 5, Sat 6, Sun 7 -> Mon 8.
+        assert_eq!(cal.snap_forward(d(2027, 2, 4)).unwrap(), d(2027, 2, 8));
         // Subtract 2 working days from Wed 3 -> Tue 2, Mon 1.
         assert_eq!(
-            cal.schedule_backward(d(2027, 2, 7), 2),
+            cal.schedule_backward(d(2027, 2, 7), 2).unwrap(),
             (d(2027, 2, 1), d(2027, 2, 3))
+        );
+    }
+
+    #[test]
+    fn supplier_calendar_returns_exhausted_when_closed_beyond_walk() {
+        let closed =
+            SupplierCalendar::new(vec![1, 2, 3, 4, 5], vec![(d(2020, 1, 1), d(2035, 12, 31))]);
+        assert_eq!(closed.snap_backward(d(2027, 2, 7)), Err(CalendarExhausted));
+        assert_eq!(closed.snap_forward(d(2027, 2, 7)), Err(CalendarExhausted));
+        assert_eq!(
+            closed.schedule_backward(d(2027, 2, 7), 1),
+            Err(CalendarExhausted)
         );
     }
 

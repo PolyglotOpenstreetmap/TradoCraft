@@ -110,7 +110,9 @@ async fn main() -> anyhow::Result<()> {
             "ALLOW_INSECURE_IDP_URLS=true is only honoured with AUTH_MODE=dev or a loopback BIND_ADDR"
         );
     }
+    let mfa = tradocraft_core::auth::MfaPolicy::from_env()?;
     let idp_settings = IdpSettings {
+        mfa,
         allow_insecure_urls: allow_insecure_idp,
         ..IdpSettings::default()
     };
@@ -186,11 +188,15 @@ async fn main() -> anyhow::Result<()> {
         db.clone(),
         std::time::Duration::from_secs(60),
     );
+    let live_events = tradocraft_core::live_events::LiveEvents::new();
+    let _inbound_events = tradocraft_helpdesk::inbound_events::start(&db, live_events.clone())
+        .await
+        .context("subscribing to Helpdesk inbound events")?;
     let state = AppState {
         db,
         auth,
         documents: Arc::new(documents),
-        live_events: tradocraft_core::live_events::LiveEvents::new(),
+        live_events,
         blobs: Arc::new(tradocraft_core::BlobStore::from_env()),
     };
     let listener = tokio::net::TcpListener::bind(addr).await?;

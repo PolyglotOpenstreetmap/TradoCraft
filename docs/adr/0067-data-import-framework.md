@@ -214,3 +214,80 @@ database for a week, so backups grow by at most the uploads of that week. A spre
 are stored as text (numbers typed with a leading apostrophe) is read under the CSV rules, so such
 files keep working. Parquet needs a reader that yields the same cells in row batches and nothing
 else.
+
+
+### Open sales orders at cutover
+
+Choose **Open sales orders** in the import wizard. Supply one row per remaining order line:
+
+```csv
+source_order_number,line_number,customer_code,order_date,currency,customer_reference,vat_regime,product_code,quantity,unit_price,vat_rate
+LEGACY-17,1,C0001,2026-12-01,EUR,PO-42,domestic,UNIT-100,2,12.34,21
+LEGACY-17,2,C0001,2026-12-01,EUR,PO-42,domestic,UNIT-200,1,6.32,21
+```
+
+Include all lines of each order in one file and repeat its order details on every row.
+`line_number` is a positive integer unique within the order. Use active customer and
+product codes, the original order date and agreed net unit prices before VAT. Quantities are
+the outstanding quantities in the product's current unit. `customer_reference` is optional,
+and `vat_regime` defaults to `domestic`. Use a zero VAT rate for other supported regimes.
+
+Each source order number identifies one import within a company. The importer assigns a
+TradoCraft order number, creates confirmed revision 1, and snapshots the customer for
+order documents and billing. The source order number is searchable in Sales. Identical
+retries leave existing lines unchanged. Changed or additional lines for an already imported
+order require a correction in Sales. The dry run and execution report count source lines.
+
+
+### Open quotations at cutover
+
+Choose **Open quotations** and supply one row per line:
+
+```csv
+source_quotation_number,line_number,customer_code,quote_date,valid_until,status,currency,vat_regime,notes,product_code,quantity,unit_price,vat_rate
+LEGACY-Q17,1,C0001,2026-12-01,2027-01-15,sent,EUR,domestic,,UNIT-100,2,12.34,21
+LEGACY-Q17,2,C0001,2026-12-01,2027-01-15,sent,EUR,domestic,,UNIT-200,1,6.32,21
+```
+
+Include all lines of each quote in one file and repeat its header values on each row.
+Use positive line numbers, active customer and product codes, and the original net unit
+price before VAT in the product's current unit. The customer needs commercial terms
+for the importing company. Notes are optional. The VAT regime defaults to `domestic`,
+and other supported regimes require a zero VAT rate.
+
+The import assigns a TradoCraft number and stores revision 1. Use `draft` for an editable
+offer, or `sent` for an offer already issued by the source system. The latter is eligible
+for the normal acceptance and conversion workflow. Importing it sends no email and keeps
+the original sent date unspecified. Editing a draft uses the normal quotation repricing rules.
+
+Search Sales by the source quotation number to find the quotation and later revisions.
+An identical retry leaves the quotation unchanged even after editing or conversion. The
+import rejects changed or additional source lines for the same company and source number.
+Exports contain the original imported values. Dry-run and import counts refer to source lines.
+
+
+### Open Helpdesk tickets at cutover
+
+Choose **Open Helpdesk tickets** and supply one row per case:
+
+```csv
+source_ticket_number,subject,status,priority,customer_code,category,contact_name,contact_email,language,body
+LEGACY-T17,Pump stops after startup,pending_customer,high,C0001,service,Ada,ada@example.com,en,Awaiting diagnostic readings.
+```
+
+The source ticket number, subject, status and priority are required. Open statuses are
+`new`, `open`, `pending_customer` and `pending_internal`. For new rows, a supplied
+customer code must identify an active customer. Unchanged replays skip the customer
+lookup. Category defaults to `question`, and language defaults
+to the customer's language or the company's default. Contact details and body are optional.
+The body becomes an internal note.
+
+The import assigns a TradoCraft ticket number and uses the company's default team when
+configured. Search the Helpdesk list by source ticket number to find the case. Importing
+skips creation rules, emails and SLA scheduling. Imported records use cutover timestamps.
+The normal ticket workflow synchronizes SLA timers when, for example, an agent changes
+the ticket status.
+
+Each source ticket number is unique within a company. Repeating the original row leaves
+the ticket unchanged even after agents edit it. Changed source rows are rejected and exports
+contain the original imported values.
