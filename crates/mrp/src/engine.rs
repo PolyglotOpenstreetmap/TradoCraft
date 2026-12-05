@@ -251,17 +251,56 @@ pub fn plan(mut items: Vec<Item>, s: &Settings) -> Result<Vec<Proposal>, PlanErr
             .then_with(|| items[*a].code.cmp(&items[*b].code))
     });
     let mut out = Vec::new();
+    let mut po_pulled_dates: HashMap<Uuid, NaiveDate> = HashMap::new();
     let mut po_push_candidates: HashMap<Uuid, Vec<PoPushCandidate>> = HashMap::new();
     for i in order {
         let before = out.len();
-        plan_item(&mut items, i, &index, s, &mut out, &mut po_push_candidates)?;
+        plan_item(
+            &mut items,
+            i,
+            &index,
+            s,
+            &mut out,
+            &mut po_pulled_dates,
+            &mut po_push_candidates,
+        )?;
         debug_assert!(out.len() >= before);
     }
+    // Collapse multiple RescheduleIn proposals for the same PO header to the earliest shortage
+    // date across its lines (ADR 0106).
+    let mut po_pull_proposals: HashMap<Uuid, Proposal> = HashMap::new();
+    let mut deduped = Vec::with_capacity(out.len());
+    for p in out {
+        if p.kind == ProposalKind::RescheduleIn
+            && p.target_kind == Some(TargetOrderKind::PurchaseOrder)
+            && let Some(po_id) = p.target_order_id
+        {
+            po_pull_proposals
+                .entry(po_id)
+                .and_modify(|existing| {
+                    if p.need_date < existing.need_date {
+                        existing.need_date = p.need_date;
+                        existing.order_date = p.order_date;
+                    }
+                    existing.pegging.extend(p.pegging.iter().cloned());
+                })
+                .or_insert(p);
+        } else {
+            deduped.push(p);
+        }
+    }
+    deduped.extend(po_pull_proposals.into_values());
+    let mut out = deduped;
+
     // Emit whole-PO reschedule_out only when every open line on a multi-line PO can move past
-    // the tolerance (ADR 0106).
+    // the tolerance and the PO was not already pulled in (ADR 0106).
     for (po_id, cands) in po_push_candidates {
+        if po_pulled_dates.contains_key(&po_id) {
+            continue;
+        }
+        let covered_lines: usize = cands.iter().map(|c| c.lines_covered).sum();
         if let Some(first) = cands.first()
-            && cands.len() == first.order.po_line_count
+            && covered_lines == first.order.po_line_count
             && let Some(min_push_to) = cands.iter().map(|c| c.push_to).min()
             && min_push_to
                 .signed_duration_since(first.effective_date)
@@ -300,12 +339,14 @@ struct PoPushCandidate {
     effective_date: NaiveDate,
     push_to: NaiveDate,
     reason: Reason,
+    lines_covered: usize,
     order: OpenOrder,
 }
 
 struct OpenReceipt {
     effective_date: NaiveDate,
     quantity: Decimal,
+    lines_covered: usize,
     order: OpenOrder,
     pulled_in: bool,
 }
@@ -321,6 +362,7 @@ fn plan_item(
     index: &HashMap<Uuid, usize>,
     s: &Settings,
     out: &mut Vec<Proposal>,
+    po_pulled_dates: &mut HashMap<Uuid, NaiveDate>,
     po_push_candidates: &mut HashMap<Uuid, Vec<PoPushCandidate>>,
 ) -> Result<(), PlanError> {
     let requirements = std::mem::take(&mut items[i].requirements);
@@ -338,19 +380,46 @@ fn plan_item(
             *base_events.entry(date).or_default() -= f.quantity;
         }
     }
+    // Group open PO lines for the same product and PO header so a PO move accounts for its
+    // combined quantity on this product, and respect any earlier pull-in on the same PO.
     let mut open_receipts: Vec<OpenReceipt> = Vec::new();
+    let mut po_groups: HashMap<Uuid, usize> = HashMap::new();
     for f in &receipts {
-        let date = f.date.max(s.today);
-        if f.quantity > Decimal::ZERO && date <= s.horizon_end {
-            events.entry(date).or_default().push(Event {
-                delta: f.quantity,
-                peg: None,
-            });
-            *base_events.entry(date).or_default() += f.quantity;
-            if let Some(order) = &f.open_order {
+        let raw_date = f.date.max(s.today);
+        if f.quantity <= Decimal::ZERO || raw_date > s.horizon_end {
+            continue;
+        }
+        let date = match &f.open_order {
+            Some(order) if order.kind == TargetOrderKind::PurchaseOrder => {
+                if let Some(&pulled) = po_pulled_dates.get(&order.id)
+                    && pulled < raw_date
+                {
+                    pulled
+                } else {
+                    raw_date
+                }
+            }
+            _ => raw_date,
+        };
+        events.entry(date).or_default().push(Event {
+            delta: f.quantity,
+            peg: None,
+        });
+        *base_events.entry(date).or_default() += f.quantity;
+        if let Some(order) = &f.open_order {
+            if order.kind == TargetOrderKind::PurchaseOrder
+                && let Some(&idx) = po_groups.get(&order.id)
+            {
+                open_receipts[idx].quantity += f.quantity;
+                open_receipts[idx].lines_covered += 1;
+            } else {
+                if order.kind == TargetOrderKind::PurchaseOrder {
+                    po_groups.insert(order.id, open_receipts.len());
+                }
                 open_receipts.push(OpenReceipt {
                     effective_date: date,
                     quantity: f.quantity,
+                    lines_covered: 1,
                     order: order.clone(),
                     pulled_in: false,
                 });
@@ -369,7 +438,6 @@ fn plan_item(
     };
     let mut projected = it.on_hand;
     let mut pegs: Vec<Peg> = Vec::new();
-    let mut pulled_in_ids: Vec<Uuid> = Vec::new();
     while let Some((date, evs)) = events.pop_first() {
         for ev in evs {
             projected += ev.delta;
@@ -391,12 +459,21 @@ fn plan_item(
                 continue;
             }
             r.pulled_in = true;
-            pulled_in_ids.push(r.order.id);
-            // Cancel the receipt at its old date so it is not counted twice.
+            if r.order.kind == TargetOrderKind::PurchaseOrder {
+                po_pulled_dates
+                    .entry(r.order.id)
+                    .and_modify(|d| *d = (*d).min(date))
+                    .or_insert(date);
+            }
+            // Move the receipt in both `events` and `base_events` so it is neither double-counted
+            // nor misread as still sitting on its original date during delay checks.
             events.entry(r.effective_date).or_default().push(Event {
                 delta: -r.quantity,
                 peg: None,
             });
+            *base_events.entry(r.effective_date).or_default() -= r.quantity;
+            *base_events.entry(date).or_default() += r.quantity;
+            r.effective_date = date;
             let reason = if projected < Decimal::ZERO {
                 Reason::Demand
             } else {
@@ -460,9 +537,9 @@ fn plan_item(
             target_order_status: None,
             current_date: None,
         });
-        // Planned supply counts at once: this shortage is covered, even if late.
+        // Planned supply counts for this product's forward shortage check, but is NOT added to
+        // `base_events` (unapproved proposals are not committed supply for delaying open orders).
         projected += quantity;
-        *base_events.entry(need_date).or_default() += quantity;
         if matches!(it.supply, Supply::Make) {
             for b in &it.bom {
                 let Some(&c) = index.get(&b.component) else {
@@ -490,17 +567,20 @@ fn plan_item(
 
     // Check un-pulled open receipts to see if any arrive significantly earlier than needed (ADR 0106).
     for r in &open_receipts {
-        if r.pulled_in {
+        if r.pulled_in
+            || (r.order.kind == TargetOrderKind::PurchaseOrder
+                && po_pulled_dates.contains_key(&r.order.id))
+        {
             continue;
         }
         // Recompute projection without `r` from `today` to `horizon_end` to find the first date
-        // >= `r.effective_date` where stock drops below `it.floor`.
+        // >= `r.effective_date` where committed stock drops below `it.floor`.
         let mut proj = it.on_hand;
         let mut first_breach: Option<(NaiveDate, Reason)> = None;
-        let mut skipped_self = false;
+        let mut subtracted_self = false;
         for (&d, &delta) in &base_events {
-            let adj = if !skipped_self && d == r.effective_date {
-                skipped_self = true;
+            let adj = if !subtracted_self && d == r.effective_date {
+                subtracted_self = true;
                 delta - r.quantity
             } else {
                 delta
@@ -531,9 +611,13 @@ fn plan_item(
                     effective_date: r.effective_date,
                     push_to,
                     reason,
+                    lines_covered: r.lines_covered,
                     order: r.order.clone(),
                 });
         } else {
+            // Reflect this accepted delay in `base_events` before evaluating subsequent receipts.
+            *base_events.entry(r.effective_date).or_default() -= r.quantity;
+            *base_events.entry(push_to).or_default() += r.quantity;
             out.push(Proposal {
                 product_id: it.product_id,
                 kind: ProposalKind::RescheduleOut,
@@ -1198,5 +1282,59 @@ mod tests {
         assert_eq!(r[0].kind, ProposalKind::RescheduleOut);
         assert_eq!(r[0].need_date, d(15));
         assert_eq!(r[0].target_order_id, Some(id(200)));
+    }
+
+    #[test]
+    fn sequential_delays_and_unapproved_buys_do_not_double_count_supply() {
+        let mut p = bought(1, dec!(0), 0);
+        p.requirements = vec![need(2, dec!(3)), need(10, dec!(5))];
+        p.receipts = vec![open_po_receipt(5, dec!(5), 300, 1)];
+        let r = plan(vec![p], &settings()).unwrap();
+        assert!(r.iter().all(|x| x.kind != ProposalKind::RescheduleOut));
+        assert!(r
+            .iter()
+            .any(|x| x.kind == ProposalKind::RescheduleIn && x.need_date == d(2)));
+    }
+
+    #[test]
+    fn two_sequential_open_orders_for_same_demand_only_delay_one() {
+        let mut p = bought(1, dec!(0), 0);
+        p.receipts = vec![
+            open_po_receipt(2, dec!(5), 401, 1),
+            open_po_receipt(3, dec!(5), 402, 1),
+        ];
+        p.requirements = vec![need(10, dec!(5))];
+        let r = plan(vec![p], &settings()).unwrap();
+        assert_eq!(r.len(), 2);
+        let p401 = r
+            .iter()
+            .find(|x| x.target_order_id == Some(id(401)))
+            .unwrap();
+        let p402 = r
+            .iter()
+            .find(|x| x.target_order_id == Some(id(402)))
+            .unwrap();
+        assert_eq!(p401.need_date, d(31));
+        assert_eq!(p402.need_date, d(10));
+    }
+
+    #[test]
+    fn multi_line_po_reschedule_in_emits_one_proposal_at_earliest_shortage() {
+        let mut p1 = bought(1, dec!(0), 0);
+        p1.receipts = vec![open_po_receipt(20, dec!(5), 500, 2)];
+        p1.requirements = vec![need(12, dec!(5))];
+
+        let mut p2 = bought(2, dec!(0), 0);
+        p2.receipts = vec![open_po_receipt(20, dec!(5), 500, 2)];
+        p2.requirements = vec![need(8, dec!(5))];
+
+        let r = plan(vec![p1, p2], &settings()).unwrap();
+        let pulls: Vec<_> = r
+            .iter()
+            .filter(|x| x.kind == ProposalKind::RescheduleIn)
+            .collect();
+        assert_eq!(pulls.len(), 1);
+        assert_eq!(pulls[0].need_date, d(8));
+        assert_eq!(pulls[0].target_order_id, Some(id(500)));
     }
 }

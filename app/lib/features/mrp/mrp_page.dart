@@ -179,6 +179,8 @@ class _MrpPageState extends ConsumerState<MrpPage> {
         supplier = await _chooseSupplier();
         if (supplier == null || !mounted) return;
       }
+      final isReschedule =
+          p.kind == 'reschedule_in' || p.kind == 'reschedule_out';
       final r = await ref
           .read(apiProvider)
           .mrp
@@ -187,7 +189,11 @@ class _MrpPageState extends ConsumerState<MrpPage> {
             body: MrpConvertInput(supplierId: supplier),
           );
       messenger?.showSnackBar(
-        SnackBar(content: Text(l.mrpConverted(r.number))),
+        SnackBar(
+          content: Text(
+            isReschedule ? l.mrpRescheduled(r.number) : l.mrpConverted(r.number),
+          ),
+        ),
       );
       if (mounted) _reload();
     } on DioException catch (e) {
@@ -382,6 +388,8 @@ class _MrpPageState extends ConsumerState<MrpPage> {
     final scheme = Theme.of(context).colorScheme;
     final isPurchase =
         p.kind == 'purchase' || p.targetKind == 'purchase_order';
+    final isReschedule =
+        p.kind == 'reschedule_in' || p.kind == 'reschedule_out';
     final canAct = perms.contains(
       isPurchase ? 'purchasing.write' : 'production.write',
     );
@@ -442,7 +450,7 @@ class _MrpPageState extends ConsumerState<MrpPage> {
             FilledButton.tonal(
               key: ValueKey('mrp-convert-${p.id}'),
               onPressed: () => _convert(p),
-              child: Text(l.mrpConvert),
+              child: Text(isReschedule ? l.mrpReschedule : l.mrpConvert),
             ),
             IconButton(
               key: ValueKey('mrp-dismiss-${p.id}'),
@@ -456,7 +464,7 @@ class _MrpPageState extends ConsumerState<MrpPage> {
       onTap: p.convertedTo == null
           ? null
           : () => context.push(
-              p.kind == 'purchase'
+              isPurchase
                   ? '/purchase-orders/${p.convertedTo}'
                   : '/production/${p.convertedTo}',
             ),

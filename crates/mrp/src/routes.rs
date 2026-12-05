@@ -494,21 +494,34 @@ async fn apply_reschedule(
             Ok((target_id, number))
         }
         Some("production_order") => {
-            let (number, status, current_due): (String, String, Option<NaiveDate>) =
-                sqlx::query_as(
-                    "SELECT number, status, planned_ready_date
+            let (number, status, current_due, planned_start, order_id): (
+                String,
+                String,
+                Option<NaiveDate>,
+                Option<NaiveDate>,
+                Option<Uuid>,
+            ) = sqlx::query_as(
+                "SELECT number, status, planned_ready_date, planned_start_date, order_id
                  FROM production.production_orders
                  WHERE id = $1 AND company_id = $2 FOR UPDATE",
-                )
-                .bind(target_id)
-                .bind(user.company_id)
-                .fetch_optional(&mut *conn)
-                .await?
-                .ok_or(AppError::NotFound("production order"))?;
+            )
+            .bind(target_id)
+            .bind(user.company_id)
+            .fetch_optional(&mut *conn)
+            .await?
+            .ok_or(AppError::NotFound("production order"))?;
             if status != expected_status || current_due != p.current_due_date {
                 return Err(AppError::Conflict(
                     "the production order changed since the planning run; run MRP again".into(),
                 ));
+            }
+            if let Some(start) = planned_start
+                && p.need_date < start
+            {
+                return Err(AppError::Conflict(format!(
+                    "cannot reschedule production order {number} ready date ({}) before its planned start date ({start})",
+                    p.need_date
+                )));
             }
             sqlx::query(
                 "UPDATE production.production_orders
@@ -520,6 +533,10 @@ async fn apply_reschedule(
             .bind(p.need_date)
             .execute(&mut *conn)
             .await?;
+            if let Some(sales_order_id) = order_id {
+                tradocraft_production::orders::sync_order_status(conn, user, sales_order_id)
+                    .await?;
+            }
             audit::record(
                 conn,
                 user,

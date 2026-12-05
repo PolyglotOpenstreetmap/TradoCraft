@@ -1,5 +1,9 @@
 -- Reschedule proposals for open purchase and production orders (ADR 0106).
 
+ALTER TABLE mrp.proposals
+    DROP CONSTRAINT IF EXISTS proposals_kind_check,
+    DROP CONSTRAINT IF EXISTS proposals_check1;
+
 DO $$
 DECLARE
     c RECORD;
@@ -10,7 +14,7 @@ BEGIN
         WHERE conrelid = 'mrp.proposals'::regclass
           AND contype = 'c'
           AND (
-              pg_get_constraintdef(oid) LIKE '%kind IN%'
+              (pg_get_constraintdef(oid) LIKE '%kind%' AND pg_get_constraintdef(oid) LIKE '%purchase%')
               OR pg_get_constraintdef(oid) LIKE '%supplier_id IS NULL%'
           )
     LOOP
