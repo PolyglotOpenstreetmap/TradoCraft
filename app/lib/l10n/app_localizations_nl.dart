@@ -192,7 +192,7 @@ class AppLocalizationsNl extends AppLocalizations {
 
   @override
   String get automationHelp =>
-      'Regels worden in deze volgorde uitgevoerd wanneer een ticket wordt aangemaakt, gewijzigd of door de klant beantwoord. Een regel geldt als al zijn voorwaarden kloppen. Regels kunnen tickets wijzigen en e-mail versturen.';
+      'Regels worden in deze volgorde uitgevoerd wanneer een ticket wordt aangemaakt, gewijzigd, gekoppeld of door de klant beantwoord. Een regel geldt als al zijn voorwaarden kloppen. Regels kunnen tickets wijzigen en e-mail versturen.';
 
   @override
   String get automationRules => 'Automatiseringsregels';
@@ -2423,6 +2423,27 @@ class AppLocalizationsNl extends AppLocalizations {
   @override
   String get ruleTriggerUpdated =>
       'Een ticket wordt door een medewerker gewijzigd';
+
+  @override
+  String get ruleTriggerLinked => 'Een ticket wordt gekoppeld';
+
+  @override
+  String get ruleLinkRelations => 'Koppelingsrelatie';
+
+  @override
+  String get ruleLinkChild => 'Heeft kind in bundel';
+
+  @override
+  String get ruleLinkParent => 'In een bundel';
+
+  @override
+  String get ruleLinkRelated => 'Gerelateerd';
+
+  @override
+  String get ruleLinkDuplicateOf => 'Duplicaat van';
+
+  @override
+  String get ruleLinkDuplicatedBy => 'Heeft duplicaat';
 
   @override
   String get salesperson => 'Verkoper';

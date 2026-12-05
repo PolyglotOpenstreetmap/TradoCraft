@@ -38,7 +38,7 @@ class Rule {
   @JsonKey(name: 'stop_on_match')
   final bool stopOnMatch;
 
-  /// created | updated | customer_replied
+  /// created | updated | customer_replied | linked
   final String trigger;
   @JsonKey(name: 'updated_at')
   final DateTime updatedAt;

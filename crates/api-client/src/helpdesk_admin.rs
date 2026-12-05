@@ -187,6 +187,8 @@ pub struct RuleConditions {
     #[serde(default)]
     pub customer_languages: Vec<String>,
     #[serde(default)]
+    pub link_relations: Vec<String>,
+    #[serde(default)]
     pub owner: Option<String>,
     #[serde(default)]
     pub priorities: Vec<String>,
@@ -546,6 +548,8 @@ pub struct TicketLinks {
     #[serde(default)]
     pub duplicate_of: Option<LinkedTicket>,
     pub duplicates: Vec<LinkedTicket>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ticket: Option<super::helpdesk::TicketDetail>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

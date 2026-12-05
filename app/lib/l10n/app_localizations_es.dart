@@ -2428,6 +2428,27 @@ class AppLocalizationsEs extends AppLocalizations {
   String get ruleTriggerUpdated => 'El personal actualiza un ticket';
 
   @override
+  String get ruleTriggerLinked => 'Se vincula un ticket';
+
+  @override
+  String get ruleLinkRelations => 'Relación de vínculo';
+
+  @override
+  String get ruleLinkChild => 'Tiene hijo en el lote';
+
+  @override
+  String get ruleLinkParent => 'Pertenece a un lote';
+
+  @override
+  String get ruleLinkRelated => 'Relacionado';
+
+  @override
+  String get ruleLinkDuplicateOf => 'Duplicado de';
+
+  @override
+  String get ruleLinkDuplicatedBy => 'Tiene duplicado';
+
+  @override
   String get salesperson => 'Comercial';
 
   @override

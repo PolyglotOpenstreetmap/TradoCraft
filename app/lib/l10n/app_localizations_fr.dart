@@ -2430,6 +2430,27 @@ class AppLocalizationsFr extends AppLocalizations {
   String get ruleTriggerUpdated => 'Un ticket est modifié par un agent';
 
   @override
+  String get ruleTriggerLinked => 'Un ticket est lié';
+
+  @override
+  String get ruleLinkRelations => 'Relation de lien';
+
+  @override
+  String get ruleLinkChild => 'A un enfant dans le lot';
+
+  @override
+  String get ruleLinkParent => 'Fait partie d\'un lot';
+
+  @override
+  String get ruleLinkRelated => 'Ticket associé';
+
+  @override
+  String get ruleLinkDuplicateOf => 'Doublon de';
+
+  @override
+  String get ruleLinkDuplicatedBy => 'A un doublon';
+
+  @override
   String get salesperson => 'Commercial';
 
   @override

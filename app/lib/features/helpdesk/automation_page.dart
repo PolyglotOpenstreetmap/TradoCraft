@@ -11,8 +11,15 @@ import '../../shared/app_icons.dart';
 import 'tickets_page.dart'
     show ticketCategories, ticketPriorities, ticketStatuses;
 
-const ruleTriggers = ['created', 'updated', 'customer_replied'];
+const ruleTriggers = ['created', 'updated', 'customer_replied', 'linked'];
 const ruleChannels = ['email', 'portal', 'phone', 'manual', 'internal'];
+const ruleLinkRelations = [
+  'child',
+  'parent',
+  'related',
+  'duplicate_of',
+  'duplicated_by',
+];
 /// The languages a rule can test for: the company's content languages (ADR 0101).
 List<String> get ruleLanguages => languageCodes;
 const actionKinds = [
@@ -38,7 +45,16 @@ extension _RuleLabels on AppLocalizations {
   String triggerName(String t) => switch (t) {
     'created' => ruleTriggerCreated,
     'updated' => ruleTriggerUpdated,
+    'linked' => ruleTriggerLinked,
     _ => ruleTriggerCustomerReplied,
+  };
+
+  String linkRelationName(String r) => switch (r) {
+    'child' => ruleLinkChild,
+    'parent' => ruleLinkParent,
+    'related' => ruleLinkRelated,
+    'duplicate_of' => ruleLinkDuplicateOf,
+    _ => ruleLinkDuplicatedBy,
   };
 
   String channelName(String c) => switch (c) {
@@ -99,6 +115,8 @@ List<String> ruleSummary(
       '${l.ticketLanguageCondition}: ${join(c.ticketLanguages!.map(languageName))}',
     if (c.channels?.isNotEmpty ?? false)
       '${l.channel}: ${join(c.channels!.map(l.channelName))}',
+    if (c.linkRelations?.isNotEmpty ?? false)
+      '${l.ruleLinkRelations}: ${join(c.linkRelations!.map(l.linkRelationName))}',
     if (c.subjectContains?.isNotEmpty ?? false)
       '${l.subject} ∋ "${c.subjectContains}"',
     if (c.senderDomain?.isNotEmpty ?? false)
@@ -419,6 +437,9 @@ class _RuleEditorState extends ConsumerState<RuleEditor> {
     ...?widget.rule?.conditions.ticketLanguages,
   };
   late final Set<String> _channels = {...?widget.rule?.conditions.channels};
+  late final Set<String> _linkRelations = {
+    ...?widget.rule?.conditions.linkRelations,
+  };
   late String? _teamId = widget.rule?.conditions.teamId;
   late String? _owner = widget.rule?.conditions.owner;
   late String? _customerId = widget.rule?.conditions.customerId;
@@ -487,6 +508,7 @@ class _RuleEditorState extends ConsumerState<RuleEditor> {
         customerLanguages: _languages.toList(),
         ticketLanguages: _ticketLanguages.toList(),
         channels: _channels.toList(),
+        linkRelations: _linkRelations.toList(),
         customerId: _customerId,
         subjectContains: text(_subject),
         senderDomain: text(_domain),
@@ -934,6 +956,13 @@ class _RuleEditorState extends ConsumerState<RuleEditor> {
                 _channels,
                 l.channelName,
                 'cond-channel',
+              ),
+              _chips(
+                l.ruleLinkRelations,
+                ruleLinkRelations,
+                _linkRelations,
+                l.linkRelationName,
+                'cond-link-relation',
               ),
               Row(
                 children: [

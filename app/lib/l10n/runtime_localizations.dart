@@ -2299,6 +2299,27 @@ class RuntimeAppLocalizations extends AppLocalizations {
   String get ruleTriggerUpdated => _m('ruleTriggerUpdated', const {}) ?? this.base.ruleTriggerUpdated;
 
   @override
+  String get ruleTriggerLinked => _m('ruleTriggerLinked', const {}) ?? this.base.ruleTriggerLinked;
+
+  @override
+  String get ruleLinkRelations => _m('ruleLinkRelations', const {}) ?? this.base.ruleLinkRelations;
+
+  @override
+  String get ruleLinkChild => _m('ruleLinkChild', const {}) ?? this.base.ruleLinkChild;
+
+  @override
+  String get ruleLinkParent => _m('ruleLinkParent', const {}) ?? this.base.ruleLinkParent;
+
+  @override
+  String get ruleLinkRelated => _m('ruleLinkRelated', const {}) ?? this.base.ruleLinkRelated;
+
+  @override
+  String get ruleLinkDuplicateOf => _m('ruleLinkDuplicateOf', const {}) ?? this.base.ruleLinkDuplicateOf;
+
+  @override
+  String get ruleLinkDuplicatedBy => _m('ruleLinkDuplicatedBy', const {}) ?? this.base.ruleLinkDuplicatedBy;
+
+  @override
   String get salesperson => _m('salesperson', const {}) ?? this.base.salesperson;
 
   @override
@@ -12085,6 +12106,13 @@ const runtimeMessageKeys = <String>[
   'ruleTriggerCreated',
   'ruleTriggerCustomerReplied',
   'ruleTriggerUpdated',
+  'ruleTriggerLinked',
+  'ruleLinkRelations',
+  'ruleLinkChild',
+  'ruleLinkParent',
+  'ruleLinkRelated',
+  'ruleLinkDuplicateOf',
+  'ruleLinkDuplicatedBy',
   'salesperson',
   'save',
   'saveChanges',

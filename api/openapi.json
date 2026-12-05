@@ -43815,7 +43815,7 @@
           },
           "trigger": {
             "type": "string",
-            "description": "created | updated | customer_replied"
+            "description": "created | updated | customer_replied | linked"
           }
         }
       },
@@ -59999,7 +59999,7 @@
           },
           "trigger": {
             "type": "string",
-            "description": "created | updated | customer_replied"
+            "description": "created | updated | customer_replied | linked"
           },
           "updated_at": {
             "type": "string",
@@ -60151,6 +60151,13 @@
               "type": "string"
             },
             "description": "The language of the customer (ISO 639-1 codes)."
+          },
+          "link_relations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Ticket must have at least one active link with one of these relations."
           },
           "owner": {
             "type": [
@@ -63071,6 +63078,17 @@
             "items": {
               "$ref": "#/components/schemas/LinkedTicket"
             }
+          },
+          "ticket": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TicketDetail",
+                "description": "Refreshed initiating ticket detail after `add_link` runs `\"linked\"` automation rules."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },

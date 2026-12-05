@@ -2432,6 +2432,27 @@ class AppLocalizationsDe extends AppLocalizations {
   String get ruleTriggerUpdated => 'Ein Ticket wird von Mitarbeitern geändert';
 
   @override
+  String get ruleTriggerLinked => 'Ein Ticket wird verknüpft';
+
+  @override
+  String get ruleLinkRelations => 'Verknüpfungsart';
+
+  @override
+  String get ruleLinkChild => 'Hat Unterticket im Bündel';
+
+  @override
+  String get ruleLinkParent => 'In einem Bündel';
+
+  @override
+  String get ruleLinkRelated => 'Verwandt';
+
+  @override
+  String get ruleLinkDuplicateOf => 'Duplikat von';
+
+  @override
+  String get ruleLinkDuplicatedBy => 'Hat Duplikat';
+
+  @override
   String get salesperson => 'Verkäufer';
 
   @override

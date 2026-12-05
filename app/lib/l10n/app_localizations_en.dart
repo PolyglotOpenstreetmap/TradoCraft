@@ -2419,6 +2419,27 @@ class AppLocalizationsEn extends AppLocalizations {
   String get ruleTriggerUpdated => 'A ticket is updated by staff';
 
   @override
+  String get ruleTriggerLinked => 'A ticket is linked';
+
+  @override
+  String get ruleLinkRelations => 'Link relation';
+
+  @override
+  String get ruleLinkChild => 'Has child in bundle';
+
+  @override
+  String get ruleLinkParent => 'Belongs to a bundle';
+
+  @override
+  String get ruleLinkRelated => 'Related';
+
+  @override
+  String get ruleLinkDuplicateOf => 'Duplicate of';
+
+  @override
+  String get ruleLinkDuplicatedBy => 'Has duplicate';
+
+  @override
   String get salesperson => 'Salesperson';
 
   @override

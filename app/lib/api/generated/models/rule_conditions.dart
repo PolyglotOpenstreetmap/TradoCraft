@@ -15,6 +15,7 @@ class RuleConditions {
     this.channels,
     this.customerId,
     this.customerLanguages,
+    this.linkRelations,
     this.owner,
     this.priorities,
     this.senderDomain,
@@ -39,6 +40,10 @@ class RuleConditions {
   /// The language of the customer (ISO 639-1 codes).
   @JsonKey(includeIfNull: false,name: 'customer_languages')
   final List<String>? customerLanguages;
+
+  /// Ticket must have at least one active link with one of these relations.
+  @JsonKey(includeIfNull: false,name: 'link_relations')
+  final List<String>? linkRelations;
 
   /// `empty` (nobody owns the ticket) or `set` (somebody does).
   @JsonKey(includeIfNull: false)
