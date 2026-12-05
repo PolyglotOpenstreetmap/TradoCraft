@@ -27,6 +27,7 @@ class TicketQueueFilterBar extends ConsumerWidget {
     final l = context.l10n;
     final teams = ref.watch(teamsProvider).value ?? const <Team>[];
     final tags = ref.watch(_tagsProvider).value ?? const <TagCount>[];
+    final selectedTag = filters.tag;
     return Wrap(
       spacing: 8,
       runSpacing: 4,
@@ -60,12 +61,17 @@ class TicketQueueFilterBar extends ConsumerWidget {
           onChanged: (v) =>
               onChanged((team: filters.team, sla: v, tag: filters.tag)),
         ),
-        if (tags.isNotEmpty)
+        if (tags.isNotEmpty || selectedTag != null)
           DropdownButton<String?>(
             key: const ValueKey('filter-tag'),
-            value: tags.any((t) => t.tag == filters.tag) ? filters.tag : null,
+            value: selectedTag,
             items: [
               DropdownMenuItem<String?>(value: null, child: Text(l.allTags)),
+              if (selectedTag != null && !tags.any((t) => t.tag == selectedTag))
+                DropdownMenuItem<String?>(
+                  value: selectedTag,
+                  child: Text(selectedTag),
+                ),
               for (final t in tags)
                 DropdownMenuItem<String?>(
                   value: t.tag,
