@@ -269,7 +269,7 @@ async fn planning_parameters_and_the_preferred_supplier_shape_a_proposal(db: PgP
         &e.app,
         BUYER,
         "/suppliers",
-        json!({ "name": "Steel NV", "code": "STEEL", "country": "be" }),
+        json!({ "name": "Steel NV", "code": "STEEL", "country": "be", "order_weekdays": [1, 2, 3, 4, 5, 6, 7] }),
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{supplier}");
@@ -354,7 +354,7 @@ async fn proposals_become_draft_purchase_orders_and_released_production_orders(d
         &e.app,
         BUYER,
         "/suppliers",
-        json!({ "name": "Steel NV", "code": "STEEL", "country": "be" }),
+        json!({ "name": "Steel NV", "code": "STEEL", "country": "be", "order_weekdays": [1, 2, 3, 4, 5, 6, 7] }),
     )
     .await;
     let supplier = id(&supplier);
@@ -535,7 +535,7 @@ async fn what_is_on_order_and_in_production_counts(db: PgPool) {
         &e.app,
         BUYER,
         "/suppliers",
-        json!({ "name": "Steel NV", "code": "STEEL", "country": "be" }),
+        json!({ "name": "Steel NV", "code": "STEEL", "country": "be", "order_weekdays": [1, 2, 3, 4, 5, 6, 7] }),
     )
     .await;
     let supplier = id(&supplier);
@@ -663,7 +663,7 @@ async fn a_conversion_waits_for_the_run_in_progress_and_finds_its_proposal_repla
         &e.app,
         BUYER,
         "/suppliers",
-        json!({ "name": "Steel NV", "code": "STEEL", "country": "be" }),
+        json!({ "name": "Steel NV", "code": "STEEL", "country": "be", "order_weekdays": [1, 2, 3, 4, 5, 6, 7] }),
     )
     .await;
     let supplier = id(&supplier);

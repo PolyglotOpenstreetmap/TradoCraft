@@ -99,6 +99,8 @@ pub fn OrderDetailExtras(
                 quantity: l.quantity,
                 line_discount_percent: l.line_discount_percent,
                 description: Some(l.description.clone()),
+                delivery_date: l.delivery_date,
+                clear_delivery_date: false,
             })
             .collect();
         let req = OrderEditInput {

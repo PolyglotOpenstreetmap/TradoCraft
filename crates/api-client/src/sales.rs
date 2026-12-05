@@ -527,6 +527,8 @@ pub struct OrderLine {
     pub customer_remark: String,
     #[serde(default)]
     pub production_remark: String,
+    #[serde(default)]
+    pub delivery_date: Option<NaiveDate>,
 }
 
 /// Detailed order (latest revision + lines) returned by `GET /api/v1/orders/{id}`,
@@ -569,6 +571,10 @@ pub struct OrderLineEdit {
     pub line_discount_percent: Decimal,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delivery_date: Option<NaiveDate>,
+    #[serde(default)]
+    pub clear_delivery_date: bool,
 }
 
 /// Request payload for `PUT /api/v1/orders/{id}`.
@@ -1499,6 +1505,8 @@ mod tests {
                 quantity: Decimal::from(3),
                 line_discount_percent: Decimal::from(5),
                 description: None,
+                delivery_date: None,
+                clear_delivery_date: false,
             }],
             ..OrderEditInput::default()
         };
