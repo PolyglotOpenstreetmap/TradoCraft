@@ -82,9 +82,11 @@ class _Server extends FakeHttp {
               (!unassigned || r['owner_name'] == null))
             r,
       ];
+      final offset = o.queryParameters['offset'] as int? ?? 0;
+      final limit = o.queryParameters['limit'] as int? ?? rows.length;
       final saved = routes['GET /api/v1/tickets'];
       routes['GET /api/v1/tickets'] = (_) => {
-        'items': rows,
+        'items': rows.skip(offset).take(limit).toList(),
         'total': rows.length,
       };
       final answer = super.fetch(o, body, cancel);
@@ -400,6 +402,82 @@ void main() {
     expect(http.listQueries.last['q'], 'filter');
     expect(_in('open', '2'), findsOneWidget);
     expect(_card('1'), findsNothing);
+  });
+
+  testWidgets('queue filters compose and survive paging and moves', (t) async {
+    final http = _server();
+    http.routes['GET /api/v1/helpdesk/teams'] = (_) => [
+      {
+        'id': 'support',
+        'name': 'Field support',
+        'active': true,
+        'members': [],
+        'require_checklist_done': false,
+        'created_at': '2027-01-05T10:00:00Z',
+      },
+    ];
+    http.routes['GET /api/v1/helpdesk/tags'] = (_) => [
+      {'tag': 'outage', 'count': 2},
+    ];
+    http.data['new']!.addAll([
+      for (var n = 0; n < 60; n++) _ticket('extra$n', 'new', 'Water report $n'),
+    ]);
+    await _pump(t, http);
+    await _showBoard(t);
+
+    Future<void> choose(String key, String label) async {
+      await t.tap(find.byKey(ValueKey('filter-$key')));
+      await t.pumpAndSettle();
+      await t.tap(find.text(label).last);
+      await t.pumpAndSettle();
+    }
+
+    await choose('team', 'Field support');
+    await choose('tag', 'outage (2)');
+    await choose('sla', 'At risk');
+    http.listQueries.clear();
+    await t.enterText(find.byKey(const ValueKey('board-search')), 'water');
+    await t.testTextInput.receiveAction(TextInputAction.search);
+    await t.pumpAndSettle();
+
+    void checkFilters(Map<String, dynamic> query) {
+      expect(query, containsPair('team_id', 'support'));
+      expect(query, containsPair('tag', 'outage'));
+      expect(query, containsPair('sla', 'at_risk'));
+      expect(query, containsPair('mine', true));
+      expect(query, containsPair('q', 'water'));
+    }
+
+    expect(
+      http.listQueries.map((q) => q['status']).toSet(),
+      ticketStatuses.toSet(),
+    );
+    http.listQueries.forEach(checkFilters);
+
+    final more = find.byKey(const ValueKey('kanban-more-new'));
+    final scroll = find.descendant(
+      of: find.byKey(const ValueKey('kanban-column-new')),
+      matching: find.byType(Scrollable),
+    );
+    await t.scrollUntilVisible(more, 400, scrollable: scroll.first);
+    await t.tap(more);
+    await t.pumpAndSettle();
+    checkFilters(http.listQueries.last);
+    expect(http.listQueries.last['offset'], greaterThan(0));
+
+    await t.scrollUntilVisible(_card('1'), -400, scrollable: scroll.first);
+    http.listQueries.clear();
+    await _moveByMenu(t, '1', 'open');
+    expect(
+      http.listQueries.map((q) => q['status']).toSet(),
+      containsAll(['new', 'open']),
+    );
+    http.listQueries.forEach(checkFilters);
+
+    await choose('tag', 'All tags');
+    expect(http.listQueries.last['tag'], isNull);
+    expect(http.listQueries.last['team_id'], 'support');
+    expect(http.listQueries.last['sla'], 'at_risk');
   });
 
   testWidgets('a card opens the ticket', (t) async {

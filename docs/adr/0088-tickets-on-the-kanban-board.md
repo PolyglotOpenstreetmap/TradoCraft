@@ -56,7 +56,8 @@ subject, the customer or contact, the SLA state, the checklist progress and the 
   the timeline shows both moves.
 - The board does not show colleagues' changes until it reloads (ADR 0087). The ticket's live
   channel (ADR 0075) is per ticket and does not help a list.
-- Filters beyond owner and search (team, tag, SLA, unread, escalated) stay on the list.
+- The Flutter board and list share team, tag and SLA controls. The board applies them to every
+  column query alongside owner and search. Unread and escalated stay on the list.
 
-**Not yet.** Team, tag and SLA filters on the board; cards coloured by SLA; moving by dragging
+**Not yet.** Cards coloured by SLA; moving by dragging
 within a column to set an order; swimlanes by owner or team; live updates.
