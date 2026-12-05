@@ -85,6 +85,7 @@ export 'models/bootstrap_result.dart';
 export 'models/bulk_price_change_input.dart';
 export 'models/bulk_price_line.dart';
 export 'models/bulk_price_preview.dart';
+export 'models/bundle_reply_preview.dart';
 export 'models/business_calendar.dart';
 export 'models/calendar_input.dart';
 export 'models/call_input.dart';

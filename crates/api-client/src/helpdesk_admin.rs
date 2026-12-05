@@ -554,6 +554,10 @@ pub struct MassUpdateInput {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub body: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answer_id: Option<Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preview_tokens: Option<std::collections::BTreeMap<Uuid, String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub status: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subject: Option<String>,
@@ -571,6 +575,19 @@ pub struct MassUpdateItem {
     pub outcome: String,
     #[serde(default)]
     pub reason: Option<String>,
+    #[serde(default)]
+    pub recipient: Option<String>,
+    #[serde(default)]
+    pub reply_preview: Option<BundleReplyPreview>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BundleReplyPreview {
+    pub subject: String,
+    pub body: String,
+    pub language: String,
+    pub fallback: bool,
+    pub token: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

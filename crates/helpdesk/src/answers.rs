@@ -639,6 +639,16 @@ pub async fn ticket_values_for(
     agent_name: &str,
     ticket_id: Uuid,
 ) -> AppResult<(String, BTreeMap<String, String>)> {
+    ticket_values_with_texts(conn, company_id, agent_name, ticket_id, &[]).await
+}
+
+pub(crate) async fn ticket_values_with_texts(
+    conn: &mut PgConnection,
+    company_id: Uuid,
+    agent_name: &str,
+    ticket_id: Uuid,
+    texts: &[AnswerText],
+) -> AppResult<(String, BTreeMap<String, String>)> {
     #[derive(FromRow)]
     struct V {
         language: String,
@@ -689,6 +699,8 @@ pub async fn ticket_values_for(
     } else {
         v.contact_name.clone()
     };
+    let greeting_language = pick_text(texts, &v.language, &v.company_language)
+        .map_or(v.language.as_str(), |(text, _)| text.language.as_str());
     let values = BTreeMap::from([
         ("customer.name".to_string(), customer),
         ("contact.name".to_string(), contact),
@@ -710,7 +722,7 @@ pub async fn ticket_values_for(
                 &v.contact_address_form,
             ) {
                 (Some(last), Some(title), Some(form)) => tradocraft_crm::contacts::greeting(
-                    &v.language,
+                    greeting_language,
                     title,
                     form,
                     v.contact_first_name.as_deref().unwrap_or_default(),

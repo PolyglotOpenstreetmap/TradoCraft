@@ -1204,6 +1204,7 @@ pub(crate) async fn queue_reply(
     user: &CurrentUser,
     id: Uuid,
     input: &ReplyInput,
+    language: Option<&str>,
 ) -> AppResult<Uuid> {
     if input.body.trim().is_empty() {
         return Err(AppError::Validation("the message is empty".into()));
@@ -1288,7 +1289,7 @@ pub(crate) async fn queue_reply(
     .bind(&input.cc)
     .bind(reply_subject(&ticket, input.subject.as_deref()))
     .bind(&input.body)
-    .bind(&ticket.language)
+    .bind(language.unwrap_or(&ticket.language))
     .bind(format!("{article_id}@{domain}"))
     .bind(in_reply_to)
     .bind(user.user_id)
@@ -1359,7 +1360,7 @@ async fn reply(
 ) -> AppResult<(StatusCode, Json<TicketDetail>)> {
     user.require(Permission::HelpdeskReply)?;
     let mut tx = state.db.begin().await?;
-    queue_reply(&mut tx, &user, id, &input).await?;
+    queue_reply(&mut tx, &user, id, &input, None).await?;
     let d = load_detail(&mut tx, user.company_id, id).await?;
     tx.commit().await?;
     state

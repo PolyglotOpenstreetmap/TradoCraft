@@ -39684,6 +39684,33 @@
           }
         }
       },
+      "BundleReplyPreview": {
+        "type": "object",
+        "required": [
+          "subject",
+          "body",
+          "language",
+          "fallback",
+          "token"
+        ],
+        "properties": {
+          "body": {
+            "type": "string"
+          },
+          "fallback": {
+            "type": "boolean"
+          },
+          "language": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "token": {
+            "type": "string"
+          }
+        }
+      },
       "BusinessCalendar": {
         "type": "object",
         "required": [
@@ -48690,6 +48717,14 @@
           "action": {
             "$ref": "#/components/schemas/MassAction"
           },
+          "answer_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Active reply template, in place of a shared body and subject."
+          },
           "body": {
             "type": [
               "string",
@@ -48711,6 +48746,20 @@
           "dry_run": {
             "type": "boolean",
             "description": "Run everything and roll it back, so that the result shows what would happen."
+          },
+          "preview_tokens": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Preview tokens keyed by child ticket ID, required when applying a prepared answer.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string",
+              "format": "uuid"
+            }
           },
           "status": {
             "type": [
@@ -48755,6 +48804,17 @@
               "null"
             ],
             "description": "Where a reply goes."
+          },
+          "reply_preview": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BundleReplyPreview",
+                "description": "The rendered outgoing message, returned during a prepared-answer preview."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "subject": {
             "type": "string"
