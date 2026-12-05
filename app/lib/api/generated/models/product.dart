@@ -9,7 +9,7 @@ part 'product.g.dart';
 @JsonSerializable()
 class Product {
   const Product({
-    required this.version,
+    required this.vatRate,
     required this.code,
     required this.productType,
     required this.description,
@@ -21,8 +21,8 @@ class Product {
     required this.priceOnRequest,
     required this.tracking,
     required this.unit,
-    required this.vatRate,
     this.includedInTurnover,
+    this.lengthMm,
     this.defaultMediaId,
     this.familyCode,
     this.orderMultiple,
@@ -40,7 +40,7 @@ class Product {
     this.vatCategory,
     this.leadTimeDays,
     this.vatRateOverride,
-    this.lengthMm,
+    this.version,
     this.weightG,
     this.defaultProductionRemark,
   });
@@ -139,7 +139,8 @@ class Product {
   /// Optional explicit VAT rate overriding the country-category rate.
   @JsonKey(includeIfNull: false,name: 'vat_rate_override')
   final String? vatRateOverride;
-  final int version;
+  @JsonKey(includeIfNull: false)
+  final int? version;
 
   /// Packed weight in grams.
   @JsonKey(includeIfNull: false,name: 'weight_g')

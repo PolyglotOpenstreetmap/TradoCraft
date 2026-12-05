@@ -219,6 +219,7 @@ pub struct Contact {
     pub phones: Vec<ContactPhone>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
+    #[schema(required = false)]
     pub version: i64,
 }
 

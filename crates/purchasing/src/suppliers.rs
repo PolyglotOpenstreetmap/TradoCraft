@@ -31,6 +31,7 @@ pub struct Supplier {
     pub order_weekdays: Vec<i16>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
+    #[schema(required = false)]
     pub version: i64,
 }
 
@@ -179,7 +180,7 @@ pub async fn create(
          )
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, true, $12, $13, now(), now())
          RETURNING id, company_id, name, code, country, currency, email, phone, contact_person,
-                   payment_terms_days, tax_id, active, notes, order_weekdays, created_at, updated_at",
+                   payment_terms_days, tax_id, active, notes, order_weekdays, created_at, updated_at, version",
     )
     .bind(id)
     .bind(user.company_id)
@@ -305,7 +306,7 @@ pub async fn update(
              notes = $13, order_weekdays = $14, updated_at = now()
          WHERE company_id = $1 AND id = $2
          RETURNING id, company_id, name, code, country, currency, email, phone, contact_person,
-                   payment_terms_days, tax_id, active, notes, order_weekdays, created_at, updated_at",
+                   payment_terms_days, tax_id, active, notes, order_weekdays, created_at, updated_at, version",
     )
     .bind(user.company_id)
     .bind(id)

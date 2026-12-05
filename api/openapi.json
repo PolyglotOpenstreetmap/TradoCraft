@@ -41461,8 +41461,7 @@
           "emails",
           "phones",
           "created_at",
-          "updated_at",
-          "version"
+          "updated_at"
         ],
         "properties": {
           "active": {
@@ -50453,8 +50452,7 @@
           "probability",
           "notes",
           "created_at",
-          "updated_at",
-          "version"
+          "updated_at"
         ],
         "properties": {
           "building_construction_year": {
@@ -53671,8 +53669,7 @@
           "non_discountable",
           "price_on_request",
           "price_is_indicative",
-          "active",
-          "version"
+          "active"
         ],
         "properties": {
           "active": {
@@ -62024,8 +62021,7 @@
           "notes",
           "order_weekdays",
           "created_at",
-          "updated_at",
-          "version"
+          "updated_at"
         ],
         "properties": {
           "active": {

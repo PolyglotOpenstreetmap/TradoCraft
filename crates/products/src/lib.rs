@@ -105,6 +105,7 @@ pub struct Product {
     /// Internal remark that new quotation lines of this product start with.
     #[schema(required = false)]
     pub default_production_remark: String,
+    #[schema(required = false)]
     pub version: i64,
 }
 

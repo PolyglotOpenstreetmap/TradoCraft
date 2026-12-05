@@ -95,6 +95,7 @@ pub struct Opportunity {
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
     pub closed_at: Option<DateTime<Utc>>,
+    #[schema(required = false)]
     pub version: i64,
 }
 

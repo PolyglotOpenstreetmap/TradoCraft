@@ -7,7 +7,7 @@ part of 'product.dart';
 // **************************************************************************
 
 Product _$ProductFromJson(Map<String, dynamic> json) => Product(
-  version: (json['version'] as num).toInt(),
+  vatRate: json['vat_rate'] as String,
   code: json['code'] as String,
   productType: json['product_type'] as String,
   description: json['description'] as String,
@@ -19,8 +19,8 @@ Product _$ProductFromJson(Map<String, dynamic> json) => Product(
   priceOnRequest: json['price_on_request'] as bool,
   tracking: json['tracking'] as String,
   unit: json['unit'] as String,
-  vatRate: json['vat_rate'] as String,
   includedInTurnover: json['included_in_turnover'] as bool?,
+  lengthMm: (json['length_mm'] as num?)?.toInt(),
   defaultMediaId: json['default_media_id'] as String?,
   familyCode: json['family_code'] as String?,
   orderMultiple: json['order_multiple'] as String?,
@@ -38,7 +38,7 @@ Product _$ProductFromJson(Map<String, dynamic> json) => Product(
   vatCategory: json['vat_category'] as String?,
   leadTimeDays: (json['lead_time_days'] as num?)?.toInt(),
   vatRateOverride: json['vat_rate_override'] as String?,
-  lengthMm: (json['length_mm'] as num?)?.toInt(),
+  version: (json['version'] as num?)?.toInt(),
   weightG: (json['weight_g'] as num?)?.toInt(),
   defaultProductionRemark: json['default_production_remark'] as String?,
 );
@@ -75,7 +75,7 @@ Map<String, dynamic> _$ProductToJson(Product instance) => <String, dynamic>{
   'vat_category': ?instance.vatCategory,
   'vat_rate': instance.vatRate,
   'vat_rate_override': ?instance.vatRateOverride,
-  'version': instance.version,
+  'version': ?instance.version,
   'weight_g': ?instance.weightG,
   'width_mm': ?instance.widthMm,
 };

@@ -24,12 +24,12 @@ class Opportunity {
     required this.stage,
     required this.title,
     required this.updatedAt,
-    required this.version,
     this.buildingConstructionYear,
     this.closedAt,
     this.expectedClose,
     this.lostReason,
     this.powerGridId,
+    this.version,
   });
   
   factory Opportunity.fromJson(Map<String, Object?> json) => _$OpportunityFromJson(json);
@@ -67,7 +67,8 @@ class Opportunity {
   final String title;
   @JsonKey(name: 'updated_at')
   final DateTime updatedAt;
-  final int version;
+  @JsonKey(includeIfNull: false)
+  final int? version;
 
   Map<String, Object?> toJson() => _$OpportunityToJson(this);
 }
