@@ -119,32 +119,37 @@ fn conversion_editor(
 ) -> AnyView {
     let id = proposal.id;
     let kind = proposal.kind.clone();
-    let field = if kind == "production" {
-        Field::select(
+    let is_reschedule = kind == "reschedule_in" || kind == "reschedule_out";
+    let fields = if is_reschedule {
+        Vec::new()
+    } else if kind == "production" {
+        vec![Field::select(
             "division_id",
             "Production division",
             divisions
                 .iter()
                 .filter(|d| d.active)
                 .map(|d| (d.id, d.name.clone())),
-        )
+        )]
     } else {
-        Field::select(
+        vec![Field::select(
             "supplier_id",
             "Supplier",
             suppliers
                 .iter()
                 .filter(|s| s.active)
                 .map(|s| (s.id, format!("{} · {}", s.code, s.name))),
-        )
+        )]
     };
     ui::editor(
-        if kind == "production" {
+        if is_reschedule {
+            "Apply reschedule"
+        } else if kind == "production" {
             "Create production order"
         } else {
             "Create purchase order"
         },
-        vec![field],
+        fields,
         json!({"supplier_id":proposal.supplier_id}),
         mutation,
         move |value, open| {
