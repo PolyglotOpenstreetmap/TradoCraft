@@ -23,12 +23,16 @@ OrderLine _$OrderLineFromJson(Map<String, dynamic> json) => OrderLine(
   unit: json['unit'] as String,
   vatRate: json['vat_rate'] as String,
   customerRemark: json['customer_remark'] as String?,
+  deliveryDate: json['delivery_date'] == null
+      ? null
+      : DateTime.parse(json['delivery_date'] as String),
   productId: json['product_id'] as String?,
   productionRemark: json['production_remark'] as String?,
 );
 
 Map<String, dynamic> _$OrderLineToJson(OrderLine instance) => <String, dynamic>{
   'customer_remark': ?instance.customerRemark,
+  'delivery_date': ?instance.deliveryDate?.toIso8601String(),
   'description': instance.description,
   'id': instance.id,
   'line_discount_percent': instance.lineDiscountPercent,

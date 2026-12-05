@@ -21,6 +21,7 @@ class Supplier {
     required this.id,
     required this.name,
     required this.notes,
+    required this.orderWeekdays,
     required this.paymentTermsDays,
     required this.phone,
     required this.taxId,
@@ -43,6 +44,10 @@ class Supplier {
   final String id;
   final String name;
   final String notes;
+
+  /// ISO weekdays (1 = Monday .. 7 = Sunday) on which orders can be placed.
+  @JsonKey(name: 'order_weekdays')
+  final List<int> orderWeekdays;
   @JsonKey(name: 'payment_terms_days')
   final int paymentTermsDays;
   final String phone;

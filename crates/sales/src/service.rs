@@ -186,6 +186,7 @@ pub async fn expand_options(
                     customer_remark_language: None,
                     favorite_item_id: None,
                     add_options: false,
+                    delivery_date: None,
                 });
             }
         }
@@ -427,6 +428,7 @@ pub async fn price_lines(
                 .clone()
                 .filter(|_| !input.customer_remark.trim().is_empty()),
             favorite_item_id: input.favorite_item_id,
+            delivery_date: input.delivery_date,
         });
         priced.push(p);
     }
@@ -512,6 +514,7 @@ pub fn line_inputs(
                 customer_remark_language: l.customer_remark_language.clone(),
                 favorite_item_id: l.favorite_item_id,
                 add_options: false,
+                delivery_date: l.delivery_date,
             })
         })
         .collect()
@@ -944,9 +947,9 @@ pub async fn insert_lines(
                 unit, quantity, list_unit_price, line_discount_percent, net_unit_price, line_total, vat_rate,
                 non_discountable, rebate_percent, rebate_source, price_confirmed, parent_line_id, section, comment,
                 percent_of_parent, percent_base, production_remark, customer_remark,
-                customer_remark_language, favorite_item_id, price_on_request, price_is_indicative)
+                customer_remark_language, favorite_item_id, price_on_request, price_is_indicative, delivery_date)
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20,
-                $21, $22, $23, $24, $25, $26, $27, $28)",
+                $21, $22, $23, $24, $25, $26, $27, $28, $29)",
         )
         .bind(id)
         .bind(quotation_id)
@@ -976,6 +979,7 @@ pub async fn insert_lines(
         .bind(l.favorite_item_id)
         .bind(l.price_on_request)
         .bind(l.price_is_indicative)
+        .bind(l.delivery_date)
         .execute(&mut *conn)
         .await?;
     }
@@ -1012,7 +1016,8 @@ pub async fn load_quotation(
                 l.non_discountable, l.price_on_request, l.price_is_indicative, l.rebate_percent, l.rebate_source, l.line_discount_percent, l.net_unit_price,
                 l.line_total, l.vat_rate, l.price_confirmed, p.position AS parent_position, l.section, l.comment,
                 l.percent_of_parent, l.percent_base, l.production_remark, l.customer_remark,
-                l.customer_remark_language::text AS customer_remark_language, l.favorite_item_id
+                l.customer_remark_language::text AS customer_remark_language, l.favorite_item_id,
+                l.delivery_date
          FROM sales.quotation_lines l
          LEFT JOIN sales.quotation_lines p ON p.id = l.parent_line_id
          WHERE l.quotation_id = $1 ORDER BY l.position",

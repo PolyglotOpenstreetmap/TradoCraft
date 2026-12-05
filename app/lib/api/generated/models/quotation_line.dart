@@ -28,6 +28,7 @@ class QuotationLine {
     this.comment,
     this.customerRemark,
     this.customerRemarkLanguage,
+    this.deliveryDate,
     this.favoriteItemId,
     this.parentPosition,
     this.percentBase,
@@ -49,6 +50,10 @@ class QuotationLine {
   /// Language the customer remark is written in; absent: the quotation language, or unknown.
   @JsonKey(includeIfNull: false,name: 'customer_remark_language')
   final String? customerRemarkLanguage;
+
+  /// Optional per-line delivery date (ADR 0107).
+  @JsonKey(includeIfNull: false,name: 'delivery_date')
+  final DateTime? deliveryDate;
   final String description;
 
   /// The favorite item the line was loaded from; absent when it was not, or the favorite was deleted.

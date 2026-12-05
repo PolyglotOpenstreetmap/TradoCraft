@@ -109,6 +109,9 @@ pub struct OrderLine {
     /// Remark printed under the description on the order confirmation.
     #[schema(required = false)]
     pub customer_remark: String,
+    /// Optional requested/promised delivery date for this line (ADR 0107).
+    #[schema(required = false)]
+    pub delivery_date: Option<NaiveDate>,
 }
 
 #[derive(Debug, Clone, Serialize, FromRow, ToSchema)]
@@ -177,6 +180,13 @@ pub struct OrderLineEdit {
     pub line_discount_percent: Decimal,
     /// Replaces the description; empty keeps the current one.
     pub description: Option<String>,
+    /// Sets or updates the line's delivery date; omitted keeps the current one unless
+    /// `clear_delivery_date` is `true` (ADR 0107).
+    #[serde(default)]
+    pub delivery_date: Option<NaiveDate>,
+    /// `true` clears the line's delivery date so it inherits the order's promised date.
+    #[serde(default)]
+    pub clear_delivery_date: bool,
 }
 
 /// Changes to a draft revision. Lines that are left out are removed; prices and rebates stay as
@@ -427,7 +437,7 @@ pub async fn mark_shipped(
 const LINE_COLUMNS: &str =
     "id, position, product_id, product_code, description, unit, quantity, list_unit_price,
     non_discountable, price_on_request, price_is_indicative, rebate_percent, line_discount_percent,
-    net_unit_price, line_total, vat_rate, production_remark, customer_remark";
+    net_unit_price, line_total, vat_rate, production_remark, customer_remark, delivery_date";
 
 pub(crate) async fn revision_lines(
     conn: &mut PgConnection,
@@ -454,8 +464,8 @@ async fn insert_lines(
             "INSERT INTO sales.order_lines (id, order_id, revision, position, product_id, product_code, description,
                 unit, quantity, list_unit_price, non_discountable, rebate_percent, line_discount_percent,
                 net_unit_price, line_total, vat_rate, production_remark, customer_remark, price_on_request,
-                price_is_indicative)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)",
+                price_is_indicative, delivery_date)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)",
         )
         .bind(new_id())
         .bind(order_id)
@@ -477,6 +487,7 @@ async fn insert_lines(
         .bind(&l.customer_remark)
         .bind(l.price_on_request)
         .bind(l.price_is_indicative)
+        .bind(l.delivery_date)
         .execute(&mut *conn)
         .await?;
     }
@@ -718,11 +729,11 @@ pub async fn convert_quotation(
         "INSERT INTO sales.order_lines (id, order_id, revision, position, product_id, product_code, description, unit,
                 quantity, list_unit_price, non_discountable, price_on_request, price_is_indicative, rebate_percent,
                 line_discount_percent, net_unit_price,
-                line_total, vat_rate, production_remark, customer_remark)
+                line_total, vat_rate, production_remark, customer_remark, delivery_date)
          SELECT gen_random_uuid(), $2, 1, position, product_id, product_code, description, unit, quantity,
                 list_unit_price, non_discountable, price_on_request, price_is_indicative, rebate_percent,
                 line_discount_percent, net_unit_price, line_total,
-                vat_rate, production_remark, customer_remark
+                vat_rate, production_remark, customer_remark, delivery_date
          FROM sales.quotation_lines WHERE quotation_id = $1",
     )
     .bind(quotation_id)
@@ -912,6 +923,11 @@ async fn edit_order(
             vat_rate: old.vat_rate,
         })
         .map_err(|err| AppError::Validation(format!("line {}: {err}", e.position)))?;
+        let delivery_date = if e.clear_delivery_date {
+            None
+        } else {
+            e.delivery_date.or(old.delivery_date)
+        };
         lines.push(OrderLine {
             id: new_id(),
             position: i as i32 + 1,
@@ -924,6 +940,7 @@ async fn edit_order(
             line_discount_percent: p.line_discount_percent,
             net_unit_price: p.net_unit_price,
             line_total: p.line_total,
+            delivery_date,
             ..old.clone()
         });
     }

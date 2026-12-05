@@ -288,6 +288,7 @@ impl SupplierTab {
             payment_terms_days: Some(payment_terms_days),
             tax_id: opt_trimmed(&self.tax_id),
             notes: opt_trimmed(&self.notes),
+            order_weekdays: None,
         })
     }
 
@@ -305,6 +306,7 @@ impl SupplierTab {
             tax_id: Some(self.tax_id.trim().to_string()),
             active: Some(self.active),
             notes: Some(self.notes.trim().to_string()),
+            order_weekdays: None,
         })
     }
 

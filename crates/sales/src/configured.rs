@@ -190,6 +190,7 @@ pub fn flatten(lines: &[ConfiguredLineInput], resolve: &dyn Fn(&str) -> Option<U
                 customer_remark_language: None,
                 favorite_item_id: None,
                 add_options: false,
+                delivery_date: None,
             });
             let me = out.lines.len() as i32;
             walk(&l.children, Some(me), &path, resolve, out);

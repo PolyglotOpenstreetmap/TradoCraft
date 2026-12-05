@@ -301,6 +301,7 @@ mod tests {
             customer_remark: String::new(),
             customer_remark_language: None,
             favorite_item_id: None,
+            delivery_date: None,
         }
     }
 

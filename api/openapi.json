@@ -34187,6 +34187,226 @@
         }
       }
     },
+    "/api/v1/suppliers/{id}/closures": {
+      "get": {
+        "tags": [
+          "purchasing"
+        ],
+        "operationId": "list_supplier_closures",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Supplier ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SupplierClosure"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "purchasing"
+        ],
+        "operationId": "add_supplier_closure",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Supplier ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewSupplierClosureInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplierClosure"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/suppliers/{id}/closures/{closure_id}": {
+      "delete": {
+        "tags": [
+          "purchasing"
+        ],
+        "operationId": "delete_supplier_closure",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Supplier ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "closure_id",
+            "in": "path",
+            "description": "Closure ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/suppliers/{id}/products": {
       "get": {
         "tags": [
@@ -49940,6 +50160,30 @@
           }
         }
       },
+      "NewSupplierClosureInput": {
+        "type": "object",
+        "description": "Payload to add a closure range to a supplier.",
+        "required": [
+          "starts_on",
+          "ends_on"
+        ],
+        "properties": {
+          "ends_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "starts_on": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
       "NewSupplierInput": {
         "type": "object",
         "description": "Payload to create a supplier.",
@@ -49983,6 +50227,16 @@
               "string",
               "null"
             ]
+          },
+          "order_weekdays": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
           },
           "payment_terms_days": {
             "type": [
@@ -50571,6 +50825,14 @@
             "type": "string",
             "description": "Remark printed under the description on the order confirmation."
           },
+          "delivery_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Optional requested/promised delivery date for this line (ADR 0107)."
+          },
           "description": {
             "type": "string"
           },
@@ -50642,6 +50904,18 @@
           "quantity"
         ],
         "properties": {
+          "clear_delivery_date": {
+            "type": "boolean",
+            "description": "`true` clears the line's delivery date so it inherits the order's promised date."
+          },
+          "delivery_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Sets or updates the line's delivery date; omitted keeps the current one unless\n`clear_delivery_date` is `true` (ADR 0107)."
+          },
           "description": {
             "type": [
               "string",
@@ -56356,6 +56630,14 @@
             ],
             "description": "Language the customer remark is written in; absent: the quotation language, or unknown."
           },
+          "delivery_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Optional per-line delivery date (ADR 0107)."
+          },
           "description": {
             "type": "string"
           },
@@ -56489,6 +56771,14 @@
               "null"
             ],
             "description": "The language (an ISO 639-1 code) the customer remark is written in. Absent: it matches\nthe quotation language, or unknown. Ignored (stored empty) when the remark is empty."
+          },
+          "delivery_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Optional requested/promised delivery date for this line (ADR 0107)."
           },
           "description": {
             "type": [
@@ -61657,6 +61947,7 @@
           "tax_id",
           "active",
           "notes",
+          "order_weekdays",
           "created_at",
           "updated_at"
         ],
@@ -61697,6 +61988,14 @@
           "notes": {
             "type": "string"
           },
+          "order_weekdays": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "ISO weekdays (1 = Monday .. 7 = Sunday) on which orders can be placed."
+          },
           "payment_terms_days": {
             "type": "integer",
             "format": "int32"
@@ -61710,6 +62009,48 @@
           "updated_at": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "SupplierClosure": {
+        "type": "object",
+        "description": "A closure period during which a supplier cannot accept or ship orders (ADR 0105).",
+        "required": [
+          "id",
+          "company_id",
+          "supplier_id",
+          "starts_on",
+          "ends_on",
+          "reason",
+          "created_at"
+        ],
+        "properties": {
+          "company_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ends_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "starts_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "supplier_id": {
+            "type": "string",
+            "format": "uuid"
           }
         }
       },
@@ -64005,6 +64346,16 @@
               "string",
               "null"
             ]
+          },
+          "order_weekdays": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
           },
           "payment_terms_days": {
             "type": [

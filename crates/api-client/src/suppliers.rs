@@ -30,6 +30,8 @@ pub struct Supplier {
     pub active: bool,
     #[serde(default)]
     pub notes: String,
+    #[serde(default)]
+    pub order_weekdays: Vec<i32>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -56,6 +58,8 @@ pub struct SupplierInput {
     pub tax_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notes: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub order_weekdays: Option<Vec<i32>>,
 }
 
 /// Request payload for `POST /api/v1/suppliers` (OpenAPI schema alias).
@@ -81,6 +85,7 @@ impl Default for SupplierInput {
             payment_terms_days: None,
             tax_id: None,
             notes: None,
+            order_weekdays: None,
         }
     }
 }
@@ -112,6 +117,8 @@ pub struct UpdateSupplierInput {
     pub active: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notes: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub order_weekdays: Option<Vec<i32>>,
 }
 
 /// Request payload for `PUT /api/v1/suppliers/{id}`.
@@ -132,6 +139,8 @@ impl UpdateSupplierInput {
             tax_id: Some(supplier.tax_id.clone()),
             active: Some(supplier.active),
             notes: Some(supplier.notes.clone()),
+            order_weekdays: (!supplier.order_weekdays.is_empty())
+                .then(|| supplier.order_weekdays.clone()),
         }
     }
 }

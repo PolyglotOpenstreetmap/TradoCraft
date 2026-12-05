@@ -33,6 +33,8 @@ struct QuotationLineDraft {
     production_remark: String,
     favorite_item_id: Option<Uuid>,
     add_options: bool,
+    #[serde(default)]
+    delivery_date: Option<chrono::NaiveDate>,
 }
 
 impl QuotationLineDraft {
@@ -49,6 +51,7 @@ impl QuotationLineDraft {
             production_remark: String::new(),
             favorite_item_id: None,
             add_options: false,
+            delivery_date: None,
         }
     }
 
@@ -69,6 +72,7 @@ impl QuotationLineDraft {
             production_remark: line.production_remark.clone(),
             favorite_item_id: line.favorite_item_id,
             add_options: false,
+            delivery_date: line.delivery_date,
         }
     }
 
@@ -101,6 +105,7 @@ impl QuotationLineDraft {
             production_remark: self.production_remark.trim().to_string(),
             favorite_item_id: self.favorite_item_id,
             add_options: self.add_options,
+            delivery_date: self.delivery_date,
             ..QuotationLineInput::default()
         })
     }
