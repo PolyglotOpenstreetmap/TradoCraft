@@ -73,8 +73,13 @@ from that child's context. The preview shows the actual outgoing subject, body, 
 recipient. Apply checks each selected reply against its preview and rolls back that child if the
 ticket or message has changed. Unfilled placeholders and team mismatches are reported per child.
 
+When an agent saves a bundle parent as closed in the Flutter ticket detail, they can close
+the parent alone or preview the child closures and choose which ones to apply. The regular
+parent save runs first, including its checklist and version checks. Child closure checks run
+again on apply and results show refusals per ticket.
+
 **Not done (follow-ups).**
 * Show a bundle on the customer.
-* Closing the parent offered to the children, and automation rules that react to a link.
+* Automation rules that react to a link.
 * Mail ingested by the worker (a customer replying) does not suggest linking to an open bundle.
 * Deeper bundles (a tree), if a use for them appears.

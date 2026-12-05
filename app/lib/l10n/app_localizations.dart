@@ -19122,6 +19122,36 @@ abstract class AppLocalizations {
   /// **'Bundled tickets'**
   String get bundleFilter;
 
+  /// No description provided for @bundleCloseTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Close bundle parent'**
+  String get bundleCloseTitle;
+
+  /// No description provided for @bundleCloseHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Close only the parent, or preview which child tickets can also be closed.'**
+  String get bundleCloseHelp;
+
+  /// No description provided for @bundleCloseParentOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Close parent only'**
+  String get bundleCloseParentOnly;
+
+  /// No description provided for @bundleCloseSelected.
+  ///
+  /// In en, this message translates to:
+  /// **'Close parent and selected tickets'**
+  String get bundleCloseSelected;
+
+  /// No description provided for @bundleParentClosed.
+  ///
+  /// In en, this message translates to:
+  /// **'Parent ticket closed.'**
+  String get bundleParentClosed;
+
   /// No description provided for @bundleUpdate.
   ///
   /// In en, this message translates to:

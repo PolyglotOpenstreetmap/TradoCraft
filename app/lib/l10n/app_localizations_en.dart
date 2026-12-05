@@ -10802,6 +10802,22 @@ class AppLocalizationsEn extends AppLocalizations {
   String get bundleFilter => 'Bundled tickets';
 
   @override
+  String get bundleCloseTitle => 'Close bundle parent';
+
+  @override
+  String get bundleCloseHelp =>
+      'Close only the parent, or preview which child tickets can also be closed.';
+
+  @override
+  String get bundleCloseParentOnly => 'Close parent only';
+
+  @override
+  String get bundleCloseSelected => 'Close parent and selected tickets';
+
+  @override
+  String get bundleParentClosed => 'Parent ticket closed.';
+
+  @override
   String get bundleUpdate => 'Update bundle…';
 
   @override

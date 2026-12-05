@@ -10857,6 +10857,23 @@ class AppLocalizationsNl extends AppLocalizations {
   String get bundleFilter => 'Gebundelde tickets';
 
   @override
+  String get bundleCloseTitle => 'Hoofdticket sluiten';
+
+  @override
+  String get bundleCloseHelp =>
+      'Sluit alleen het hoofdticket of bekijk welke onderliggende tickets ook kunnen worden gesloten.';
+
+  @override
+  String get bundleCloseParentOnly => 'Alleen hoofdticket sluiten';
+
+  @override
+  String get bundleCloseSelected =>
+      'Hoofdticket en geselecteerde tickets sluiten';
+
+  @override
+  String get bundleParentClosed => 'Hoofdticket gesloten.';
+
+  @override
   String get bundleUpdate => 'Bundel bijwerken…';
 
   @override

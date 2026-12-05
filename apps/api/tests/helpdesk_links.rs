@@ -569,3 +569,79 @@ async fn prepared_bundle_replies_queue_only_the_reviewed_localized_messages(db: 
     assert_eq!(replay["updated"], 0);
     assert_eq!(count().await.unwrap(), 1);
 }
+
+#[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
+async fn closing_bundle_children_rechecks_checklists_at_apply(db: PgPool) {
+    let app = setup(db.clone()).await;
+    let parent = ticket_from(&app, "anna@alpha.example", "Outage", 1).await;
+    let changed = ticket_from(&app, "bob@beta.example", "Needs follow-up", 2).await;
+    let ready = ticket_from(&app, "cy@gamma.example", "Resolved", 3).await;
+    for child in [&changed, &ready] {
+        assert_eq!(
+            link(&app, &parent, child, "child").await.0,
+            StatusCode::CREATED
+        );
+    }
+    let team = uuid::Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO helpdesk.teams (id, company_id, name, require_checklist_done)
+         SELECT $1, company_id, 'Close checks', true FROM helpdesk.tickets WHERE id = $2::uuid",
+    )
+    .bind(team)
+    .bind(&changed)
+    .execute(&db)
+    .await
+    .unwrap();
+    sqlx::query("UPDATE helpdesk.tickets SET team_id = $2 WHERE id = $1::uuid")
+        .bind(&changed)
+        .bind(team)
+        .execute(&db)
+        .await
+        .unwrap();
+    let uri = format!("/tickets/{parent}/bundle/update");
+    let (status, preview) = api(
+        &app,
+        Method::POST,
+        &uri,
+        Some(json!({
+            "action": "status", "status": "closed", "dry_run": true
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{preview}");
+    assert_eq!(preview["updated"], 2);
+
+    sqlx::query(
+        "INSERT INTO helpdesk.ticket_checklist_items (id, ticket_id, position, description)
+         VALUES ($1, $2::uuid, 1, 'Confirm the fix')",
+    )
+    .bind(uuid::Uuid::now_v7())
+    .bind(&changed)
+    .execute(&db)
+    .await
+    .unwrap();
+    let (status, result) = api(
+        &app,
+        Method::POST,
+        &uri,
+        Some(json!({
+            "action": "status", "status": "closed", "child_ids": [&changed, &ready]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{result}");
+    assert_eq!(result["updated"], 1);
+    let refused = result["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["ticket_id"] == changed)
+        .unwrap();
+    assert_eq!(refused["outcome"], "failed");
+    assert!(refused["reason"].as_str().unwrap().contains("checklist"));
+    for (id, expected) in [(changed, "new"), (ready, "closed")] {
+        let (status, detail) = api(&app, Method::GET, &format!("/tickets/{id}"), None).await;
+        assert_eq!(status, StatusCode::OK, "{detail}");
+        assert_eq!(detail["ticket"]["status"], expected);
+    }
+}
