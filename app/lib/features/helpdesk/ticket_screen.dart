@@ -82,6 +82,14 @@ class _TicketScreenState extends ConsumerState<TicketScreen> {
   final _contactName = TextEditingController();
   final _contactEmail = TextEditingController();
   String _status = 'open';
+  int _statusRevision = 0;
+
+  void _setStatus(String status) {
+    if (_status == status) return;
+    _status = status;
+    _statusRevision++;
+  }
+
   String _priority = 'normal';
   String _category = 'question';
   String _language = 'nl';
@@ -259,7 +267,7 @@ class _TicketScreenState extends ConsumerState<TicketScreen> {
       case TicketField.subject:
         _subject.text = v ?? '';
       case TicketField.status:
-        _status = v ?? _status;
+        _setStatus(v ?? _status);
       case TicketField.priority:
         _priority = v ?? _priority;
       case TicketField.category:
@@ -687,7 +695,7 @@ class _TicketScreenState extends ConsumerState<TicketScreen> {
       _subject.text = t.subject;
       _contactName.text = t.contactName;
       _contactEmail.text = t.contactEmail;
-      _status = t.status;
+      _setStatus(t.status);
       _priority = t.priority;
       _category = t.category;
       _language = t.language;
@@ -791,14 +799,17 @@ class _TicketScreenState extends ConsumerState<TicketScreen> {
     try {
       final current = _d?.ticket;
       if (_status == 'closed' && current?.status != 'closed') {
+        final statusRevision = _statusRevision;
         final links = await _api.helpdesk.listLinks(id: widget.id);
-        if (!mounted) return;
+        if (!mounted || statusRevision != _statusRevision) return;
         if (links.children.isNotEmpty) {
           var closed = false;
           await showBundleClosure(
             context,
             ticketId: widget.id,
             closeParent: () async {
+              // A live refresh may have changed the draft while the dialog was open.
+              if (!mounted || statusRevision != _statusRevision) return false;
               closed =
                   await _persistProperties() && _d?.ticket.status == 'closed';
               return closed;
@@ -1588,7 +1599,7 @@ class _TicketScreenState extends ConsumerState<TicketScreen> {
                   for (final s in ticketStatuses)
                     DropdownMenuItem(value: s, child: Text(l.ticketStatus(s))),
                 ],
-                onChanged: (v) => setState(() => _status = v!),
+                onChanged: (v) => setState(() => _setStatus(v!)),
               ),
             ),
             const SizedBox(width: 8),

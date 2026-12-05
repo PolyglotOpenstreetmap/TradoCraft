@@ -217,6 +217,22 @@ Future<_Screen> _open(WidgetTester tester, {ApiEventBus? tutorialBus}) async {
     ],
     'GET /api/v1/helpdesk/teams': (_) => <Object?>[],
     'GET /api/v1/tickets/t1': (_) => screen.detail,
+    'GET /api/v1/tickets/t1/links': (_) => {
+      'children': [
+        {
+          'ticket_id': 'child',
+          'link_id': 'link',
+          'number': 'T2026-00008',
+          'subject': 'Child ticket',
+          'status': 'open',
+          'priority': 'normal',
+          'merged': false,
+          'updated_at': '2026-11-09T09:00:00Z',
+        },
+      ],
+      'related': [],
+      'duplicates': [],
+    },
     'PUT /api/v1/tickets/t1': (_) => screen.detail,
     'GET /api/v1/quotations': (_) => {'items': [], 'total': 0},
     'GET /api/v1/opportunities': (_) => {'items': [], 'total': 0},
@@ -282,6 +298,38 @@ Finder _subjectField() => find.byWidgetPredicate(
 Future<void> _leave(WidgetTester tester) => tester.pumpWidget(const SizedBox());
 
 void main() {
+  testWidgets('a live reopen invalidates the pending bundle closure', (
+    tester,
+  ) async {
+    final s = await _open(tester);
+    final status = find.byKey(const ValueKey('ticket-status-field'));
+    await tester.ensureVisible(status);
+    await tester.tap(status);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('closed').last);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Save changes'));
+    await tester.tap(find.text('Save changes'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('bundle-update-dialog')), findsOneWidget);
+
+    final closed = _detail(version: 3);
+    (closed['ticket'] as Map)['status'] = 'closed';
+    s.detail = closed;
+    s.live.push('updated', version: 3);
+    await _settle(tester);
+    s.detail = _detail(version: 4);
+    s.live.push('updated', version: 4);
+    await _settle(tester);
+
+    await tester.tap(find.byKey(const ValueKey('bundle-close-parent-only')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('bundle-update-dialog')), findsNothing);
+    expect(s.calls('PUT /api/v1/tickets/t1'), 0);
+    expect(s.calls('POST /api/v1/tickets/t1/bundle/update'), 0);
+    await _leave(tester);
+  });
+
   _mergeTests();
 
   testWidgets('the open ticket refreshes after a simulated incoming reply', (
