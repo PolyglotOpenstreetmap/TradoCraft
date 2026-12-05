@@ -35,8 +35,16 @@ Map<String, Object?> _ticket({bool internal = false}) => {
 };
 
 class _Fake implements HttpClientAdapter {
-  _Fake({this.internal = false});
+  _Fake({
+    this.internal = false,
+    this.bundleParent = false,
+    this.rejectClose = false,
+  });
   final bool internal;
+  final bool bundleParent;
+  final bool rejectClose;
+  String status = 'open';
+  final bundleRequests = <Map<String, dynamic>>[];
   final requests = <String>[];
   Completer<void>? searchGate;
 
@@ -51,9 +59,56 @@ class _Fake implements HttpClientAdapter {
     if (o.path.endsWith('/prepared-answers/suggest') && searchGate != null) {
       await searchGate!.future;
     }
+    if (key == 'PUT /api/v1/tickets/t1') {
+      if (rejectClose) {
+        return ResponseBody.fromString(
+          '{"error":"conflict","code":"checklist_incomplete","message":"Finish the checklist"}',
+          409,
+          headers: {
+            Headers.contentTypeHeader: [Headers.jsonContentType],
+          },
+        );
+      }
+      status = 'closed';
+    }
+    if (key == 'POST /api/v1/tickets/t1/bundle/update') {
+      bundleRequests.add(
+        jsonDecode(utf8.decode(await body!.expand((b) => b).toList()))
+            as Map<String, dynamic>,
+      );
+    }
     final Object? json = switch (key) {
+      'PUT /api/v1/tickets/t1' => {
+        'ticket': {..._ticket(internal: internal), 'status': status},
+        ...detailExtras(),
+        'articles': [],
+      },
+      'GET /api/v1/tickets/t1/links' => {
+        'children': [
+          if (bundleParent)
+            for (final (id, number, subject) in [
+              ('c1', 'T1', 'Eligible'),
+              ('c2', 'T2', 'Leave open'),
+              ('c3', 'T3', 'Blocked'),
+            ])
+              {
+                'link_id': 'link-$id',
+                'ticket_id': id,
+                'number': number,
+                'subject': subject,
+                'status': 'open',
+                'priority': 'normal',
+                'merged': false,
+                'updated_at': '2026-11-05T10:00:00Z',
+              },
+        ],
+        'related': [],
+        'duplicates': [],
+      },
+      'POST /api/v1/tickets/t1/bundle/update' => _bundleResult(),
+
       'GET /api/v1/tickets/t1' => {
-        'ticket': _ticket(internal: internal),
+        'ticket': {..._ticket(internal: internal), 'status': status},
         ...detailExtras(),
         'articles': [
           {
@@ -117,8 +172,7 @@ class _Fake implements HttpClientAdapter {
           'kind': 'reply',
           'language': 'de',
           'subject': '',
-          'body':
-              'Sehr geehrte(r) Klaus Weber,\nunsere Lieferzeit beträgt 6 bis 8 Wochen.',
+          'body': 'Sehr geehrte(r) Klaus Weber,\nunsere Lieferzeit beträgt 6 bis 8 Wochen.',
           'fallback': false,
         },
       ],
@@ -142,6 +196,38 @@ class _Fake implements HttpClientAdapter {
     );
   }
 
+  Map<String, Object?> _bundleResult() {
+    final preview = bundleRequests.last['dry_run'] == true;
+    return {
+      'dry_run': preview,
+      'updated': preview ? 2 : 0,
+      'items': [
+        {
+          'ticket_id': 'c1',
+          'number': 'T1',
+          'subject': 'Eligible',
+          'outcome': preview ? 'would_apply' : 'failed',
+          if (!preview) 'reason': 'Checklist changed after preview',
+        },
+        if (preview) ...[
+          {
+            'ticket_id': 'c2',
+            'number': 'T2',
+            'subject': 'Leave open',
+            'outcome': 'would_apply',
+          },
+          {
+            'ticket_id': 'c3',
+            'number': 'T3',
+            'subject': 'Blocked',
+            'outcome': 'failed',
+            'reason': 'Checklist incomplete',
+          },
+        ],
+      ],
+    };
+  }
+
   @override
   void close({bool force = false}) {}
 }
@@ -150,11 +236,17 @@ Future<_Fake> _pump(
   WidgetTester tester, {
   required String locale,
   bool internal = false,
+  bool bundleParent = false,
+  bool rejectClose = false,
 }) async {
   tester.view.physicalSize = const Size(1600, 1100);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  final fake = _Fake(internal: internal);
+  final fake = _Fake(
+    internal: internal,
+    bundleParent: bundleParent,
+    rejectClose: rejectClose,
+  );
   final dio = Dio(BaseOptions(baseUrl: 'http://test'))
     ..httpClientAdapter = fake;
   await tester.pumpWidget(
@@ -162,7 +254,10 @@ Future<_Fake> _pump(
       overrides: [dioProvider.overrideWithValue(dio)],
       child: MaterialApp(
         locale: Locale(locale),
-        localizationsDelegates: [AppLocalizations.delegate, ...GlobalMaterialLocalizations.delegates],
+        localizationsDelegates: [
+          AppLocalizations.delegate,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
         supportedLocales: AppLocalizations.supportedLocales,
         home: const TicketScreen(id: 't1'),
       ),
@@ -172,7 +267,85 @@ Future<_Fake> _pump(
   return fake;
 }
 
+Future<void> _saveClosed(WidgetTester tester) async {
+  final status = find.byKey(const ValueKey('ticket-status-field'));
+  await tester.ensureVisible(status);
+  await tester.tap(status);
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('closed').last);
+  await tester.pumpAndSettle();
+  final save = find.text('Save changes');
+  await tester.ensureVisible(save);
+  await tester.tap(save);
+  await tester.pumpAndSettle();
+}
+
 void main() {
+  testWidgets('closing an unbundled ticket uses the ordinary save', (
+    tester,
+  ) async {
+    final fake = await _pump(tester, locale: 'en');
+    await _saveClosed(tester);
+    expect(fake.status, 'closed');
+    expect(fake.bundleRequests, isEmpty);
+    expect(find.byKey(const ValueKey('bundle-update-dialog')), findsNothing);
+  });
+
+  testWidgets('a bundle parent can close without touching its children', (
+    tester,
+  ) async {
+    final fake = await _pump(tester, locale: 'en', bundleParent: true);
+    await _saveClosed(tester);
+    expect(fake.status, 'open');
+    await tester.tap(find.byKey(const ValueKey('bundle-close-parent-only')));
+    await tester.pumpAndSettle();
+    expect(fake.status, 'closed');
+    expect(fake.bundleRequests, isEmpty);
+  });
+
+  for (final rejectClose in [false, true]) {
+    testWidgets(
+      'a bundle closes selected children only after a successful parent save (reject: $rejectClose)',
+      (tester) async {
+        final fake = await _pump(
+          tester,
+          locale: 'en',
+          bundleParent: true,
+          rejectClose: rejectClose,
+        );
+        await _saveClosed(tester);
+        await tester.tap(find.byKey(const ValueKey('bundle-preview')));
+        await tester.pumpAndSettle();
+        expect(fake.bundleRequests.single['dry_run'], true);
+        expect(find.textContaining('Checklist incomplete'), findsOneWidget);
+        final unselect = find.descendant(
+          of: find.byKey(const ValueKey('result-c2')),
+          matching: find.byType(Checkbox),
+        );
+        await tester.tap(unselect);
+        await tester.pump();
+        await tester.tap(find.byKey(const ValueKey('bundle-apply')));
+        await tester.pumpAndSettle();
+        if (rejectClose) {
+          expect(fake.status, 'open');
+          expect(fake.bundleRequests, hasLength(1));
+        } else {
+          expect(fake.status, 'closed');
+          expect(fake.bundleRequests.last['child_ids'], ['c1']);
+          expect(fake.bundleRequests.last['status'], 'closed');
+          expect(
+            fake.requests.lastIndexOf('POST /api/v1/tickets/t1/bundle/update'),
+            greaterThan(fake.requests.indexOf('PUT /api/v1/tickets/t1')),
+          );
+          expect(
+            find.textContaining('Checklist changed after preview'),
+            findsOneWidget,
+          );
+        }
+      },
+    );
+  }
+
   testWidgets('a failed send preserves the composer draft', (tester) async {
     final fake = await _pump(tester, locale: 'en');
     final message = find.widgetWithText(TextField, 'Message');
@@ -181,10 +354,15 @@ void main() {
     await tester.tap(find.text('Send'));
     await tester.pumpAndSettle();
     expect(fake.requests, contains('POST /api/v1/tickets/t1/replies'));
-    expect(tester.widget<TextField>(message).controller!.text, 'Keep this reply');
+    expect(
+      tester.widget<TextField>(message).controller!.text,
+      'Keep this reply',
+    );
   });
 
-  testWidgets('previous answers cannot be selected while a new search loads', (tester) async {
+  testWidgets('previous answers cannot be selected while a new search loads', (
+    tester,
+  ) async {
     final fake = await _pump(tester, locale: 'en');
     await tester.tap(find.text('Insert prepared answer'));
     await tester.pumpAndSettle();

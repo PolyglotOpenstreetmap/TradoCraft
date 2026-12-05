@@ -9922,6 +9922,21 @@ class RuntimeAppLocalizations extends AppLocalizations {
   String get bundleFilter => _m('bundleFilter', const {}) ?? this.base.bundleFilter;
 
   @override
+  String get bundleCloseTitle => _m('bundleCloseTitle', const {}) ?? this.base.bundleCloseTitle;
+
+  @override
+  String get bundleCloseHelp => _m('bundleCloseHelp', const {}) ?? this.base.bundleCloseHelp;
+
+  @override
+  String get bundleCloseParentOnly => _m('bundleCloseParentOnly', const {}) ?? this.base.bundleCloseParentOnly;
+
+  @override
+  String get bundleCloseSelected => _m('bundleCloseSelected', const {}) ?? this.base.bundleCloseSelected;
+
+  @override
+  String get bundleParentClosed => _m('bundleParentClosed', const {}) ?? this.base.bundleParentClosed;
+
+  @override
   String get bundleUpdate => _m('bundleUpdate', const {}) ?? this.base.bundleUpdate;
 
   @override
@@ -14505,6 +14520,11 @@ const runtimeMessageKeys = <String>[
   'linksRelationDuplicateOf',
   'linksRelationDuplicatedBy',
   'bundleFilter',
+  'bundleCloseTitle',
+  'bundleCloseHelp',
+  'bundleCloseParentOnly',
+  'bundleCloseSelected',
+  'bundleParentClosed',
   'bundleUpdate',
   'bundleUpdateTitle',
   'bundleUpdateHelp',

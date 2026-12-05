@@ -86,11 +86,10 @@ class _TicketLinksCardState extends ConsumerState<TicketLinksCard> {
     }
   }
 
-  Future<void> _update(TicketLinks links) async {
+  Future<void> _update() async {
     await showDialog<void>(
       context: context,
-      builder: (_) =>
-          _BundleUpdateDialog(ticketId: widget.ticketId, links: links),
+      builder: (_) => _BundleUpdateDialog(ticketId: widget.ticketId),
     );
     if (mounted) _load();
   }
@@ -154,7 +153,7 @@ class _TicketLinksCardState extends ConsumerState<TicketLinksCard> {
               action: widget.canWrite
                   ? FilledButton.tonalIcon(
                       key: const ValueKey('bundle-update'),
-                      onPressed: () => _update(links),
+                      onPressed: _update,
                       icon: const Icon(AppIcons.send, size: 18),
                       label: Text(l.bundleUpdate),
                     )
@@ -444,10 +443,22 @@ class _AddLinkDialogState extends ConsumerState<_AddLinkDialog> {
 // Bundle update: a reply, a note or a status for every ticket in the bundle, previewed first
 // ---------------------------------------------------------------------------------------------
 
+/// Offers the parent-only and previewed child close paths from a ticket save.
+Future<void> showBundleClosure(
+  BuildContext context, {
+  required String ticketId,
+  required Future<bool> Function() closeParent,
+}) => showDialog<void>(
+  context: context,
+  barrierDismissible: false,
+  builder: (_) =>
+      _BundleUpdateDialog(ticketId: ticketId, closeParent: closeParent),
+);
+
 class _BundleUpdateDialog extends ConsumerStatefulWidget {
-  const _BundleUpdateDialog({required this.ticketId, required this.links});
+  const _BundleUpdateDialog({required this.ticketId, this.closeParent});
   final String ticketId;
-  final TicketLinks links;
+  final Future<bool> Function()? closeParent;
 
   @override
   ConsumerState<_BundleUpdateDialog> createState() =>
@@ -486,10 +497,16 @@ class _BundleUpdateDialogState extends ConsumerState<_BundleUpdateDialog> {
   final _excluded = <String>{};
   String? _error;
   bool _busy = false;
+  bool _parentClosed = false;
+  bool get _closing => widget.closeParent != null;
 
   @override
   void initState() {
     super.initState();
+    if (_closing) {
+      _chosen = MassAction.status;
+      _status = 'closed';
+    }
     _body.addListener(() => setState(() {}));
   }
 
@@ -527,12 +544,22 @@ class _BundleUpdateDialogState extends ConsumerState<_BundleUpdateDialog> {
         childIds: only,
       );
 
-  Future<void> _run({required bool dryRun}) async {
+  Future<void> _run({required bool dryRun, bool parentOnly = false}) async {
+    if (_busy) return;
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
+      if (_closing && !dryRun) {
+        final closed = await widget.closeParent!();
+        if (!mounted) return;
+        if (!closed || parentOnly) {
+          Navigator.pop(context);
+          return;
+        }
+        setState(() => _parentClosed = true);
+      }
       final only = dryRun
           ? null
           : [
@@ -775,9 +802,9 @@ class _BundleUpdateDialogState extends ConsumerState<_BundleUpdateDialog> {
                     !_excluded.contains(i.ticketId),
               )
               .length;
-    return AlertDialog(
+    final dialog = AlertDialog(
       key: const ValueKey('bundle-update-dialog'),
-      title: Text(l.bundleUpdateTitle),
+      title: Text(_closing ? l.bundleCloseTitle : l.bundleUpdateTitle),
       content: SizedBox(
         width: 560,
         child: SingleChildScrollView(
@@ -785,13 +812,16 @@ class _BundleUpdateDialogState extends ConsumerState<_BundleUpdateDialog> {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
+              if (_parentClosed) Text(l.bundleParentClosed),
               if (done != null) ...[
                 Text(l.bundleDone(done.updated)),
                 const SizedBox(height: 8),
                 _results(context, done),
-              ] else if (preview != null) ...[
+              ] else if (preview != null && !_parentClosed) ...[
                 _results(context, preview),
-              ] else
+              ] else if (_closing && !_parentClosed)
+                Text(l.bundleCloseHelp)
+              else if (!_closing)
                 _form(context),
               if (_error != null)
                 Padding(
@@ -808,28 +838,39 @@ class _BundleUpdateDialogState extends ConsumerState<_BundleUpdateDialog> {
         ),
       ),
       actions: [
-        if (done != null)
+        if (done != null || (_parentClosed && !_busy))
           FilledButton(
             onPressed: () => Navigator.pop(context),
             child: Text(l.close),
           )
         else ...[
           TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: _busy ? null : () => Navigator.pop(context),
             child: Text(l.cancel),
           ),
-          if (preview != null) ...[
+          if (_closing)
             TextButton(
-              key: const ValueKey('bundle-edit'),
-              onPressed: _busy ? null : () => setState(() => _preview = null),
-              child: Text(l.bundleEdit),
+              key: const ValueKey('bundle-close-parent-only'),
+              onPressed: _busy
+                  ? null
+                  : () => _run(dryRun: false, parentOnly: true),
+              child: Text(l.bundleCloseParentOnly),
             ),
+          if (preview != null) ...[
+            if (!_closing)
+              TextButton(
+                key: const ValueKey('bundle-edit'),
+                onPressed: _busy ? null : () => setState(() => _preview = null),
+                child: Text(l.bundleEdit),
+              ),
             FilledButton(
               key: const ValueKey('bundle-apply'),
               onPressed: _busy || selected == 0
                   ? null
                   : () => _run(dryRun: false),
-              child: Text(l.bundleApply(selected)),
+              child: Text(
+                _closing ? l.bundleCloseSelected : l.bundleApply(selected),
+              ),
             ),
           ] else
             FilledButton(
@@ -840,5 +881,6 @@ class _BundleUpdateDialogState extends ConsumerState<_BundleUpdateDialog> {
         ],
       ],
     );
+    return _closing ? PopScope(canPop: !_busy, child: dialog) : dialog;
   }
 }

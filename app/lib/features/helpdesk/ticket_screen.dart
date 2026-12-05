@@ -82,6 +82,14 @@ class _TicketScreenState extends ConsumerState<TicketScreen> {
   final _contactName = TextEditingController();
   final _contactEmail = TextEditingController();
   String _status = 'open';
+  int _statusRevision = 0;
+
+  void _setStatus(String status) {
+    if (_status == status) return;
+    _status = status;
+    _statusRevision++;
+  }
+
   String _priority = 'normal';
   String _category = 'question';
   String _language = 'nl';
@@ -259,7 +267,7 @@ class _TicketScreenState extends ConsumerState<TicketScreen> {
       case TicketField.subject:
         _subject.text = v ?? '';
       case TicketField.status:
-        _status = v ?? _status;
+        _setStatus(v ?? _status);
       case TicketField.priority:
         _priority = v ?? _priority;
       case TicketField.category:
@@ -687,7 +695,7 @@ class _TicketScreenState extends ConsumerState<TicketScreen> {
       _subject.text = t.subject;
       _contactName.text = t.contactName;
       _contactEmail.text = t.contactEmail;
-      _status = t.status;
+      _setStatus(t.status);
       _priority = t.priority;
       _category = t.category;
       _language = t.language;
@@ -789,6 +797,43 @@ class _TicketScreenState extends ConsumerState<TicketScreen> {
     if (_busy) return;
     setState(() => _busy = true);
     try {
+      final current = _d?.ticket;
+      if (_status == 'closed' && current?.status != 'closed') {
+        final statusRevision = _statusRevision;
+        final links = await _api.helpdesk.listLinks(id: widget.id);
+        if (!mounted || statusRevision != _statusRevision) return;
+        if (links.children.isNotEmpty) {
+          var closed = false;
+          await showBundleClosure(
+            context,
+            ticketId: widget.id,
+            closeParent: () async {
+              // A live refresh may have changed the draft while the dialog was open.
+              if (!mounted || statusRevision != _statusRevision) return false;
+              closed =
+                  await _persistProperties() && _d?.ticket.status == 'closed';
+              return closed;
+            },
+          );
+          if (mounted && closed) {
+            await _refreshFromServer('updated', '');
+          }
+          return;
+        }
+      }
+      await _persistProperties();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(errorMessage(e))));
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<bool> _persistProperties() async {
+    try {
       final d = await _api.helpdesk.updateTicket(
         id: widget.id,
         body: TicketInput(
@@ -807,22 +852,29 @@ class _TicketScreenState extends ConsumerState<TicketScreen> {
           expectedVersion: _d?.ticket.version,
         ),
       );
-      if (!mounted) return;
+      if (!mounted) return false;
       _mutationGen++;
       _apply(d);
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(context.l10n.saved)));
+      return true;
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted) return false;
       if (isRecordChangedError(e)) {
         // Someone saved first: bring in their version and merge it with this form.
         await _refreshFromServer('updated', '', notifyOnFailure: true);
       } else {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(errorMessage(e))));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              errorCode(e) == 'checklist_incomplete'
+                  ? context.l10n.ticketCloseBlockedChecklist
+                  : errorMessage(e),
+            ),
+          ),
+        );
       }
-    } finally {
-      if (mounted) setState(() => _busy = false);
+      return false;
     }
   }
 
@@ -1539,6 +1591,7 @@ class _TicketScreenState extends ConsumerState<TicketScreen> {
           children: [
             Expanded(
               child: DropdownButtonFormField<String>(
+                key: const ValueKey('ticket-status-field'),
                 isExpanded: true,
                 initialValue: _status,
                 decoration: InputDecoration(labelText: l.status),
@@ -1546,7 +1599,7 @@ class _TicketScreenState extends ConsumerState<TicketScreen> {
                   for (final s in ticketStatuses)
                     DropdownMenuItem(value: s, child: Text(l.ticketStatus(s))),
                 ],
-                onChanged: (v) => setState(() => _status = v!),
+                onChanged: (v) => setState(() => _setStatus(v!)),
               ),
             ),
             const SizedBox(width: 8),

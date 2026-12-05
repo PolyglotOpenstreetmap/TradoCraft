@@ -10882,6 +10882,23 @@ class AppLocalizationsFr extends AppLocalizations {
   String get bundleFilter => 'Tickets groupés';
 
   @override
+  String get bundleCloseTitle => 'Fermer le ticket parent';
+
+  @override
+  String get bundleCloseHelp =>
+      'Fermez uniquement le ticket parent ou vérifiez quels tickets enfants peuvent également être fermés.';
+
+  @override
+  String get bundleCloseParentOnly => 'Fermer uniquement le parent';
+
+  @override
+  String get bundleCloseSelected =>
+      'Fermer le parent et les tickets sélectionnés';
+
+  @override
+  String get bundleParentClosed => 'Le ticket parent a été fermé.';
+
+  @override
   String get bundleUpdate => 'Mettre à jour le lot…';
 
   @override

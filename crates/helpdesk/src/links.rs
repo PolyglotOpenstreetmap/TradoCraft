@@ -641,6 +641,31 @@ async fn bundle_update(
             continue;
         }
         let mut tx = state.db.begin().await?;
+        if input.action == MassAction::Status && input.status.as_deref() == Some("closed") {
+            crate::checklists::lock_ticket(&mut tx, user.company_id, child.id).await?;
+            let current: Option<String> = sqlx::query_scalar(
+                "SELECT t.status::text FROM helpdesk.ticket_links l
+                 JOIN helpdesk.tickets t ON t.id = l.target_id AND t.company_id = l.company_id
+                 WHERE l.company_id = $1 AND l.kind = 'bundle' AND l.source_id = $2
+                   AND l.target_id = $3 AND t.merged_into_id IS NULL
+                 FOR SHARE OF l",
+            )
+            .bind(user.company_id)
+            .bind(id)
+            .bind(child.id)
+            .fetch_optional(&mut *tx)
+            .await?;
+            item.reason = match current.as_deref() {
+                None => Some("this ticket is no longer an active member of the bundle".into()),
+                Some("closed") => Some("already in this status".into()),
+                Some(_) => None,
+            };
+            if item.reason.is_some() {
+                tx.rollback().await?;
+                items.push(item);
+                continue;
+            }
+        }
         let applied = if let Some(answer) = &answer {
             apply_prepared_reply(&mut tx, &user, id, child.id, &input, answer).await
         } else {

@@ -10896,6 +10896,23 @@ class AppLocalizationsDe extends AppLocalizations {
   String get bundleFilter => 'Gebündelte Tickets';
 
   @override
+  String get bundleCloseTitle => 'Übergeordnetes Ticket schließen';
+
+  @override
+  String get bundleCloseHelp =>
+      'Schließen Sie nur das übergeordnete Ticket oder prüfen Sie vorab, welche untergeordneten Tickets ebenfalls geschlossen werden können.';
+
+  @override
+  String get bundleCloseParentOnly => 'Nur übergeordnetes Ticket schließen';
+
+  @override
+  String get bundleCloseSelected =>
+      'Übergeordnetes und ausgewählte Tickets schließen';
+
+  @override
+  String get bundleParentClosed => 'Übergeordnetes Ticket geschlossen.';
+
+  @override
   String get bundleUpdate => 'Bündel aktualisieren…';
 
   @override
