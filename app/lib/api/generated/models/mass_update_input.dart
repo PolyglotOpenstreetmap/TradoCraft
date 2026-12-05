@@ -12,9 +12,11 @@ part 'mass_update_input.g.dart';
 class MassUpdateInput {
   const MassUpdateInput({
     required this.action,
+    this.answerId,
     this.body,
     this.childIds,
     this.dryRun,
+    this.previewTokens,
     this.status,
     this.subject,
   });
@@ -22,6 +24,10 @@ class MassUpdateInput {
   factory MassUpdateInput.fromJson(Map<String, Object?> json) => _$MassUpdateInputFromJson(json);
   
   final MassAction action;
+
+  /// Active reply template, in place of a shared body and subject.
+  @JsonKey(includeIfNull: false,name: 'answer_id')
+  final String? answerId;
 
   /// The message (reply or note).
   @JsonKey(includeIfNull: false)
@@ -34,6 +40,10 @@ class MassUpdateInput {
   /// Run everything and roll it back, so that the result shows what would happen.
   @JsonKey(includeIfNull: false,name: 'dry_run')
   final bool? dryRun;
+
+  /// Preview tokens keyed by child ticket ID, required when applying a prepared answer.
+  @JsonKey(includeIfNull: false,name: 'preview_tokens')
+  final Map<String, String>? previewTokens;
 
   /// The new status (`status`); for a reply, the status after sending (default pending_customer).
   @JsonKey(includeIfNull: false)

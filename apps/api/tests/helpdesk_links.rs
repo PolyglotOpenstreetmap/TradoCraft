@@ -469,3 +469,103 @@ async fn bundled_ticket_list_filters_before_pagination(db: PgPool) {
     assert_eq!(status, StatusCode::OK, "{filtered}");
     assert_eq!(filtered["total"], 0);
 }
+
+#[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
+async fn prepared_bundle_replies_queue_only_the_reviewed_localized_messages(db: PgPool) {
+    let app = setup(db.clone()).await;
+    let parent = ticket_from(&app, "anna@alpha.example", "Outage", 1).await;
+    let dutch = ticket_from(&app, "jan.peeters@alpha.example", "Dutch child", 2).await;
+    let french = ticket_from(&app, "marie.dupont@beta.example", "French child", 3).await;
+    let unknown = ticket_from(&app, "unknown@example.test", "Unknown contact", 4).await;
+    for child in [&dutch, &french, &unknown] {
+        assert_eq!(
+            link(&app, &parent, child, "child").await.0,
+            StatusCode::CREATED
+        );
+    }
+    let (status, answer) = api(&app, Method::POST, "/prepared-answers", Some(json!({
+        "code": "outage", "name": "Outage restored",
+        "texts": [
+            {"language":"nl","subject":"Hersteld","body":"{{contact.salutation}} De storing is opgelost."},
+            {"language":"en","subject":"Restored","body":"{{contact.salutation}} The outage is resolved."}
+        ]
+    }))).await;
+    assert_eq!(status, StatusCode::CREATED, "{answer}");
+    let uri = format!("/tickets/{parent}/bundle/update");
+    let (status, preview) = api(
+        &app,
+        Method::POST,
+        &uri,
+        Some(json!({
+            "action": "reply", "answer_id": answer["id"], "dry_run": true
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{preview}");
+    assert_eq!(preview["updated"], 2);
+    let items = preview["items"].as_array().unwrap();
+    let nl = items.iter().find(|i| i["ticket_id"] == dutch).unwrap();
+    let fr = items.iter().find(|i| i["ticket_id"] == french).unwrap();
+    let refused = items.iter().find(|i| i["ticket_id"] == unknown).unwrap();
+    assert_eq!(refused["outcome"], "failed");
+    assert_eq!(
+        nl["reply_preview"]["body"],
+        "Geachte heer Peeters, De storing is opgelost."
+    );
+    assert_eq!(nl["reply_preview"]["language"], "nl");
+    assert_eq!(nl["reply_preview"]["fallback"], false);
+    assert_eq!(
+        fr["reply_preview"]["body"],
+        "Dear Ms. Dupont, The outage is resolved."
+    );
+    assert_eq!(fr["reply_preview"]["language"], "en");
+    assert_eq!(fr["reply_preview"]["fallback"], true);
+
+    let apply = json!({
+        "action": "reply", "answer_id": answer["id"], "child_ids": [&dutch, &french],
+        "preview_tokens": {
+            (&dutch): nl["reply_preview"]["token"],
+            (&french): fr["reply_preview"]["token"]
+        }
+    });
+    let count = || {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM helpdesk.articles WHERE kind = 'email_out'",
+        )
+        .fetch_one(&db)
+    };
+    assert_eq!(count().await.unwrap(), 0, "previews never queue mail");
+    assert_eq!(
+        api(
+            &app,
+            Method::POST,
+            &uri,
+            Some(json!({
+                "action": "reply", "answer_id": answer["id"], "child_ids": [&dutch]
+            }))
+        )
+        .await
+        .0,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    sqlx::query(
+        "UPDATE helpdesk.tickets SET contact_email = 'changed@beta.example' WHERE id = $1::uuid",
+    )
+    .bind(&french)
+    .execute(&db)
+    .await
+    .unwrap();
+    let (status, result) = api(&app, Method::POST, &uri, Some(apply.clone())).await;
+    assert_eq!(status, StatusCode::OK, "{result}");
+    assert_eq!(result["updated"], 1);
+    let queued: (String, String, String, String) = sqlx::query_as(
+        "SELECT subject, body, language::text, to_addresses[1] FROM helpdesk.articles WHERE kind = 'email_out'",
+    ).fetch_one(&db).await.unwrap();
+    assert_eq!(queued.0, nl["reply_preview"]["subject"].as_str().unwrap());
+    assert_eq!(queued.1, nl["reply_preview"]["body"].as_str().unwrap());
+    assert_eq!(queued.2, "nl");
+    assert_eq!(queued.3, "jan.peeters@alpha.example");
+    let (_, replay) = api(&app, Method::POST, &uri, Some(apply)).await;
+    assert_eq!(replay["updated"], 0);
+    assert_eq!(count().await.unwrap(), 1);
+}

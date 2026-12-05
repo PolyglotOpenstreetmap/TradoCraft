@@ -292,6 +292,78 @@ void main() {
   );
 
   testWidgets(
+    'a prepared bundle reply shows the rendered message and sends its token',
+    (tester) async {
+      final requests = <Map>[];
+      await _open(
+        tester,
+        links: _links(children: [_linked('c1', 'T2026-00002')]),
+        extra: {
+          'GET /api/v1/prepared-answers': (_) => [
+            {
+              'id': 'answer-1',
+              'active': true,
+              'code': 'outage',
+              'name': 'Outage resolved',
+              'kind': 'reply',
+              'keywords': [],
+              'texts': [],
+              'updated_at': '2026-11-01T12:00:00Z',
+            },
+          ],
+          'POST /api/v1/tickets/t1/bundle/update': (body) {
+            final input = body as Map;
+            requests.add(input);
+            final dry = input['dry_run'] == true;
+            return {
+              'dry_run': dry,
+              'updated': 1,
+              'items': [
+                {
+                  ..._item(
+                    'c1',
+                    'T2026-00002',
+                    dry ? 'would_apply' : 'applied',
+                    recipient: 'jan@example.test',
+                  ),
+                  if (dry)
+                    'reply_preview': {
+                      'language': 'nl',
+                      'fallback': false,
+                      'subject': 'Hersteld [Ticket#T2026-00002]',
+                      'body': 'Geachte heer Peeters, de storing is opgelost.',
+                      'token': 'reviewed-message',
+                    },
+                },
+              ],
+            };
+          },
+        },
+      );
+      await tester.tap(find.byKey(const ValueKey('bundle-update')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('bundle-answer')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Outage resolved').last);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('bundle-body')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('bundle-preview')));
+      await tester.pumpAndSettle();
+      expect(requests.single['answer_id'], 'answer-1');
+      expect(requests.single['body'], isNull);
+      expect(find.text('Hersteld [Ticket#T2026-00002]'), findsOneWidget);
+      expect(
+        find.text('Geachte heer Peeters, de storing is opgelost.'),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const ValueKey('bundle-apply')));
+      await tester.pumpAndSettle();
+      expect(requests.last['preview_tokens'], {'c1': 'reviewed-message'});
+      expect(requests.last['child_ids'], ['c1']);
+    },
+  );
+
+  testWidgets(
     'without the reply permission the bundle update starts as a note',
     (tester) async {
       final requests = <Map>[];

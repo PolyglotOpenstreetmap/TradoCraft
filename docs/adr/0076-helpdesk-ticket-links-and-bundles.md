@@ -67,9 +67,14 @@ The Flutter and Leptos ticket lists mark bundle parents and children and offer a
 filter. The API applies `bundled=true` before pagination and includes the membership flag on each
 ticket. Related and duplicate links do not count as bundle membership.
 
+A Flutter bundle reply can use an active prepared answer. The server selects each child's
+translation using the standard fallback order and fills its placeholders, including the greeting,
+from that child's context. The preview shows the actual outgoing subject, body, language and
+recipient. Apply checks each selected reply against its preview and rolls back that child if the
+ticket or message has changed. Unfilled placeholders and team mismatches are reported per child.
+
 **Not done (follow-ups).**
 * Show a bundle on the customer.
-* Per-customer greeting and language in a bundle reply (templates, A6).
 * Closing the parent offered to the children, and automation rules that react to a link.
 * Mail ingested by the worker (a customer replying) does not suggest linking to an open bundle.
 * Deeper bundles (a tree), if a use for them appears.

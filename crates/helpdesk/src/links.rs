@@ -6,6 +6,11 @@
 //! first. The preview runs the real action in a transaction per child and rolls it back, so it
 //! shows exactly what the update would do, including what would be refused.
 
+use std::collections::BTreeMap;
+
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
+use sha2::{Digest, Sha256};
+
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::Json;
@@ -450,6 +455,10 @@ pub struct MassUpdateInput {
     pub action: MassAction,
     /// The message (reply or note).
     pub body: Option<String>,
+    /// Active reply template, in place of a shared body and subject.
+    pub answer_id: Option<Uuid>,
+    /// Preview tokens keyed by child ticket ID, required when applying a prepared answer.
+    pub preview_tokens: Option<BTreeMap<Uuid, String>>,
     /// The new status (`status`); for a reply, the status after sending (default pending_customer).
     pub status: Option<String>,
     /// Subject of the e-mail (`reply`); default "Re: <subject of the child>".
@@ -483,6 +492,17 @@ pub struct MassUpdateItem {
     pub reason: Option<String>,
     /// Where a reply goes.
     pub recipient: Option<String>,
+    /// The rendered outgoing message, returned during a prepared-answer preview.
+    pub reply_preview: Option<BundleReplyPreview>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct BundleReplyPreview {
+    pub subject: String,
+    pub body: String,
+    pub language: String,
+    pub fallback: bool,
+    pub token: String,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -515,10 +535,17 @@ async fn bundle_update(
 ) -> AppResult<Json<MassUpdateResult>> {
     user.require(Permission::HelpdeskWrite)?;
     let body = input.body.as_deref().unwrap_or("").trim().to_string();
+    if input.answer_id.is_some()
+        && (input.action != MassAction::Reply || input.body.is_some() || input.subject.is_some())
+    {
+        return Err(AppError::Validation(
+            "choose a prepared answer or enter a shared reply".into(),
+        ));
+    }
     match input.action {
         MassAction::Reply => {
             user.require(Permission::HelpdeskReply)?;
-            if body.is_empty() {
+            if body.is_empty() && input.answer_id.is_none() {
                 return Err(AppError::Validation("the message is empty".into()));
             }
         }
@@ -540,6 +567,18 @@ async fn bundle_update(
     }
     let mut conn = state.db.acquire().await?;
     let parent = load_ticket(&mut conn, user.company_id, id).await?;
+    let answer = match input.answer_id {
+        Some(answer_id) => {
+            let answer = crate::answers::load(&mut conn, user.company_id, answer_id).await?;
+            if !answer.active || answer.kind != "reply" {
+                return Err(AppError::Validation(
+                    "choose an active reply template".into(),
+                ));
+            }
+            Some(answer)
+        }
+        None => None,
+    };
     let mut children: Vec<Child> = sqlx::query_as(
         "SELECT t.id, t.number, t.subject, t.status::text AS status,
                 t.merged_into_id IS NOT NULL AS merged
@@ -566,6 +605,20 @@ async fn bundle_update(
         children.retain(|c| chosen.contains(&c.id));
     }
 
+    if answer.is_some()
+        && !input.dry_run
+        && children.iter().any(|child| {
+            !input
+                .preview_tokens
+                .as_ref()
+                .is_some_and(|tokens| tokens.contains_key(&child.id))
+        })
+    {
+        return Err(AppError::Validation(
+            "preview each selected reply before applying".into(),
+        ));
+    }
+
     let mut items = Vec::with_capacity(children.len());
     for child in &children {
         let mut item = MassUpdateItem {
@@ -575,6 +628,7 @@ async fn bundle_update(
             outcome: MassOutcome::Skipped,
             reason: None,
             recipient: None,
+            reply_preview: None,
         };
         if child.merged {
             item.reason = Some("this ticket was merged into another one".into());
@@ -587,9 +641,17 @@ async fn bundle_update(
             continue;
         }
         let mut tx = state.db.begin().await?;
-        match apply_to_child(&mut tx, &user, child.id, &input, &body).await {
-            Ok(recipient) => {
+        let applied = if let Some(answer) = &answer {
+            apply_prepared_reply(&mut tx, &user, id, child.id, &input, answer).await
+        } else {
+            apply_to_child(&mut tx, &user, child.id, &input, &body)
+                .await
+                .map(|recipient| (recipient, None))
+        };
+        match applied {
+            Ok((recipient, preview)) => {
                 item.recipient = recipient;
+                item.reply_preview = preview;
                 if input.dry_run {
                     tx.rollback().await?;
                     item.outcome = MassOutcome::WouldApply;
@@ -657,6 +719,111 @@ async fn bundle_update(
     }))
 }
 
+async fn apply_prepared_reply(
+    tx: &mut PgConnection,
+    user: &CurrentUser,
+    parent: Uuid,
+    child: Uuid,
+    input: &MassUpdateInput,
+    answer: &crate::answers::PreparedAnswer,
+) -> AppResult<(Option<String>, Option<BundleReplyPreview>)> {
+    crate::checklists::lock_ticket(tx, user.company_id, child).await?;
+    let membership: Option<(Option<Uuid>, i64)> = sqlx::query_as(
+        "SELECT t.team_id, t.version FROM helpdesk.ticket_links l
+         JOIN helpdesk.tickets t ON t.id = l.target_id AND t.company_id = l.company_id
+         WHERE l.company_id = $1 AND l.kind = 'bundle' AND l.source_id = $2 AND l.target_id = $3
+         FOR SHARE OF l",
+    )
+    .bind(user.company_id)
+    .bind(parent)
+    .bind(child)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let (team, version) =
+        membership.ok_or_else(|| AppError::Validation("ticket left the bundle".into()))?;
+    if answer.team_id.is_some() && answer.team_id != team {
+        return Err(AppError::Validation(
+            "template is unavailable for this ticket's team".into(),
+        ));
+    }
+    let (language, values) = crate::answers::ticket_values_with_texts(
+        tx,
+        user.company_id,
+        &user.display_name,
+        child,
+        &answer.texts,
+    )
+    .await?;
+    let (text, fallback) =
+        crate::answers::pick_text(&answer.texts, &language, &values["__company_language"])
+            .ok_or_else(|| AppError::Validation("this prepared answer has no text".into()))?;
+    let unresolved =
+        || AppError::Validation("the prepared answer has unfilled placeholders".into());
+    let subject = crate::render::render_complete(&text.subject, &values).ok_or_else(unresolved)?;
+    let body = crate::render::render_complete(&text.body, &values).ok_or_else(unresolved)?;
+    let article = queue_reply(
+        tx,
+        user,
+        child,
+        &ReplyInput {
+            to: vec![],
+            cc: vec![],
+            subject: Some(subject),
+            body,
+            attachment_ids: vec![],
+            library_pdfs: vec![],
+            status: input.status.clone(),
+        },
+        Some(&text.language),
+    )
+    .await?;
+    let (recipient, subject, body): (String, String, String) = sqlx::query_as(
+        "SELECT a.to_addresses[1], a.subject, a.body FROM helpdesk.articles a
+         JOIN helpdesk.tickets t ON t.id = a.ticket_id WHERE a.id = $1 AND t.company_id = $2",
+    )
+    .bind(article)
+    .bind(user.company_id)
+    .fetch_one(&mut *tx)
+    .await?;
+    let reviewed = serde_json::to_vec(&(
+        parent,
+        child,
+        answer.id,
+        version,
+        &input.status,
+        &recipient,
+        &subject,
+        &body,
+        &text.language,
+        fallback,
+    ))
+    .expect("reply preview fields serialize");
+    let token = URL_SAFE_NO_PAD.encode(Sha256::digest(reviewed));
+    if !input.dry_run {
+        if input
+            .preview_tokens
+            .as_ref()
+            .and_then(|tokens| tokens.get(&child))
+            != Some(&token)
+        {
+            return Err(AppError::Validation(
+                "the reply changed; preview it again before sending".into(),
+            ));
+        }
+        return Ok((Some(recipient), None));
+    }
+    Ok((
+        Some(recipient),
+        Some(BundleReplyPreview {
+            subject,
+            body,
+            language: text.language.clone(),
+            fallback,
+            token,
+        }),
+    ))
+}
+
 /// The action on one child, in the caller's transaction. Returns the recipient of a reply.
 async fn apply_to_child(
     tx: &mut PgConnection,
@@ -680,6 +847,7 @@ async fn apply_to_child(
                     library_pdfs: vec![],
                     status: input.status.clone(),
                 },
+                None,
             )
             .await?;
             Ok(

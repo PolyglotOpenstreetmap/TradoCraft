@@ -4,6 +4,7 @@
 
 import 'package:json_annotation/json_annotation.dart';
 
+import 'bundle_reply_preview.dart';
 import 'mass_outcome.dart';
 
 part 'mass_update_item.g.dart';
@@ -17,6 +18,7 @@ class MassUpdateItem {
     required this.ticketId,
     this.reason,
     this.recipient,
+    this.replyPreview,
   });
   
   factory MassUpdateItem.fromJson(Map<String, Object?> json) => _$MassUpdateItemFromJson(json);
@@ -29,6 +31,10 @@ class MassUpdateItem {
   /// Where a reply goes.
   @JsonKey(includeIfNull: false)
   final String? recipient;
+
+  /// The rendered outgoing message, returned during a prepared-answer preview.
+  @JsonKey(includeIfNull: false,name: 'reply_preview')
+  final BundleReplyPreview? replyPreview;
   final String subject;
   @JsonKey(name: 'ticket_id')
   final String ticketId;

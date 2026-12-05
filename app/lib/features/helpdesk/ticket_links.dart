@@ -463,6 +463,13 @@ const _bundleStatuses = [
 
 class _BundleUpdateDialogState extends ConsumerState<_BundleUpdateDialog> {
   final _body = TextEditingController();
+  String? _answerId;
+  Future<List<PreparedAnswer>>? _answers;
+
+  Future<List<PreparedAnswer>> _loadAnswers() =>
+      ref.read(apiProvider).helpdesk.listAnswers(active: true, kind: 'reply');
+
+  String? get _replyAnswerId => _action == MassAction.reply ? _answerId : null;
 
   /// What the user picked; until then replying when allowed, else a note.
   MassAction? _chosen;
@@ -496,14 +503,25 @@ class _BundleUpdateDialogState extends ConsumerState<_BundleUpdateDialog> {
     if (_busy) return false;
     return switch (_action) {
       MassAction.status => _status != null,
-      _ => _body.text.trim().isNotEmpty,
+      _ => _replyAnswerId != null || _body.text.trim().isNotEmpty,
     };
   }
 
   MassUpdateInput _input({required bool dryRun, List<String>? only}) =>
       MassUpdateInput(
         action: _action,
-        body: _action == MassAction.status ? null : _body.text,
+        body: _action == MassAction.status || _replyAnswerId != null
+            ? null
+            : _body.text,
+        answerId: _replyAnswerId,
+        previewTokens: dryRun || _replyAnswerId == null
+            ? null
+            : {
+                for (final item in _preview!.items)
+                  if (only!.contains(item.ticketId) &&
+                      item.replyPreview != null)
+                    item.ticketId: item.replyPreview!.token,
+              },
         status: _status,
         dryRun: dryRun,
         childIds: only,
@@ -592,13 +610,20 @@ class _BundleUpdateDialogState extends ConsumerState<_BundleUpdateDialog> {
             ),
           ],
           selected: {_action},
-          onSelectionChanged: (s) => setState(() => _chosen = s.first),
+          onSelectionChanged: _busy
+              ? null
+              : (s) => setState(() => _chosen = s.first),
         ),
         const SizedBox(height: 12),
-        if (_action != MassAction.status)
+        if (_action == MassAction.reply) ...[
+          _preparedAnswerField(l),
+          const SizedBox(height: 8),
+        ],
+        if (_action != MassAction.status && _replyAnswerId == null)
           TextField(
             key: const ValueKey('bundle-body'),
             controller: _body,
+            enabled: !_busy,
             minLines: 4,
             maxLines: 8,
             decoration: InputDecoration(
@@ -629,11 +654,43 @@ class _BundleUpdateDialogState extends ConsumerState<_BundleUpdateDialog> {
                 child: Text(l.ticketStatus(s)),
               ),
           ],
-          onChanged: (s) => setState(() => _status = s),
+          onChanged: _busy ? null : (s) => setState(() => _status = s),
         ),
       ],
     );
   }
+
+  Widget _preparedAnswerField(AppLocalizations l) =>
+      FutureBuilder<List<PreparedAnswer>>(
+        future: _answers ??= _loadAnswers(),
+        builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return TextButton(
+              onPressed: _busy
+                  ? null
+                  : () => setState(() => _answers = _loadAnswers()),
+              child: Text('${l.preparedAnswers} · ${l.retry}'),
+            );
+          }
+          return DropdownButtonFormField<String>(
+            key: const ValueKey('bundle-answer'),
+            initialValue: _answerId ?? '',
+            isExpanded: true,
+            decoration: InputDecoration(labelText: l.preparedAnswers),
+            items: [
+              DropdownMenuItem(value: '', child: Text(l.message)),
+              for (final answer in snapshot.data ?? const <PreparedAnswer>[])
+                DropdownMenuItem(
+                  value: answer.id,
+                  child: Text(answer.name, overflow: TextOverflow.ellipsis),
+                ),
+            ],
+            onChanged: _busy || !snapshot.hasData
+                ? null
+                : (id) => setState(() => _answerId = id == '' ? null : id),
+          );
+        },
+      );
 
   Widget _results(BuildContext context, MassUpdateResult r) {
     final l = context.l10n;
@@ -676,17 +733,28 @@ class _BundleUpdateDialogState extends ConsumerState<_BundleUpdateDialog> {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
-            subtitle: Text(
-              [
-                switch (i.outcome) {
-                  MassOutcome.wouldApply => l.bundleOutcomeWouldApply,
-                  MassOutcome.applied => l.bundleOutcomeApplied,
-                  MassOutcome.skipped => l.bundleOutcomeSkipped,
-                  _ => l.bundleOutcomeFailed,
-                },
-                if (i.recipient != null) l.bundleRecipient(i.recipient!),
-                if (i.reason != null) i.reason!,
-              ].join(' · '),
+            subtitle: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  [
+                    switch (i.outcome) {
+                      MassOutcome.wouldApply => l.bundleOutcomeWouldApply,
+                      MassOutcome.applied => l.bundleOutcomeApplied,
+                      MassOutcome.skipped => l.bundleOutcomeSkipped,
+                      _ => l.bundleOutcomeFailed,
+                    },
+                    if (i.recipient != null) l.bundleRecipient(i.recipient!),
+                    if (i.reason != null) i.reason!,
+                  ].join(' · '),
+                ),
+                if (i.replyPreview case final reply?) ...[
+                  const SizedBox(height: 6),
+                  Text('${l.subject} · ${reply.language.toUpperCase()}'),
+                  Text(reply.subject, style: theme.textTheme.titleSmall),
+                  SelectableText(reply.body),
+                ],
+              ],
             ),
           ),
       ],
