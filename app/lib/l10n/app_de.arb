@@ -3748,6 +3748,7 @@
   "linksRelationRelated": "Verwandt mit dem anderen Ticket",
   "linksRelationDuplicateOf": "Dieses Ticket ist ein Duplikat des anderen",
   "linksRelationDuplicatedBy": "Das andere Ticket ist ein Duplikat dieses Tickets",
+  "bundleFilter": "Gebündelte Tickets",
   "bundleUpdate": "Bündel aktualisieren…",
   "bundleUpdateTitle": "Das Bündel aktualisieren",
   "bundleUpdateHelp": "Senden Sie dieselbe Antwort, Notiz oder denselben Status an jedes Ticket im Bündel. Sie sehen zuerst, was passieren würde; erst mit „Anwenden“ ändert sich etwas.",

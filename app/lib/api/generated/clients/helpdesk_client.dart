@@ -385,6 +385,8 @@ abstract class HelpdeskClient {
   /// [watching] - Only tickets I follow.
   ///
   /// [escalated] - Only tickets that were escalated by hand.
+  ///
+  /// [bundled] - Only bundle parents and children when true.
   @GET('/api/v1/tickets')
   Future<TicketPage> listTickets({
     @Query('q') String? q,
@@ -401,6 +403,7 @@ abstract class HelpdeskClient {
     @Query('unread') bool? unread,
     @Query('watching') bool? watching,
     @Query('escalated') bool? escalated,
+    @Query('bundled') bool? bundled,
     @Query('limit') int? limit,
     @Query('offset') int? offset,
   });

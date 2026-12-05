@@ -54,6 +54,7 @@ class _TicketsPageState extends ConsumerState<TicketsPage> {
   bool _unread = false;
   bool _watching = false;
   bool _escalated = false;
+  bool _bundled = false;
   bool _board = false;
 
   void _reload() => _list.currentState?.reload();
@@ -79,6 +80,7 @@ class _TicketsPageState extends ConsumerState<TicketsPage> {
           unread: _unread ? true : null,
           watching: _watching ? true : null,
           escalated: _escalated ? true : null,
+          bundled: _bundled ? true : null,
           status: _status == 'all' ? null : _status,
           offset: offset,
           limit: limit,
@@ -147,6 +149,14 @@ class _TicketsPageState extends ConsumerState<TicketsPage> {
         spacing: 8,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
+          FilterChip(
+            label: Text(l.bundleFilter),
+            selected: _bundled,
+            onSelected: (v) {
+              setState(() => _bundled = v);
+              _reload();
+            },
+          ),
           DropdownButton<String?>(
             key: const ValueKey('filter-team'),
             value: teams.any((t) => t.id == _team) ? _team : null,
@@ -267,7 +277,9 @@ class _TicketsPageState extends ConsumerState<TicketsPage> {
         ),
         EntityColumn(
           l.subject,
-          (t) => '${t.unread ? '● ' : ''}${t.subject}',
+          (t) =>
+              '${t.unread ? '● ' : ''}${t.subject}'
+              '${t.bundled == true ? ' · ${l.linksChildren}' : ''}',
           flex: 3,
           cell: (context, t) => Row(
             children: [
@@ -297,6 +309,13 @@ class _TicketsPageState extends ConsumerState<TicketsPage> {
                   ),
                 ),
               ),
+              if (t.bundled == true) ...[
+                const SizedBox(width: 6),
+                Tooltip(
+                  message: l.linksChildren,
+                  child: const Icon(AppIcons.link, size: 16),
+                ),
+              ],
               if (t.checklistTotal > 0) ...[
                 const SizedBox(width: 6),
                 ChecklistProgressBadge(

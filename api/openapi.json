@@ -34584,6 +34584,18 @@
             }
           },
           {
+            "name": "bundled",
+            "in": "query",
+            "description": "Only bundle parents and children when true.",
+            "required": false,
+            "schema": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          {
             "name": "limit",
             "in": "query",
             "required": false,
@@ -62199,6 +62211,10 @@
           "article_count": {
             "type": "integer",
             "format": "int64"
+          },
+          "bundled": {
+            "type": "boolean",
+            "description": "This ticket is a parent or child in a bundle."
           },
           "category": {
             "type": "string",
