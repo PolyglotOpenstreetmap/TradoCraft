@@ -63046,6 +63046,17 @@
             "items": {
               "$ref": "#/components/schemas/LinkedTicket"
             }
+          },
+          "ticket": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TicketDetail",
+                "description": "Refreshed initiating ticket detail after `add_link` runs `\"linked\"` automation rules."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },

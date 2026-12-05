@@ -192,7 +192,7 @@ class AppLocalizationsNl extends AppLocalizations {
 
   @override
   String get automationHelp =>
-      'Regels worden in deze volgorde uitgevoerd wanneer een ticket wordt aangemaakt, gewijzigd of door de klant beantwoord. Een regel geldt als al zijn voorwaarden kloppen. Regels kunnen tickets wijzigen en e-mail versturen.';
+      'Regels worden in deze volgorde uitgevoerd wanneer een ticket wordt aangemaakt, gewijzigd, gekoppeld of door de klant beantwoord. Een regel geldt als al zijn voorwaarden kloppen. Regels kunnen tickets wijzigen en e-mail versturen.';
 
   @override
   String get automationRules => 'Automatiseringsregels';

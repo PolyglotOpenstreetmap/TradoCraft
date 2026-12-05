@@ -5,6 +5,7 @@
 import 'package:json_annotation/json_annotation.dart';
 
 import 'linked_ticket.dart';
+import 'ticket_detail.dart';
 
 part 'ticket_links.g.dart';
 
@@ -17,6 +18,7 @@ class TicketLinks {
     required this.related,
     this.duplicateOf,
     this.parent,
+    this.ticket,
   });
   
   factory TicketLinks.fromJson(Map<String, Object?> json) => _$TicketLinksFromJson(json);
@@ -35,6 +37,10 @@ class TicketLinks {
   @JsonKey(includeIfNull: false)
   final LinkedTicket? parent;
   final List<LinkedTicket> related;
+
+  /// Refreshed initiating ticket detail after `add_link` runs `"linked"` automation rules.
+  @JsonKey(includeIfNull: false)
+  final TicketDetail? ticket;
 
   Map<String, Object?> toJson() => _$TicketLinksToJson(this);
 }

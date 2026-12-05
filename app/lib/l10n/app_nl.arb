@@ -57,7 +57,7 @@
   "attachments": "Bijlagen",
   "attachmentsHelp": "Afbeeldingen (JPEG, PNG, WebP) en PDF, tot 12 MB",
   "automatic": "Automatisch",
-  "automationHelp": "Regels worden in deze volgorde uitgevoerd wanneer een ticket wordt aangemaakt, gewijzigd of door de klant beantwoord. Een regel geldt als al zijn voorwaarden kloppen. Regels kunnen tickets wijzigen en e-mail versturen.",
+  "automationHelp": "Regels worden in deze volgorde uitgevoerd wanneer een ticket wordt aangemaakt, gewijzigd, gekoppeld of door de klant beantwoord. Een regel geldt als al zijn voorwaarden kloppen. Regels kunnen tickets wijzigen en e-mail versturen.",
   "automationRules": "Automatiseringsregels",
   "autoRenew": "Automatisch verlengen",
   "backIntoWork": "Terug in behandeling",

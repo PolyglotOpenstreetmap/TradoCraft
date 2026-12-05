@@ -2428,7 +2428,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get ruleLinkChild => 'Has child in bundle';
 
   @override
-  String get ruleLinkParent => 'In a bundle';
+  String get ruleLinkParent => 'Belongs to a bundle';
 
   @override
   String get ruleLinkRelated => 'Related';

@@ -58,6 +58,9 @@ pub struct TicketLinks {
     pub duplicate_of: Option<LinkedTicket>,
     /// Tickets that are duplicates of this one.
     pub duplicates: Vec<LinkedTicket>,
+    /// Refreshed initiating ticket detail after `add_link` runs `"linked"` automation rules.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ticket: Option<crate::tickets::TicketDetail>,
 }
 
 /// How the other ticket relates to the one the request is made on.
@@ -330,7 +333,8 @@ async fn add_link(
     for ticket in [id, other] {
         crate::automation::run(&mut tx, user.company_id, ticket, "linked").await?;
     }
-    let links = load_links(&mut tx, user.company_id, id).await?;
+    let mut links = load_links(&mut tx, user.company_id, id).await?;
+    links.ticket = Some(crate::tickets::load_detail(&mut tx, user.company_id, id).await?);
     tx.commit().await?;
     notify_change(&state, &user, id, "links", None).await;
     notify_change(&state, &user, other, "links", None).await;
@@ -417,7 +421,8 @@ async fn remove_link(
         )
         .await?;
     }
-    let links = load_links(&mut tx, user.company_id, id).await?;
+    let mut links = load_links(&mut tx, user.company_id, id).await?;
+    links.ticket = Some(crate::tickets::load_detail(&mut tx, user.company_id, id).await?);
     tx.commit().await?;
     notify_change(&state, &user, id, "links", None).await;
     notify_change(&state, &user, other, "links", None).await;

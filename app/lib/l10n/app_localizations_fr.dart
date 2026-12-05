@@ -2439,10 +2439,10 @@ class AppLocalizationsFr extends AppLocalizations {
   String get ruleLinkChild => 'A un enfant dans le lot';
 
   @override
-  String get ruleLinkParent => 'Dans un lot';
+  String get ruleLinkParent => 'Fait partie d\'un lot';
 
   @override
-  String get ruleLinkRelated => 'Lié';
+  String get ruleLinkRelated => 'Ticket associé';
 
   @override
   String get ruleLinkDuplicateOf => 'Doublon de';

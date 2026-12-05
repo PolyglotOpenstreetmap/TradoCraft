@@ -22,6 +22,9 @@ TicketLinks _$TicketLinksFromJson(Map<String, dynamic> json) => TicketLinks(
   parent: json['parent'] == null
       ? null
       : LinkedTicket.fromJson(json['parent'] as Map<String, dynamic>),
+  ticket: json['ticket'] == null
+      ? null
+      : TicketDetail.fromJson(json['ticket'] as Map<String, dynamic>),
 );
 
 Map<String, dynamic> _$TicketLinksToJson(TicketLinks instance) =>
@@ -31,4 +34,5 @@ Map<String, dynamic> _$TicketLinksToJson(TicketLinks instance) =>
       'duplicates': instance.duplicates,
       'parent': ?instance.parent,
       'related': instance.related,
+      'ticket': ?instance.ticket,
     };

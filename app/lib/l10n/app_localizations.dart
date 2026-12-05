@@ -4541,7 +4541,7 @@ abstract class AppLocalizations {
   /// No description provided for @ruleLinkParent.
   ///
   /// In en, this message translates to:
-  /// **'In a bundle'**
+  /// **'Belongs to a bundle'**
   String get ruleLinkParent;
 
   /// No description provided for @ruleLinkRelated.

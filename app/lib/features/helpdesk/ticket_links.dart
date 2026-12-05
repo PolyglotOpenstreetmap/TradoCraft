@@ -17,6 +17,7 @@ class TicketLinksCard extends ConsumerStatefulWidget {
     required this.canWrite,
     required this.canReply,
     this.refreshVersion = 0,
+    this.onTicketChanged,
   });
 
   final String ticketId;
@@ -24,6 +25,7 @@ class TicketLinksCard extends ConsumerStatefulWidget {
   final bool canWrite;
   final bool canReply;
   final int refreshVersion;
+  final ValueChanged<TicketDetail>? onTicketChanged;
 
   @override
   ConsumerState<TicketLinksCard> createState() => _TicketLinksCardState();
@@ -68,7 +70,10 @@ class _TicketLinksCardState extends ConsumerState<TicketLinksCard> {
       builder: (_) =>
           _AddLinkDialog(ticketId: widget.ticketId, number: widget.number),
     );
-    if (links != null && mounted) setState(() => _links = links);
+    if (links != null && mounted) {
+      setState(() => _links = links);
+      if (links.ticket != null) widget.onTicketChanged?.call(links.ticket!);
+    }
   }
 
   Future<void> _remove(LinkedTicket t) async {

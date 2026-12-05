@@ -1691,6 +1691,7 @@ class _TicketScreenState extends ConsumerState<TicketScreen> {
           canWrite: canWrite,
           canReply: perms.contains('helpdesk.reply'),
           refreshVersion: _liveTick,
+          onTicketChanged: _apply,
         ),
         const Divider(height: 32),
         TicketChecklistCard(

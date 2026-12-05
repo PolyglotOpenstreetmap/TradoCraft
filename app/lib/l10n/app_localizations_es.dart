@@ -2437,7 +2437,7 @@ class AppLocalizationsEs extends AppLocalizations {
   String get ruleLinkChild => 'Tiene hijo en el lote';
 
   @override
-  String get ruleLinkParent => 'En un lote';
+  String get ruleLinkParent => 'Pertenece a un lote';
 
   @override
   String get ruleLinkRelated => 'Relacionado';

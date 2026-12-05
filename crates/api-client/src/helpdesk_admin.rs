@@ -548,6 +548,8 @@ pub struct TicketLinks {
     #[serde(default)]
     pub duplicate_of: Option<LinkedTicket>,
     pub duplicates: Vec<LinkedTicket>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ticket: Option<super::helpdesk::TicketDetail>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

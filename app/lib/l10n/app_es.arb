@@ -791,7 +791,7 @@
   "ruleTriggerLinked": "Se vincula un ticket",
   "ruleLinkRelations": "Relación de vínculo",
   "ruleLinkChild": "Tiene hijo en el lote",
-  "ruleLinkParent": "En un lote",
+  "ruleLinkParent": "Pertenece a un lote",
   "ruleLinkRelated": "Relacionado",
   "ruleLinkDuplicateOf": "Duplicado de",
   "ruleLinkDuplicatedBy": "Tiene duplicado",
