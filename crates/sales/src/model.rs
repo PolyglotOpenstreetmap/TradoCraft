@@ -96,6 +96,10 @@ pub struct QuotationLineInput {
     /// already an option line of this line. Not stored: send the resulting lines on later saves.
     #[serde(default)]
     pub add_options: bool,
+    /// Optional requested/promised delivery date for this line (ADR 0107).
+    #[serde(default)]
+    #[schema(required = false)]
+    pub delivery_date: Option<NaiveDate>,
 }
 
 /// Which price of the parent line a percent-of-parent line is computed from.
@@ -307,6 +311,9 @@ pub struct QuotationLine {
     /// The favorite item the line was loaded from; absent when it was not, or the favorite was deleted.
     #[schema(required = false)]
     pub favorite_item_id: Option<Uuid>,
+    /// Optional per-line delivery date (ADR 0107).
+    #[schema(required = false)]
+    pub delivery_date: Option<NaiveDate>,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]

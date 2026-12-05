@@ -267,6 +267,7 @@ pub fn shipping_line(lines: &[QuotationLine], amount: Decimal) -> AppResult<Quot
         customer_remark: String::new(),
         customer_remark_language: None,
         favorite_item_id: None,
+        delivery_date: None,
     })
 }
 

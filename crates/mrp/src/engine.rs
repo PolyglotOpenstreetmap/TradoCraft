@@ -20,6 +20,9 @@ use std::collections::{BTreeMap, HashMap};
 use chrono::{Days, NaiveDate};
 use rust_decimal::Decimal;
 use serde::Serialize;
+use tradocraft_production::operations::planned_minutes;
+use tradocraft_production::schedule::{schedule_backward, Calendar, OpSpec};
+use tradocraft_purchasing::suppliers::SupplierCalendar;
 use uuid::Uuid;
 
 /// What a quantity in a projection is for.
@@ -66,9 +69,20 @@ pub enum Supply {
     Buy {
         supplier_id: Option<Uuid>,
         moq: Decimal,
+        /// Optional index into [`Settings::supplier_calendars`].
+        calendar: Option<usize>,
     },
     /// Built from its bill of materials.
     Make,
+}
+
+/// One routing operation of a manufactured product's active BOM revision.
+#[derive(Debug, Clone)]
+pub struct RoutingOp {
+    pub setup_minutes: i32,
+    pub run_minutes_per_unit: Decimal,
+    /// Index into [`Settings::calendars`].
+    pub calendar: usize,
 }
 
 /// A product to plan.
@@ -86,15 +100,19 @@ pub struct Item {
     pub multiple: Option<Decimal>,
     /// The components of a built product.
     pub bom: Vec<BomUse>,
+    /// The active BOM revision's routing operations in order (empty falls back to `lead_days`).
+    pub routing: Vec<RoutingOp>,
     pub requirements: Vec<Flow>,
     pub receipts: Vec<Flow>,
 }
 
-/// The day the plan starts and the last day that counts.
-#[derive(Debug, Clone, Copy)]
+/// The day the plan starts, the last day that counts, and the work-centre and supplier calendars.
+#[derive(Debug, Clone)]
 pub struct Settings {
     pub today: NaiveDate,
     pub horizon_end: NaiveDate,
+    pub calendars: Vec<Calendar>,
+    pub supplier_calendars: Vec<SupplierCalendar>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -245,7 +263,9 @@ fn plan_item(
     events.entry(s.today).or_default();
 
     let (supplier_id, moq, kind) = match &it.supply {
-        Supply::Buy { supplier_id, moq } => (*supplier_id, *moq, ProposalKind::Purchase),
+        Supply::Buy {
+            supplier_id, moq, ..
+        } => (*supplier_id, *moq, ProposalKind::Purchase),
         Supply::Make => (None, Decimal::ZERO, ProposalKind::Production),
     };
     let mut projected = it.on_hand;
@@ -270,15 +290,14 @@ fn plan_item(
         if quantity <= Decimal::ZERO {
             continue;
         }
-        let order_date = sub_days(date, it.lead_days).max(s.today);
-        let arrival = add_days(order_date, it.lead_days);
+        let (order_date, need_date, late) = schedule_order_date(&it, quantity, date, s);
         out.push(Proposal {
             product_id: it.product_id,
             kind,
             quantity,
-            need_date: date,
+            need_date,
             order_date,
-            late: arrival > date,
+            late,
             supplier_id,
             reason: if projected < Decimal::ZERO {
                 Reason::Demand
@@ -314,6 +333,51 @@ fn plan_item(
     }
 }
 
+/// Computes `(order_date, need_date, late)` for a proposal of `quantity` needed on `need_date`.
+/// Manufactured products with an active routing schedule backward onto work-centre calendars
+/// (ADR 0104); purchased products with a supplier calendar snap to valid order/delivery days
+/// (ADR 0105); everything else offsets by `lead_days` in calendar days.
+fn schedule_order_date(
+    it: &Item,
+    quantity: Decimal,
+    need_date: NaiveDate,
+    s: &Settings,
+) -> (NaiveDate, NaiveDate, bool) {
+    if matches!(it.supply, Supply::Make) && !it.routing.is_empty() {
+        let specs: Option<Vec<OpSpec>> = it
+            .routing
+            .iter()
+            .map(|op| {
+                planned_minutes(op.setup_minutes, op.run_minutes_per_unit, quantity).map(|m| {
+                    OpSpec {
+                        minutes: i64::from(m),
+                        calendar: op.calendar,
+                    }
+                })
+            })
+            .collect();
+        if let Some(specs) = specs
+            && let Ok(placed) = schedule_backward(&specs, &s.calendars, need_date)
+            && let Some(first) = placed.first()
+        {
+            let ideal = first.start;
+            return (ideal.max(s.today), need_date, ideal < s.today);
+        }
+    }
+    if let Supply::Buy {
+        calendar: Some(cal_idx),
+        ..
+    } = it.supply
+        && let Some(cal) = s.supplier_calendars.get(cal_idx)
+    {
+        let (ideal, snapped_need) = cal.schedule_backward(need_date, it.lead_days);
+        return (ideal.max(s.today), snapped_need, ideal < s.today);
+    }
+    let order_date = sub_days(need_date, it.lead_days).max(s.today);
+    let arrival = add_days(order_date, it.lead_days);
+    (order_date, need_date, arrival > need_date)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -332,6 +396,8 @@ mod tests {
         Settings {
             today: d(1),
             horizon_end: d(31),
+            calendars: vec![],
+            supplier_calendars: vec![],
         }
     }
 
@@ -367,6 +433,7 @@ mod tests {
             supply: Supply::Buy {
                 supplier_id: Some(id(900)),
                 moq: Decimal::ZERO,
+                calendar: None,
             },
             on_hand,
             floor: Decimal::ZERO,
@@ -374,6 +441,7 @@ mod tests {
             lead_days: lead,
             multiple: None,
             bom: vec![],
+            routing: vec![],
             requirements: vec![],
             receipts: vec![],
         }
@@ -502,6 +570,7 @@ mod tests {
         p.supply = Supply::Buy {
             supplier_id: None,
             moq: dec!(10),
+            calendar: None,
         };
         p.multiple = Some(dec!(6));
         p.requirements = vec![need(5, dec!(3))];
@@ -672,5 +741,80 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn routing_and_work_centre_calendar_drive_built_order_date() {
+        // 2027-02-01 is Monday. Requirement on Friday 2027-02-12.
+        // Routing: 60 min setup + 120 min/unit. For 5 units = 660 min (> 480 min/day -> 2 working days).
+        let mut s = settings();
+        s.calendars = vec![Calendar::new(vec![], vec![], 1)];
+        let mut p = made(1, dec!(0), 10, vec![]);
+        p.routing = vec![RoutingOp {
+            setup_minutes: 60,
+            run_minutes_per_unit: dec!(120),
+            calendar: 0,
+        }];
+        p.requirements = vec![need(12, dec!(5))];
+
+        let r = plan(vec![p], &s).unwrap();
+        assert_eq!(r.len(), 1);
+        assert_eq!(r[0].need_date, d(12));
+        // 660 min finishes Friday 12 (480 min) and starts Thursday 11 (180 min).
+        assert_eq!(r[0].order_date, d(11));
+        assert!(!r[0].late);
+    }
+
+    #[test]
+    fn routing_respects_weekends_closures_and_marks_late() {
+        // 2027-02-01 is Monday. Closure on 2027-02-05 (Friday).
+        // Need 600 min on Monday 2027-02-08 -> skips Sun 7, Sat 6, closed Fri 5 -> starts Thu 4.
+        let mut s = settings();
+        s.calendars = vec![Calendar::new(vec![], vec![(d(5), d(5))], 1)];
+        let mut p = made(1, dec!(0), 0, vec![]);
+        p.routing = vec![RoutingOp {
+            setup_minutes: 0,
+            run_minutes_per_unit: dec!(600),
+            calendar: 0,
+        }];
+        p.requirements = vec![need(8, dec!(1))];
+        let r = plan(vec![p], &s).unwrap();
+        assert_eq!(r[0].order_date, d(4));
+        assert!(!r[0].late);
+
+        // If needed on Tuesday 2027-02-02 with 1000 min (3 working days), ideal start is before Mon 1 -> clamped & late.
+        let mut p2 = made(2, dec!(0), 0, vec![]);
+        p2.routing = vec![RoutingOp {
+            setup_minutes: 0,
+            run_minutes_per_unit: dec!(1000),
+            calendar: 0,
+        }];
+        p2.requirements = vec![need(2, dec!(1))];
+        let r2 = plan(vec![p2], &s).unwrap();
+        assert_eq!(r2[0].order_date, d(1));
+        assert!(r2[0].late);
+    }
+
+    #[test]
+    fn supplier_calendar_snaps_need_and_order_dates_past_weekends_and_closures() {
+        // 2027-02-01 is Monday. Supplier works Mon-Fri, closed Thu 4..=Fri 5.
+        let mut s = settings();
+        s.supplier_calendars = vec![SupplierCalendar::new(
+            vec![1, 2, 3, 4, 5],
+            vec![(d(4), d(5))],
+        )];
+        let mut p = bought(1, dec!(0), 2);
+        p.supply = Supply::Buy {
+            supplier_id: Some(id(900)),
+            moq: Decimal::ZERO,
+            calendar: Some(0),
+        };
+        // Need Sunday 7 -> snaps to Wed 3; 2 working days earlier -> Mon 1.
+        p.requirements = vec![need(7, dec!(5))];
+        let r = plan(vec![p], &s).unwrap();
+        assert_eq!(r.len(), 1);
+        assert_eq!(r[0].need_date, d(3));
+        assert_eq!(r[0].order_date, d(1));
+        assert!(!r[0].late);
     }
 }

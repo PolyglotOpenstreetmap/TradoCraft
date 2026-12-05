@@ -11,8 +11,12 @@ use tradocraft_core::{audit, new_id, numbering, AppError, AppResult, CurrentUser
 use uuid::Uuid;
 
 use crate::engine::{
-    plan, BomCycle, BomUse, Flow, Item, Peg, PegKind, Proposal, ProposalKind, Reason, Settings,
-    Supply,
+    plan, BomCycle, BomUse, Flow, Item, Peg, PegKind, Proposal, ProposalKind, Reason, RoutingOp,
+    Settings, Supply,
+};
+use tradocraft_production::schedule::Calendar;
+use tradocraft_purchasing::suppliers::{
+    load_calendars as load_supplier_calendars, SupplierCalendar,
 };
 
 /// The longest horizon of a run.
@@ -185,10 +189,11 @@ pub async fn run(
         .unwrap_or(today);
 
     // What customers still wait for: the lines of the confirmed revision of an order that is
-    // being worked on, less what has shipped, due on the promised date or else the order date.
+    // being worked on, less what has shipped, due on the line's delivery date, else the order's
+    // promised date, else the order date (ADR 0107).
     let demand: Vec<OrderDemand> = sqlx::query_as(
         "SELECT o.id AS order_id, o.number, l.product_id,
-                COALESCE(o.promised_date, o.order_date) AS due,
+                COALESCE(l.delivery_date, o.promised_date, o.order_date) AS due,
                 l.quantity - COALESCE(sh.q, 0) AS open_qty
          FROM sales.orders o
          JOIN sales.order_lines l
@@ -291,9 +296,13 @@ pub async fn run(
     .fetch_all(&mut *conn)
     .await?;
     frontier.extend(kept);
+    struct ActiveBom {
+        id: Uuid,
+        uses: Vec<BomUse>,
+    }
     // One query per level of the bills of materials, not one per product.
     let mut seen: HashSet<Uuid> = HashSet::new();
-    let mut infos: Vec<(ProductInfo, Option<Vec<BomUse>>)> = Vec::new();
+    let mut infos: Vec<(ProductInfo, Option<ActiveBom>)> = Vec::new();
     loop {
         let batch: Vec<Uuid> = frontier.drain(..).filter(|p| seen.insert(*p)).collect();
         if batch.is_empty() {
@@ -315,13 +324,12 @@ pub async fn run(
             let bom = if built {
                 tradocraft_engineering::bom::active_bom_lines(&mut *conn, info.id)
                     .await?
-                    .map(|(_, _, lines)| lines)
-                    .filter(|l| !l.is_empty())
+                    .and_then(|(bom_id, _, lines)| (!lines.is_empty()).then_some((bom_id, lines)))
             } else {
                 None
             };
-            let uses = bom.map(|lines| {
-                lines
+            let uses = bom.map(|(id, lines)| {
+                let uses = lines
                     .into_iter()
                     .map(|l| {
                         frontier.push(l.component_product_id);
@@ -331,7 +339,8 @@ pub async fn run(
                             scrap_percent: l.scrap_percent,
                         }
                     })
-                    .collect::<Vec<_>>()
+                    .collect::<Vec<_>>();
+                ActiveBom { id, uses }
             });
             infos.push((info, uses));
         }
@@ -373,10 +382,84 @@ pub async fn run(
     .map(|p| (p.product_id, p))
     .collect();
 
+    // Active BOM routings and their work-centre calendars (ADR 0104), in two batch queries.
+    let bom_ids: Vec<Uuid> = infos
+        .iter()
+        .filter_map(|(_, bom)| bom.as_ref().map(|b| b.id))
+        .collect();
+    #[derive(FromRow)]
+    struct RoutingRow {
+        bom_id: Uuid,
+        work_centre_id: Uuid,
+        setup_minutes: i32,
+        run_minutes_per_unit: Decimal,
+    }
+    let routing_rows: Vec<RoutingRow> = if bom_ids.is_empty() {
+        Vec::new()
+    } else {
+        sqlx::query_as(
+            "SELECT bom_id, work_centre_id, setup_minutes, run_minutes_per_unit
+             FROM production.routing_operations
+             WHERE company_id = $1 AND bom_id = ANY($2)
+             ORDER BY bom_id, position",
+        )
+        .bind(company)
+        .bind(&bom_ids)
+        .fetch_all(&mut *conn)
+        .await?
+    };
+    let wc_ids: Vec<Uuid> = routing_rows
+        .iter()
+        .map(|r| r.work_centre_id)
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    let cal_map = if wc_ids.is_empty() {
+        HashMap::new()
+    } else {
+        tradocraft_production::work_centres::load_calendars(&mut *conn, company, &wc_ids, today)
+            .await?
+    };
+    let mut calendars: Vec<Calendar> = Vec::new();
+    let mut cal_idx: HashMap<Uuid, usize> = HashMap::new();
+    for (wc_id, cal) in cal_map {
+        cal_idx.insert(wc_id, calendars.len());
+        calendars.push(cal);
+    }
+    let mut routings: HashMap<Uuid, Vec<RoutingOp>> = HashMap::new();
+    for r in routing_rows {
+        if let Some(&calendar) = cal_idx.get(&r.work_centre_id) {
+            routings.entry(r.bom_id).or_default().push(RoutingOp {
+                setup_minutes: r.setup_minutes,
+                run_minutes_per_unit: r.run_minutes_per_unit,
+                calendar,
+            });
+        }
+    }
+
+    let supplier_ids: Vec<Uuid> = preferred
+        .values()
+        .map(|p| p.supplier_id)
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    let sup_cal_map = load_supplier_calendars(&mut *conn, company, &supplier_ids, today).await?;
+    let mut supplier_calendars: Vec<SupplierCalendar> = Vec::new();
+    let mut sup_cal_idx: HashMap<Uuid, usize> = HashMap::new();
+    for (sup_id, cal) in sup_cal_map {
+        sup_cal_idx.insert(sup_id, supplier_calendars.len());
+        supplier_calendars.push(cal);
+    }
+
     let mut items: Vec<Item> = Vec::with_capacity(infos.len());
-    for (info, uses) in infos {
-        let (supply, lead) = match uses {
-            Some(_) => (Supply::Make, info.lead_time_days.unwrap_or(0)),
+    for (info, bom) in infos {
+        let (supply, lead, uses, routing) = match bom {
+            Some(bom) => (
+                Supply::Make,
+                info.lead_time_days.unwrap_or(0),
+                bom.uses,
+                routings.remove(&bom.id).unwrap_or_default(),
+            ),
             None => {
                 let preferred = preferred.get(&info.id);
                 // The supplier's lead time wins when it has one; else the product's.
@@ -389,8 +472,11 @@ pub async fn run(
                     Supply::Buy {
                         supplier_id: preferred.map(|p| p.supplier_id),
                         moq: preferred.map(|p| p.moq).unwrap_or(Decimal::ZERO),
+                        calendar: preferred.and_then(|p| sup_cal_idx.get(&p.supplier_id).copied()),
                     },
                     lead,
+                    Vec::new(),
+                    Vec::new(),
                 )
             }
         };
@@ -407,13 +493,23 @@ pub async fn run(
             reorder_max: info.reorder_max,
             lead_days: i64::from(lead.max(0)),
             multiple: info.order_multiple,
-            bom: uses.unwrap_or_default(),
+            bom: uses,
+            routing,
             requirements: requirements.remove(&info.id).unwrap_or_default(),
             receipts: incoming.remove(&info.id).unwrap_or_default(),
         });
     }
 
-    let proposals = plan(items, &Settings { today, horizon_end }).map_err(|BomCycle| {
+    let proposals = plan(
+        items,
+        &Settings {
+            today,
+            horizon_end,
+            calendars,
+            supplier_calendars,
+        },
+    )
+    .map_err(|BomCycle| {
         AppError::Validation(
             "the bills of materials call each other; planning is not possible".into(),
         )

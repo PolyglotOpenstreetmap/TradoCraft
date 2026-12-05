@@ -100,7 +100,7 @@ pub(crate) async fn load_operations(
 
 /// Minutes an operation takes for a quantity: setup plus run time per unit times the quantity,
 /// rounded up. `None` when that does not fit the column (a typo in the routing, not a real job).
-pub(crate) fn planned_minutes(
+pub fn planned_minutes(
     setup_minutes: i32,
     run_minutes_per_unit: Decimal,
     quantity: Decimal,

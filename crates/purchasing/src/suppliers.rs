@@ -1,10 +1,12 @@
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection};
 use tradocraft_core::vat_check::{Assessment, VatDuplicate};
 use tradocraft_core::{audit, new_id, search, vat, AppError, AppResult, CurrentUser};
 use utoipa::ToSchema;
 use uuid::Uuid;
+
+const DEFAULT_ORDER_WEEKDAYS: [i16; 5] = [1, 2, 3, 4, 5];
 
 /// A supplier of the company.
 #[derive(Debug, Clone, Serialize, FromRow, ToSchema)]
@@ -22,6 +24,8 @@ pub struct Supplier {
     pub tax_id: String,
     pub active: bool,
     pub notes: String,
+    /// ISO weekdays (1 = Monday .. 7 = Sunday) on which orders can be placed.
+    pub order_weekdays: Vec<i16>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -39,6 +43,7 @@ pub struct NewSupplierInput {
     pub payment_terms_days: Option<i32>,
     pub tax_id: Option<String>,
     pub notes: Option<String>,
+    pub order_weekdays: Option<Vec<i16>>,
 }
 
 /// Partial supplier update; omitted fields keep their value.
@@ -55,6 +60,27 @@ pub struct UpdateSupplierInput {
     pub tax_id: Option<String>,
     pub active: Option<bool>,
     pub notes: Option<String>,
+    pub order_weekdays: Option<Vec<i16>>,
+}
+
+/// Validates and normalizes ISO weekdays (1..=7), sorted and deduplicated.
+pub fn normalize_order_weekdays(days: &[i16]) -> AppResult<Vec<i16>> {
+    let mut out: Vec<i16> = days.to_vec();
+    for &d in &out {
+        if !(1..=7).contains(&d) {
+            return Err(AppError::Validation(
+                "order weekdays must be between 1 (Monday) and 7 (Sunday)".into(),
+            ));
+        }
+    }
+    out.sort_unstable();
+    out.dedup();
+    if out.is_empty() {
+        return Err(AppError::Validation(
+            "at least one order weekday is required".into(),
+        ));
+    }
+    Ok(out)
 }
 
 /// Normalizes a currency code to upper case and requires exactly 3 ASCII letters.
@@ -72,7 +98,7 @@ pub fn normalize_currency(raw: &str) -> AppResult<String> {
 pub async fn load(conn: &mut PgConnection, company_id: Uuid, id: Uuid) -> AppResult<Supplier> {
     sqlx::query_as::<_, Supplier>(
         "SELECT id, company_id, name, code, country, currency, email, phone, contact_person,
-                payment_terms_days, tax_id, active, notes, created_at, updated_at
+                payment_terms_days, tax_id, active, notes, order_weekdays, created_at, updated_at
          FROM purchasing.suppliers
          WHERE company_id = $1 AND id = $2",
     )
@@ -100,7 +126,7 @@ pub async fn list(
     );
     sqlx::query_as::<_, Supplier>(sqlx::AssertSqlSafe(format!(
         "SELECT id, company_id, name, code, country, currency, email, phone, contact_person,
-                payment_terms_days, tax_id, active, notes, created_at, updated_at
+                payment_terms_days, tax_id, active, notes, order_weekdays, created_at, updated_at
          FROM purchasing.suppliers
          WHERE company_id = $1 AND ($2 = false OR active = true) AND {filter}
          ORDER BY name ASC"
@@ -135,16 +161,20 @@ pub async fn create(
     if let Some(m) = vat::problem(&tax_id, Some(&country)) {
         return Err(AppError::Validation(m));
     }
+    let order_weekdays = match input.order_weekdays.as_deref() {
+        Some(days) => normalize_order_weekdays(days)?,
+        None => DEFAULT_ORDER_WEEKDAYS.to_vec(),
+    };
     let id = new_id();
 
     let res = sqlx::query_as::<_, Supplier>(
         "INSERT INTO purchasing.suppliers (
             id, company_id, name, code, country, currency, email, phone, contact_person,
-            payment_terms_days, tax_id, active, notes, created_at, updated_at
+            payment_terms_days, tax_id, active, notes, order_weekdays, created_at, updated_at
          )
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, true, $12, now(), now())
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, true, $12, $13, now(), now())
          RETURNING id, company_id, name, code, country, currency, email, phone, contact_person,
-                   payment_terms_days, tax_id, active, notes, created_at, updated_at",
+                   payment_terms_days, tax_id, active, notes, order_weekdays, created_at, updated_at",
     )
     .bind(id)
     .bind(user.company_id)
@@ -158,6 +188,7 @@ pub async fn create(
     .bind(input.payment_terms_days.unwrap_or(30))
     .bind(&tax_id)
     .bind(input.notes.unwrap_or_default().trim())
+    .bind(&order_weekdays)
     .fetch_one(&mut *conn)
     .await;
 
@@ -252,15 +283,19 @@ pub async fn update(
         .notes
         .map(|n| n.trim().to_string())
         .unwrap_or(current.notes);
+    let order_weekdays = match input.order_weekdays.as_deref() {
+        Some(days) => normalize_order_weekdays(days)?,
+        None => current.order_weekdays,
+    };
 
     let res = sqlx::query_as::<_, Supplier>(
         "UPDATE purchasing.suppliers
          SET name = $3, code = $4, country = $5, currency = $6, email = $7, phone = $8,
              contact_person = $9, payment_terms_days = $10, tax_id = $11, active = $12,
-             notes = $13, updated_at = now()
+             notes = $13, order_weekdays = $14, updated_at = now()
          WHERE company_id = $1 AND id = $2
          RETURNING id, company_id, name, code, country, currency, email, phone, contact_person,
-                   payment_terms_days, tax_id, active, notes, created_at, updated_at",
+                   payment_terms_days, tax_id, active, notes, order_weekdays, created_at, updated_at",
     )
     .bind(user.company_id)
     .bind(id)
@@ -275,6 +310,7 @@ pub async fn update(
     .bind(&tax_id)
     .bind(active)
     .bind(&notes)
+    .bind(&order_weekdays)
     .fetch_one(&mut *conn)
     .await;
 
@@ -302,7 +338,8 @@ pub async fn update(
         )
         .field("tax_id", &before.tax_id, &tax_id)
         .field("active", &before.active, &active)
-        .field("notes", &before.notes, &notes);
+        .field("notes", &before.notes, &notes)
+        .field("order_weekdays", &before.order_weekdays, &order_weekdays);
     audit::record(
         conn,
         user,
@@ -359,4 +396,282 @@ pub async fn names_by_id(
     .fetch_all(conn)
     .await
     .map_err(Into::into)
+}
+
+/// A closure period during which a supplier cannot accept or ship orders (ADR 0105).
+#[derive(Debug, Clone, Serialize, FromRow, ToSchema)]
+pub struct SupplierClosure {
+    pub id: Uuid,
+    pub company_id: Uuid,
+    pub supplier_id: Uuid,
+    pub starts_on: NaiveDate,
+    pub ends_on: NaiveDate,
+    pub reason: String,
+    pub created_at: DateTime<Utc>,
+}
+
+/// Payload to add a closure range to a supplier.
+#[derive(Debug, Clone, Deserialize, ToSchema)]
+pub struct NewSupplierClosureInput {
+    pub starts_on: NaiveDate,
+    pub ends_on: NaiveDate,
+    pub reason: Option<String>,
+}
+
+/// Lists closures of a supplier for the company, newest first.
+pub async fn list_closures(
+    conn: &mut PgConnection,
+    company_id: Uuid,
+    supplier_id: Uuid,
+) -> AppResult<Vec<SupplierClosure>> {
+    let _ = load(conn, company_id, supplier_id).await?;
+    sqlx::query_as::<_, SupplierClosure>(
+        "SELECT id, company_id, supplier_id, starts_on, ends_on, reason, created_at
+         FROM purchasing.supplier_closures
+         WHERE company_id = $1 AND supplier_id = $2
+         ORDER BY starts_on DESC, id DESC",
+    )
+    .bind(company_id)
+    .bind(supplier_id)
+    .fetch_all(conn)
+    .await
+    .map_err(Into::into)
+}
+
+/// Adds a closure range to a supplier and records an audit event.
+pub async fn add_closure(
+    conn: &mut PgConnection,
+    user: &CurrentUser,
+    supplier_id: Uuid,
+    input: NewSupplierClosureInput,
+) -> AppResult<SupplierClosure> {
+    if input.ends_on < input.starts_on {
+        return Err(AppError::Validation(
+            "closure end date cannot be before start date".into(),
+        ));
+    }
+    let _ = load(conn, user.company_id, supplier_id).await?;
+    let id = new_id();
+    let reason = input.reason.unwrap_or_default().trim().to_string();
+    let row = sqlx::query_as::<_, SupplierClosure>(
+        "INSERT INTO purchasing.supplier_closures
+            (id, company_id, supplier_id, starts_on, ends_on, reason)
+         VALUES ($1, $2, $3, $4, $5, $6)
+         RETURNING id, company_id, supplier_id, starts_on, ends_on, reason, created_at",
+    )
+    .bind(id)
+    .bind(user.company_id)
+    .bind(supplier_id)
+    .bind(input.starts_on)
+    .bind(input.ends_on)
+    .bind(&reason)
+    .fetch_one(&mut *conn)
+    .await?;
+
+    audit::record(
+        conn,
+        user,
+        "supplier",
+        supplier_id,
+        "closure_added",
+        serde_json::json!({
+            "closure_id": id,
+            "starts_on": input.starts_on,
+            "ends_on": input.ends_on,
+            "reason": reason,
+        }),
+    )
+    .await?;
+
+    Ok(row)
+}
+
+/// Removes a closure range from a supplier and records an audit event.
+pub async fn delete_closure(
+    conn: &mut PgConnection,
+    user: &CurrentUser,
+    supplier_id: Uuid,
+    closure_id: Uuid,
+) -> AppResult<()> {
+    let deleted = sqlx::query_scalar::<_, Uuid>(
+        "DELETE FROM purchasing.supplier_closures
+         WHERE company_id = $1 AND supplier_id = $2 AND id = $3
+         RETURNING id",
+    )
+    .bind(user.company_id)
+    .bind(supplier_id)
+    .bind(closure_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    if deleted.is_none() {
+        return Err(AppError::NotFound("supplier closure"));
+    }
+
+    audit::record(
+        conn,
+        user,
+        "supplier",
+        supplier_id,
+        "closure_removed",
+        serde_json::json!({ "closure_id": closure_id }),
+    )
+    .await?;
+
+    Ok(())
+}
+
+/// Pure calendar for a supplier: valid order weekdays (1..=7) and inclusive closure ranges.
+#[derive(Debug, Clone)]
+pub struct SupplierCalendar {
+    order_weekdays: Vec<i16>,
+    closures: Vec<(NaiveDate, NaiveDate)>,
+}
+
+const MAX_CALENDAR_WALK: i64 = 730;
+
+impl SupplierCalendar {
+    /// Empty `order_weekdays` defaults to Monday–Friday (`1..=5`).
+    pub fn new(order_weekdays: Vec<i16>, closures: Vec<(NaiveDate, NaiveDate)>) -> Self {
+        Self {
+            order_weekdays: if order_weekdays.is_empty() {
+                DEFAULT_ORDER_WEEKDAYS.to_vec()
+            } else {
+                order_weekdays
+            },
+            closures,
+        }
+    }
+
+    /// Whether a closure covers `day`.
+    pub fn is_closed(&self, day: NaiveDate) -> bool {
+        self.closures
+            .iter()
+            .any(|(from, to)| *from <= day && day <= *to)
+    }
+
+    /// Whether `day` is an open order/working weekday for the supplier.
+    pub fn is_working_day(&self, day: NaiveDate) -> bool {
+        if self.is_closed(day) {
+            return false;
+        }
+        let weekday = day.weekday().number_from_monday() as i16;
+        self.order_weekdays.contains(&weekday)
+    }
+
+    /// Snaps `day` backwards to the nearest working day on or before `day`.
+    pub fn snap_backward(&self, day: NaiveDate) -> NaiveDate {
+        let mut cur = day;
+        for _ in 0..MAX_CALENDAR_WALK {
+            if self.is_working_day(cur) {
+                return cur;
+            }
+            match cur.pred_opt() {
+                Some(prev) => cur = prev,
+                None => break,
+            }
+        }
+        day
+    }
+
+    /// Computes `(order_date, snapped_need_date)` by snapping `need_date` backwards onto a working
+    /// day and subtracting `lead_days` working days.
+    pub fn schedule_backward(
+        &self,
+        need_date: NaiveDate,
+        lead_days: i64,
+    ) -> (NaiveDate, NaiveDate) {
+        let delivery = self.snap_backward(need_date);
+        let mut cur = delivery;
+        let mut left = lead_days.max(0);
+        for _ in 0..MAX_CALENDAR_WALK {
+            if left == 0 {
+                return (cur, delivery);
+            }
+            let Some(prev) = cur.pred_opt() else {
+                break;
+            };
+            cur = prev;
+            if self.is_working_day(cur) {
+                left -= 1;
+            }
+        }
+        (cur, delivery)
+    }
+}
+
+/// Loads [`SupplierCalendar`]s for the given suppliers, including closures ending on or after
+/// `from`. Unknown or foreign supplier ids are absent from the returned map.
+pub async fn load_calendars(
+    conn: &mut PgConnection,
+    company_id: Uuid,
+    supplier_ids: &[Uuid],
+    from: NaiveDate,
+) -> AppResult<std::collections::HashMap<Uuid, SupplierCalendar>> {
+    if supplier_ids.is_empty() {
+        return Ok(std::collections::HashMap::new());
+    }
+    let rows: Vec<(Uuid, Vec<i16>)> = sqlx::query_as(
+        "SELECT id, order_weekdays FROM purchasing.suppliers
+         WHERE company_id = $1 AND id = ANY($2)",
+    )
+    .bind(company_id)
+    .bind(supplier_ids)
+    .fetch_all(&mut *conn)
+    .await?;
+    let found: Vec<Uuid> = rows.iter().map(|(id, _)| *id).collect();
+    let closures: Vec<(Uuid, NaiveDate, NaiveDate)> = if found.is_empty() {
+        Vec::new()
+    } else {
+        sqlx::query_as(
+            "SELECT supplier_id, starts_on, ends_on
+             FROM purchasing.supplier_closures
+             WHERE company_id = $1 AND supplier_id = ANY($2) AND ends_on >= $3",
+        )
+        .bind(company_id)
+        .bind(&found)
+        .bind(from)
+        .fetch_all(conn)
+        .await?
+    };
+    Ok(rows
+        .into_iter()
+        .map(|(id, weekdays)| {
+            let own = closures
+                .iter()
+                .filter(|(s, ..)| *s == id)
+                .map(|(_, f, t)| (*f, *t))
+                .collect();
+            (id, SupplierCalendar::new(weekdays, own))
+        })
+        .collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn d(y: i32, m: u32, day: u32) -> NaiveDate {
+        NaiveDate::from_ymd_opt(y, m, day).unwrap()
+    }
+
+    #[test]
+    fn supplier_calendar_snaps_and_subtracts_working_days() {
+        // 2027-02-01 is Monday.
+        let cal = SupplierCalendar::new(vec![1, 2, 3, 4, 5], vec![(d(2027, 2, 4), d(2027, 2, 5))]);
+        // Need date Sunday 2027-02-07 -> snaps past Sat 6, closed Fri 5, closed Thu 4 -> Wed 3.
+        assert_eq!(cal.snap_backward(d(2027, 2, 7)), d(2027, 2, 3));
+        // Subtract 2 working days from Wed 3 -> Tue 2, Mon 1.
+        assert_eq!(
+            cal.schedule_backward(d(2027, 2, 7), 2),
+            (d(2027, 2, 1), d(2027, 2, 3))
+        );
+    }
+
+    #[test]
+    fn normalize_order_weekdays_validates_and_sorts() {
+        assert_eq!(normalize_order_weekdays(&[5, 1, 5]).unwrap(), vec![1, 5]);
+        assert!(normalize_order_weekdays(&[]).is_err());
+        assert!(normalize_order_weekdays(&[0, 1]).is_err());
+        assert!(normalize_order_weekdays(&[8]).is_err());
+    }
 }

@@ -16,7 +16,9 @@ use crate::orders::{
 };
 use crate::receipts::{self, GoodsReceiptDetail, GoodsReceiptSummary, ReceiveGoodsInput};
 use crate::supplier_products::{self, SetSupplierProductInput, SupplierProduct};
-use crate::suppliers::{self, NewSupplierInput, Supplier, UpdateSupplierInput};
+use crate::suppliers::{
+    self, NewSupplierClosureInput, NewSupplierInput, Supplier, SupplierClosure, UpdateSupplierInput,
+};
 
 type ErrorBody = tradocraft_core::error::ErrorBody;
 
@@ -177,6 +179,86 @@ async fn update_supplier(
     let s = suppliers::update(&mut tx, &user, id, input).await?;
     tx.commit().await?;
     Ok(Json(s))
+}
+
+// ---------------- Supplier Closures ----------------
+
+#[utoipa::path(
+    get,
+    path = "/suppliers/{id}/closures",
+    tag = "purchasing",
+    params(("id" = Uuid, Path, description = "Supplier ID")),
+    responses(
+        (status = 200, body = Vec<SupplierClosure>),
+        (status = 401, body = ErrorBody),
+        (status = 403, body = ErrorBody),
+        (status = 404, body = ErrorBody)
+    )
+)]
+async fn list_supplier_closures(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path(id): Path<Uuid>,
+) -> AppResult<Json<Vec<SupplierClosure>>> {
+    user.require(Permission::PurchasingRead)?;
+    let mut conn = state.db.acquire().await?;
+    let list = suppliers::list_closures(&mut conn, user.company_id, id).await?;
+    Ok(Json(list))
+}
+
+#[utoipa::path(
+    post,
+    path = "/suppliers/{id}/closures",
+    tag = "purchasing",
+    params(("id" = Uuid, Path, description = "Supplier ID")),
+    request_body = NewSupplierClosureInput,
+    responses(
+        (status = 201, body = SupplierClosure),
+        (status = 400, body = ErrorBody),
+        (status = 401, body = ErrorBody),
+        (status = 403, body = ErrorBody),
+        (status = 404, body = ErrorBody),
+        (status = 422, body = ErrorBody)
+    )
+)]
+async fn add_supplier_closure(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path(id): Path<Uuid>,
+    Json(input): Json<NewSupplierClosureInput>,
+) -> AppResult<(StatusCode, Json<SupplierClosure>)> {
+    user.require(Permission::PurchasingWrite)?;
+    let mut tx = state.db.begin().await?;
+    let row = suppliers::add_closure(&mut tx, &user, id, input).await?;
+    tx.commit().await?;
+    Ok((StatusCode::CREATED, Json(row)))
+}
+
+#[utoipa::path(
+    delete,
+    path = "/suppliers/{id}/closures/{closure_id}",
+    tag = "purchasing",
+    params(
+        ("id" = Uuid, Path, description = "Supplier ID"),
+        ("closure_id" = Uuid, Path, description = "Closure ID")
+    ),
+    responses(
+        (status = 204),
+        (status = 401, body = ErrorBody),
+        (status = 403, body = ErrorBody),
+        (status = 404, body = ErrorBody)
+    )
+)]
+async fn delete_supplier_closure(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path((id, closure_id)): Path<(Uuid, Uuid)>,
+) -> AppResult<StatusCode> {
+    user.require(Permission::PurchasingWrite)?;
+    let mut tx = state.db.begin().await?;
+    suppliers::delete_closure(&mut tx, &user, id, closure_id).await?;
+    tx.commit().await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 // ---------------- Supplier Products (Price Lists) ----------------
@@ -548,6 +630,8 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(check_supplier_vat))
         .routes(routes!(list_suppliers, create_supplier))
         .routes(routes!(get_supplier, update_supplier))
+        .routes(routes!(list_supplier_closures, add_supplier_closure))
+        .routes(routes!(delete_supplier_closure))
         .routes(routes!(list_supplier_products))
         .routes(routes!(set_supplier_product, delete_supplier_product))
         .routes(routes!(list_product_suppliers))

@@ -177,6 +177,60 @@ pub fn schedule_forward(
     Ok(out)
 }
 
+/// Places the operations in reverse order so the last one finishes on or before `end`. An
+/// operation with no minutes sits on the day the following one starts.
+pub fn schedule_backward(
+    ops: &[OpSpec],
+    calendars: &[Calendar],
+    end: NaiveDate,
+) -> Result<Vec<Placement>, NoWorkingTime> {
+    let mut out = Vec::with_capacity(ops.len());
+    // The day work finishes on, and the minutes from the end of it that are already taken.
+    let mut cursor = end;
+    let mut used = 0_i64;
+    for (i, op) in ops.iter().enumerate().rev() {
+        if op.minutes <= 0 {
+            out.push(Placement {
+                start: cursor,
+                end: cursor,
+            });
+            continue;
+        }
+        let cal = &calendars[op.calendar];
+        let mut remaining = op.minutes;
+        let mut day = cursor;
+        let mut taken = used;
+        let mut last_day = None;
+        let mut walked = 0_i64;
+        loop {
+            let available = cal.minutes_on(day) - taken;
+            if available > 0 {
+                last_day.get_or_insert(day);
+                let part = remaining.min(available);
+                remaining -= part;
+                taken += part;
+                if remaining == 0 {
+                    break;
+                }
+            }
+            walked += 1;
+            if walked > MAX_DAYS {
+                return Err(NoWorkingTime { op: i });
+            }
+            day = day.pred_opt().ok_or(NoWorkingTime { op: i })?;
+            taken = 0;
+        }
+        out.push(Placement {
+            start: day,
+            end: last_day.expect("an operation with minutes works at least one day"),
+        });
+        cursor = day;
+        used = taken;
+    }
+    out.reverse();
+    Ok(out)
+}
+
 /// Spreads `minutes` over the working days of `[start, end]` in proportion to each day's
 /// available minutes, so the parts add up to exactly `minutes` (largest remainder, earlier day
 /// first on ties). A range with no working day puts everything on `start`.
@@ -481,5 +535,47 @@ mod tests {
             vec![(mon(), 30)]
         );
         assert!(spread_load(0, mon(), mon(), &std_cal()).is_empty());
+    }
+
+    #[test]
+    fn backward_scheduling_skips_weekends_and_closures() {
+        // Need date is Monday 2027-02-01; 600 min (> 480 min/day) must start on Friday 2027-01-29.
+        let p = schedule_backward(&[op(600)], &[std_cal()], mon()).unwrap();
+        assert_eq!(
+            p,
+            vec![Placement {
+                start: d(2027, 1, 29),
+                end: mon(),
+            }]
+        );
+
+        // Two sequential operations sharing a day: 200 min + 200 min on Monday.
+        let p = schedule_backward(&[op(200), op(200)], &[std_cal()], mon()).unwrap();
+        assert_eq!(
+            p,
+            vec![
+                Placement {
+                    start: mon(),
+                    end: mon(),
+                },
+                Placement {
+                    start: mon(),
+                    end: mon(),
+                },
+            ]
+        );
+
+        // Closure on Monday pushes finish to Friday 2027-01-29.
+        let cal = Calendar::new(vec![], vec![(mon(), mon())], 1);
+        let p = schedule_backward(&[op(60)], &[cal], mon()).unwrap();
+        assert_eq!(
+            p,
+            vec![Placement {
+                start: d(2027, 1, 29),
+                end: d(2027, 1, 29),
+            }]
+        );
+
+        assert_eq!(schedule_backward(&[], &[], mon()).unwrap(), vec![]);
     }
 }
