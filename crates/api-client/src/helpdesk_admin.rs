@@ -187,6 +187,8 @@ pub struct RuleConditions {
     #[serde(default)]
     pub customer_languages: Vec<String>,
     #[serde(default)]
+    pub link_relations: Vec<String>,
+    #[serde(default)]
     pub owner: Option<String>,
     #[serde(default)]
     pub priorities: Vec<String>,

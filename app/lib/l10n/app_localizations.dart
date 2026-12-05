@@ -4520,6 +4520,48 @@ abstract class AppLocalizations {
   /// **'A ticket is updated by staff'**
   String get ruleTriggerUpdated;
 
+  /// No description provided for @ruleTriggerLinked.
+  ///
+  /// In en, this message translates to:
+  /// **'A ticket is linked'**
+  String get ruleTriggerLinked;
+
+  /// No description provided for @ruleLinkRelations.
+  ///
+  /// In en, this message translates to:
+  /// **'Link relation'**
+  String get ruleLinkRelations;
+
+  /// No description provided for @ruleLinkChild.
+  ///
+  /// In en, this message translates to:
+  /// **'Has child in bundle'**
+  String get ruleLinkChild;
+
+  /// No description provided for @ruleLinkParent.
+  ///
+  /// In en, this message translates to:
+  /// **'In a bundle'**
+  String get ruleLinkParent;
+
+  /// No description provided for @ruleLinkRelated.
+  ///
+  /// In en, this message translates to:
+  /// **'Related'**
+  String get ruleLinkRelated;
+
+  /// No description provided for @ruleLinkDuplicateOf.
+  ///
+  /// In en, this message translates to:
+  /// **'Duplicate of'**
+  String get ruleLinkDuplicateOf;
+
+  /// No description provided for @ruleLinkDuplicatedBy.
+  ///
+  /// In en, this message translates to:
+  /// **'Has duplicate'**
+  String get ruleLinkDuplicatedBy;
+
   /// No description provided for @salesperson.
   ///
   /// In en, this message translates to:

@@ -2425,6 +2425,27 @@ class AppLocalizationsNl extends AppLocalizations {
       'Een ticket wordt door een medewerker gewijzigd';
 
   @override
+  String get ruleTriggerLinked => 'Een ticket wordt gekoppeld';
+
+  @override
+  String get ruleLinkRelations => 'Koppelingsrelatie';
+
+  @override
+  String get ruleLinkChild => 'Heeft kind in bundel';
+
+  @override
+  String get ruleLinkParent => 'In een bundel';
+
+  @override
+  String get ruleLinkRelated => 'Gerelateerd';
+
+  @override
+  String get ruleLinkDuplicateOf => 'Duplicaat van';
+
+  @override
+  String get ruleLinkDuplicatedBy => 'Heeft duplicaat';
+
+  @override
   String get salesperson => 'Verkoper';
 
   @override

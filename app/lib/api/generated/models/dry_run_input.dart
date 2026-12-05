@@ -18,7 +18,7 @@ class DryRunInput {
   @JsonKey(name: 'ticket_id')
   final String ticketId;
 
-  /// created | updated | customer_replied
+  /// created | updated | customer_replied | linked
   final String trigger;
 
   Map<String, Object?> toJson() => _$DryRunInputToJson(this);

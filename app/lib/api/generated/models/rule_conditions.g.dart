@@ -18,6 +18,9 @@ RuleConditions _$RuleConditionsFromJson(Map<String, dynamic> json) =>
       customerLanguages: (json['customer_languages'] as List<dynamic>?)
           ?.map((e) => e as String)
           .toList(),
+      linkRelations: (json['link_relations'] as List<dynamic>?)
+          ?.map((e) => e as String)
+          .toList(),
       owner: json['owner'] as String?,
       priorities: (json['priorities'] as List<dynamic>?)
           ?.map((e) => e as String)
@@ -40,6 +43,7 @@ Map<String, dynamic> _$RuleConditionsToJson(RuleConditions instance) =>
       'channels': ?instance.channels,
       'customer_id': ?instance.customerId,
       'customer_languages': ?instance.customerLanguages,
+      'link_relations': ?instance.linkRelations,
       'owner': ?instance.owner,
       'priorities': ?instance.priorities,
       'sender_domain': ?instance.senderDomain,

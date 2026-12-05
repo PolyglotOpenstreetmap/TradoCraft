@@ -25,7 +25,14 @@ use crate::tickets::{CATEGORIES, PRIORITIES, STATUSES};
 
 type ErrorBody = tradocraft_core::error::ErrorBody;
 
-pub const TRIGGERS: [&str; 3] = ["created", "updated", "customer_replied"];
+pub const TRIGGERS: [&str; 4] = ["created", "updated", "customer_replied", "linked"];
+pub const LINK_RELATIONS: [&str; 5] = [
+    "child",
+    "parent",
+    "related",
+    "duplicate_of",
+    "duplicated_by",
+];
 pub const CHANNELS: [&str; 5] = ["email", "portal", "phone", "manual", "internal"];
 pub const ACTION_KINDS: [&str; 8] = [
     "set_owner",
@@ -70,6 +77,9 @@ pub struct RuleConditions {
     pub team_id: Option<Uuid>,
     /// `empty` (nobody owns the ticket) or `set` (somebody does).
     pub owner: Option<String>,
+    /// Ticket must have at least one active link with one of these relations.
+    #[serde(default)]
+    pub link_relations: Vec<String>,
 }
 
 /// One change a rule makes. `kind` decides which of the other fields is used:
@@ -114,7 +124,7 @@ pub struct Rule {
     pub active: bool,
     /// Rules run in this order.
     pub position: i32,
-    /// created | updated | customer_replied
+    /// created | updated | customer_replied | linked
     pub trigger: String,
     pub conditions: RuleConditions,
     pub actions: Vec<RuleAction>,
@@ -162,6 +172,7 @@ pub struct Facts {
     pub owner_user_id: Option<Uuid>,
     pub internal: bool,
     pub language: String,
+    pub link_relations: Vec<String>,
 }
 
 /// A change a rule made (or, in a dry run, would make).
@@ -229,6 +240,10 @@ pub fn matches(c: &RuleConditions, f: &Facts) -> bool {
             Some("set") => f.owner_user_id.is_some(),
             _ => true,
         }
+        && (c.link_relations.is_empty()
+            || c.link_relations
+                .iter()
+                .any(|r| f.link_relations.iter().any(|x| x == r)))
 }
 
 /// Applies one action to the facts. Returns the change, or `None` when the ticket already looks
@@ -437,6 +452,22 @@ async fn load_facts(
         "SELECT tag FROM helpdesk.ticket_tags WHERE ticket_id = $1 ORDER BY tag",
     )
     .bind(ticket_id)
+    .fetch_all(&mut *conn)
+    .await?;
+    let link_relations: Vec<String> = sqlx::query_scalar(
+        "SELECT DISTINCT CASE
+            WHEN kind = 'bundle' AND source_id = $1 THEN 'child'
+            WHEN kind = 'bundle' AND target_id = $1 THEN 'parent'
+            WHEN kind = 'duplicate' AND source_id = $1 THEN 'duplicate_of'
+            WHEN kind = 'duplicate' AND target_id = $1 THEN 'duplicated_by'
+            ELSE 'related'
+         END
+         FROM helpdesk.ticket_links
+         WHERE company_id = $2 AND (source_id = $1 OR target_id = $1)
+         ORDER BY 1",
+    )
+    .bind(ticket_id)
+    .bind(company_id)
     .fetch_all(conn)
     .await?;
     Ok(Facts {
@@ -453,6 +484,7 @@ async fn load_facts(
         owner_user_id: r.owner_user_id,
         internal: r.internal,
         language: r.language,
+        link_relations,
     })
 }
 
@@ -703,6 +735,7 @@ async fn validate(
         }
     }
     check_list("channels", &c.channels, &CHANNELS)?;
+    check_list("link_relations", &c.link_relations, &LINK_RELATIONS)?;
     if c.owner
         .as_deref()
         .is_some_and(|o| !matches!(o, "empty" | "set"))
@@ -984,7 +1017,7 @@ async fn reorder(
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct DryRunInput {
     pub ticket_id: Uuid,
-    /// created | updated | customer_replied
+    /// created | updated | customer_replied | linked
     pub trigger: String,
 }
 
@@ -1057,7 +1090,35 @@ mod tests {
             owner_user_id: None,
             internal: false,
             language: "nl".into(),
+            link_relations: Vec::new(),
         }
+    }
+
+    #[test]
+    fn link_relations_condition_matches_linked_trigger() {
+        let mut f = facts();
+        let c = RuleConditions {
+            link_relations: vec!["parent".into(), "duplicate_of".into()],
+            ..Default::default()
+        };
+        assert!(!matches(&c, &f));
+        f.link_relations = vec!["related".into()];
+        assert!(!matches(&c, &f));
+        f.link_relations.push("parent".into());
+        assert!(matches(&c, &f));
+        assert!(matches(&RuleConditions::default(), &f));
+
+        let r = rule("On parent link", 1, c, vec![act("add_tag")]);
+        let (outcomes, _) = evaluate(
+            &[Rule {
+                trigger: "linked".into(),
+                ..r
+            }],
+            "linked",
+            &f,
+        );
+        assert_eq!(outcomes.len(), 1);
+        assert_eq!(outcomes[0].result, "matched");
     }
 
     #[test]

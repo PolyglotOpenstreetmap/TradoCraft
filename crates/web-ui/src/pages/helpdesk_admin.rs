@@ -1139,6 +1139,7 @@ pub fn HelpdeskAutomationPage() -> impl IntoView {
                                 <option value="created">"Ticket created"</option>
                                 <option value="updated">"Ticket updated"</option>
                                 <option value="customer_replied">"Reply received"</option>
+                                <option value="linked">"Ticket linked"</option>
                             </select></label>
                         <label class="tc-field"><span>"Action kind"</span>
                             <input class="tc-input" data-target="auto-action-kind" prop:value=move || action_kind.get()
@@ -1166,6 +1167,7 @@ pub fn HelpdeskAutomationPage() -> impl IntoView {
                                 <option value="created">"created"</option>
                                 <option value="updated">"updated"</option>
                                 <option value="customer_replied">"customer_replied"</option>
+                                <option value="linked">"linked"</option>
                             </select></label>
                     </div>
                     <div class="tc-form-actions">

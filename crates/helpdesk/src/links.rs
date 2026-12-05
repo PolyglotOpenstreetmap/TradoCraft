@@ -327,6 +327,9 @@ async fn add_link(
         )
         .await?;
     }
+    for ticket in [id, other] {
+        crate::automation::run(&mut tx, user.company_id, ticket, "linked").await?;
+    }
     let links = load_links(&mut tx, user.company_id, id).await?;
     tx.commit().await?;
     notify_change(&state, &user, id, "links", None).await;
