@@ -26,6 +26,7 @@ class Supplier {
     required this.phone,
     required this.taxId,
     required this.updatedAt,
+    required this.version,
   });
   
   factory Supplier.fromJson(Map<String, Object?> json) => _$SupplierFromJson(json);
@@ -55,6 +56,7 @@ class Supplier {
   final String taxId;
   @JsonKey(name: 'updated_at')
   final DateTime updatedAt;
+  final int version;
 
   Map<String, Object?> toJson() => _$SupplierToJson(this);
 }

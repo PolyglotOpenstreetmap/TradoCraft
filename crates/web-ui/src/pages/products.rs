@@ -204,6 +204,7 @@ impl ProductTab {
             height_mm: self.height_mm,
             weight_g: self.weight_g,
             default_production_remark: self.default_production_remark.trim().to_string(),
+            expected_version: None,
         })
     }
 }

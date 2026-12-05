@@ -28,7 +28,7 @@ class SupplierScreen extends ConsumerStatefulWidget {
 }
 
 class _SupplierScreenState extends ConsumerState<SupplierScreen> {
-  final _form = RecordFormController<Supplier>(versionOf: (_) => null);
+  final _form = RecordFormController<Supplier>(versionOf: (s) => s.version);
   bool _formBusy = false;
   List<SupplierProduct> _prices = const [];
   int _priceGeneration = 0;
@@ -41,6 +41,7 @@ class _SupplierScreenState extends ConsumerState<SupplierScreen> {
   void initState() {
     super.initState();
     _form.addListener(_onFormChanged);
+    _form.watch(ref, entityType: 'supplier', recordId: widget.id);
     _load();
   }
 
@@ -118,7 +119,10 @@ class _SupplierScreenState extends ConsumerState<SupplierScreen> {
       return;
     }
     final saved = await _form.save(
-      (_) => _api.updateSupplier(id: widget.id, body: draft.toUpdate()),
+      (expectedVersion) => _api.updateSupplier(
+        id: widget.id,
+        body: draft.toUpdate(expectedVersion: expectedVersion),
+      ),
     );
     if (saved == null || !mounted) return;
     TabScope.reportTitle(context, saved.name);

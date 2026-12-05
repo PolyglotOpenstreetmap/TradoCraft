@@ -63,6 +63,8 @@ pub struct Contact {
     pub phones: Vec<ContactPhone>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
+    #[serde(default)]
+    pub version: i64,
 }
 
 /// Request payload for `POST /api/v1/customers/{id}/contacts` (schema `ContactInput`).
@@ -93,6 +95,8 @@ pub struct ContactInput {
     pub emails: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub phones: Vec<PhoneInput>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expected_version: Option<i64>,
 }
 
 /// Query parameters for `GET /api/v1/customers/{id}/contacts`.

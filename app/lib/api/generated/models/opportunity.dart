@@ -24,6 +24,7 @@ class Opportunity {
     required this.stage,
     required this.title,
     required this.updatedAt,
+    required this.version,
     this.buildingConstructionYear,
     this.closedAt,
     this.expectedClose,
@@ -66,6 +67,7 @@ class Opportunity {
   final String title;
   @JsonKey(name: 'updated_at')
   final DateTime updatedAt;
+  final int version;
 
   Map<String, Object?> toJson() => _$OpportunityToJson(this);
 }

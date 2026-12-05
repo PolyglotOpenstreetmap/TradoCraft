@@ -20,6 +20,7 @@ Opportunity _$OpportunityFromJson(Map<String, dynamic> json) => Opportunity(
   stage: OpportunityStage.fromJson(json['stage'] as String),
   title: json['title'] as String,
   updatedAt: DateTime.parse(json['updated_at'] as String),
+  version: (json['version'] as num).toInt(),
   buildingConstructionYear: (json['building_construction_year'] as num?)
       ?.toInt(),
   closedAt: json['closed_at'] == null
@@ -52,4 +53,5 @@ Map<String, dynamic> _$OpportunityToJson(Opportunity instance) =>
       'stage': instance.stage,
       'title': instance.title,
       'updated_at': instance.updatedAt.toIso8601String(),
+      'version': instance.version,
     };

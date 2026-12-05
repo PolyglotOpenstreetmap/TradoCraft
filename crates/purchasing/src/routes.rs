@@ -178,6 +178,9 @@ async fn update_supplier(
     let mut tx = state.db.begin().await?;
     let s = suppliers::update(&mut tx, &user, id, input).await?;
     tx.commit().await?;
+    state
+        .live_events
+        .publish_record_change(&user, "supplier", id, s.version, "updated", None);
     Ok(Json(s))
 }
 

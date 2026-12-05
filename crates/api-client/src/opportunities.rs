@@ -105,6 +105,8 @@ pub struct Opportunity {
     pub stage: OpportunityStage,
     pub title: String,
     pub updated_at: chrono::DateTime<chrono::Utc>,
+    #[serde(default)]
+    pub version: i64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -160,6 +162,8 @@ pub struct OpportunityInput {
     pub power_grid_id: Option<Uuid>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub probability: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expected_version: Option<i64>,
     pub title: String,
 }
 

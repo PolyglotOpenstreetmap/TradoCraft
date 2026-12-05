@@ -489,6 +489,7 @@ impl Importable for Products {
                 default_production_remark: p.default_production_remark.clone(),
                 safety_stock: p.safety_stock,
                 order_multiple: p.order_multiple,
+                expected_version: None,
             },
             None => ProductInput {
                 code: key.to_string(),
@@ -519,6 +520,7 @@ impl Importable for Products {
                 default_production_remark: String::new(),
                 safety_stock: None,
                 order_multiple: None,
+                expected_version: None,
             },
         };
         cells.text("name").apply(&mut input.name);

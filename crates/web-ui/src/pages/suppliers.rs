@@ -307,6 +307,7 @@ impl SupplierTab {
             active: Some(self.active),
             notes: Some(self.notes.trim().to_string()),
             order_weekdays: None,
+            expected_version: None,
         })
     }
 

@@ -304,14 +304,16 @@ async fn list_serials(
     Query(p): Query<ListParams>,
 ) -> AppResult<Json<SerialUnitPage>> {
     user.require(Permission::SerialsRead)?;
-    let pattern =
-        p.q.as_deref()
-            .map(|q| format!("%{}%", q.trim().to_lowercase()));
-    let filter = "WHERE s.company_id = $1
-          AND ($2::text IS NULL OR lower(s.serial_number) LIKE $2 OR lower(p.code) LIKE $2)
+    let pattern = tradocraft_core::search::pattern(p.q.as_deref());
+    let filter = format!(
+        "WHERE s.company_id = $1
+          AND ($2::text IS NULL OR {} OR {})
           AND ($3::uuid IS NULL OR s.product_id = $3)
           AND ($4::text IS NULL OR s.status = $4)
-          AND ($5::uuid IS NULL OR s.customer_id = $5)";
+          AND ($5::uuid IS NULL OR s.customer_id = $5)",
+        tradocraft_core::search::matches("s.serial_number", "$2"),
+        tradocraft_core::search::matches("p.code", "$2"),
+    );
     let items = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "{SELECT} {filter} ORDER BY p.code, s.serial_number LIMIT $6 OFFSET $7"
     )))

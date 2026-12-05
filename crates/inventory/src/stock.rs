@@ -58,7 +58,9 @@ pub struct StockParams {
     pub offset: Option<i64>,
 }
 
-const STOCK_ROWS: &str = "SELECT * FROM (
+fn stock_rows() -> String {
+    format!(
+        "SELECT * FROM (
     SELECT b.product_id, p.code AS product_code, p.name AS product_name, p.unit, p.tracking,
            w.id AS warehouse_id, w.kind AS warehouse_kind, b.location_id, w.code || '/' || l.code AS location,
            b.lot_id, lot.lot_number, lot.expiry_date, b.quantity AS on_hand,
@@ -76,23 +78,14 @@ const STOCK_ROWS: &str = "SELECT * FROM (
       AND ($3::uuid IS NULL OR w.id = $3)
       AND ($4::uuid IS NULL OR l.id = $4)
       AND ($5::uuid IS NULL OR b.lot_id = $5)
-      AND ($6::text IS NULL OR lower(p.code) LIKE $6 ESCAPE '\\' OR lower(p.name) LIKE $6 ESCAPE '\\'
-           OR lower(COALESCE(p.barcode, '')) LIKE $6 ESCAPE '\\'
-           OR lower(COALESCE(lot.lot_number, '')) LIKE $6 ESCAPE '\\')
+      AND ($6::text IS NULL OR {m_code} OR {m_name} OR {m_bar} OR {m_lot})
       AND ($7 OR b.quantity <> 0)
-) s";
-
-/// `%q%` for a LIKE with `ESCAPE '\\'`: the user's `%`, `_` and `\\` are taken literally.
-fn like_pattern(q: &str) -> String {
-    let mut out = String::from("%");
-    for c in q.trim().to_lowercase().chars() {
-        if matches!(c, '%' | '_' | '\\') {
-            out.push('\\');
-        }
-        out.push(c);
-    }
-    out.push('%');
-    out
+) s",
+        m_code = tradocraft_core::search::matches("p.code", "$6"),
+        m_name = tradocraft_core::search::matches("p.name", "$6"),
+        m_bar = tradocraft_core::search::matches("COALESCE(p.barcode, '')", "$6"),
+        m_lot = tradocraft_core::search::matches("COALESCE(lot.lot_number, '')", "$6"),
+    )
 }
 
 #[utoipa::path(get, path = "/inventory/stock", tag = "inventory", params(StockParams),
@@ -103,9 +96,10 @@ async fn list_stock(
     Query(p): Query<StockParams>,
 ) -> AppResult<Json<StockRowPage>> {
     user.require(Permission::InventoryRead)?;
-    let pattern = p.q.as_deref().map(like_pattern);
+    let stock_rows = stock_rows();
+    let pattern = tradocraft_core::search::pattern(p.q.as_deref());
     let items = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT *, on_hand - reserved AS available FROM ({STOCK_ROWS}) x
+        "SELECT *, on_hand - reserved AS available FROM ({stock_rows}) x
          ORDER BY product_code, location, lot_number NULLS FIRST LIMIT $8 OFFSET $9"
     )))
     .bind(user.company_id)
@@ -120,7 +114,7 @@ async fn list_stock(
     .fetch_all(&state.db)
     .await?;
     let total = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-        "SELECT count(*) FROM ({STOCK_ROWS}) x"
+        "SELECT count(*) FROM ({stock_rows}) x"
     )))
     .bind(user.company_id)
     .bind(p.product_id)
@@ -183,7 +177,9 @@ pub struct ProductStockParams {
     pub offset: Option<i64>,
 }
 
-const PRODUCT_STOCK: &str = "SELECT * FROM (
+fn product_stock() -> String {
+    format!(
+        "SELECT * FROM (
     SELECT p.id AS product_id, p.code, p.name, p.unit, p.tracking, p.barcode, p.reorder_min, p.reorder_max,
            p.lead_time_days,
            COALESCE(s.on_hand, 0) AS on_hand, COALESCE(s.in_vans, 0) AS in_vans, COALESCE(r.reserved, 0) AS reserved,
@@ -210,10 +206,14 @@ const PRODUCT_STOCK: &str = "SELECT * FROM (
     ) r ON r.product_id = p.id
     WHERE p.product_type <> 'service' AND p.active
       AND ($2::uuid IS NULL OR p.id = $2)
-      AND ($4::text IS NULL OR lower(p.code) LIKE $4 ESCAPE '\\' OR lower(p.name) LIKE $4 ESCAPE '\\'
-           OR lower(COALESCE(p.barcode, '')) LIKE $4 ESCAPE '\\')
+      AND ($4::text IS NULL OR {m_code} OR {m_name} OR {m_bar})
 ) t
-WHERE ($5::boolean IS NOT TRUE OR on_hand <> 0 OR in_vans <> 0) AND ($6::boolean IS NOT TRUE OR below_reorder)";
+WHERE ($5::boolean IS NOT TRUE OR on_hand <> 0 OR in_vans <> 0) AND ($6::boolean IS NOT TRUE OR below_reorder)",
+        m_code = tradocraft_core::search::matches("p.code", "$4"),
+        m_name = tradocraft_core::search::matches("p.name", "$4"),
+        m_bar = tradocraft_core::search::matches("COALESCE(p.barcode, '')", "$4"),
+    )
+}
 
 #[utoipa::path(get, path = "/inventory/stock/products", tag = "inventory", params(ProductStockParams),
     responses((status = 200, body = ProductStockPage)))]
@@ -223,9 +223,10 @@ async fn list_product_stock(
     Query(p): Query<ProductStockParams>,
 ) -> AppResult<Json<ProductStockPage>> {
     user.require(Permission::InventoryRead)?;
-    let pattern = p.q.as_deref().map(like_pattern);
+    let product_stock = product_stock();
+    let pattern = tradocraft_core::search::pattern(p.q.as_deref());
     let items = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "{PRODUCT_STOCK} ORDER BY code LIMIT $7 OFFSET $8"
+        "{product_stock} ORDER BY code LIMIT $7 OFFSET $8"
     )))
     .bind(user.company_id)
     .bind(p.product_id)
@@ -238,7 +239,7 @@ async fn list_product_stock(
     .fetch_all(&state.db)
     .await?;
     let total = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-        "SELECT count(*) FROM ({PRODUCT_STOCK}) c"
+        "SELECT count(*) FROM ({product_stock}) c"
     )))
     .bind(user.company_id)
     .bind(p.product_id)
@@ -249,18 +250,6 @@ async fn list_product_stock(
     .fetch_one(&state.db)
     .await?;
     Ok(Json(ProductStockPage { items, total }))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::like_pattern;
-
-    #[test]
-    fn search_text_is_taken_literally() {
-        assert_eq!(like_pattern("  Bolt "), "%bolt%");
-        assert_eq!(like_pattern("50%_x"), "%50\\%\\_x%");
-        assert_eq!(like_pattern("a\\b"), "%a\\\\b%");
-    }
 }
 
 #[derive(Debug, Serialize, ToSchema)]

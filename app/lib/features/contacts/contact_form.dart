@@ -96,6 +96,7 @@ class _ContactFormState extends ConsumerState<ContactForm> {
           if (p.number.text.trim().isNotEmpty)
             PhoneInput(label: p.label, number: p.number.text.trim()),
       ],
+      expectedVersion: c?.version,
     );
     try {
       final crm = ref.read(apiProvider).crm;

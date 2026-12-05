@@ -367,6 +367,7 @@ fn apply_product_input(id: Uuid, req: &ProductInput, existing: Option<&Product>)
         height_mm: req.height_mm,
         weight_g: req.weight_g,
         default_production_remark: req.default_production_remark.trim().to_string(),
+        version: existing.map_or(1, |p| p.version + 1),
     }
 }
 
@@ -943,6 +944,7 @@ fn demo_products() -> Vec<Product> {
                 height_mm: None,
                 weight_g: None,
                 default_production_remark: String::new(),
+                version: 1,
             },
         )
         .collect()

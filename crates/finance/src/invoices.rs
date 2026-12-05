@@ -578,18 +578,12 @@ pub async fn list(
         if let Some(p) = f.purchase_order_id {
             qb.push(" AND purchase_order_id = ").push_bind(p);
         }
-        if let Some(q) = f.q.as_deref().map(str::trim).filter(|q| !q.is_empty()) {
-            let like = format!(
-                "%{}%",
-                q.replace('\\', "\\\\")
-                    .replace('%', "\\%")
-                    .replace('_', "\\_")
-            );
-            qb.push(" AND (invoice_number ILIKE ")
+        if let Some(like) = tradocraft_core::search::pattern(f.q.as_deref()) {
+            qb.push(" AND (core.search_fold(invoice_number) LIKE core.search_fold(")
                 .push_bind(like.clone())
-                .push(" OR number ILIKE ")
+                .push(") ESCAPE '\\' OR core.search_fold(number) LIKE core.search_fold(")
                 .push_bind(like)
-                .push(")");
+                .push(") ESCAPE '\\')");
         }
     }
     if let Some(s) = &f.status

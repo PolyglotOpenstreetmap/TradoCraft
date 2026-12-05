@@ -445,18 +445,19 @@ async fn list_packages(
     if let Some(k) = p.kind.as_deref() {
         check_one_of("kind", k, &workflow::KINDS)?;
     }
-    let pattern =
-        p.q.as_deref()
-            .map(str::trim)
-            .filter(|q| !q.is_empty())
-            .map(|q| format!("%{}%", q.to_lowercase()));
-    let filter = "WHERE k.company_id = $1
+    let pattern = tradocraft_core::search::pattern(p.q.as_deref());
+    let filter = format!(
+        "WHERE k.company_id = $1
         AND ($2::text IS NULL OR ($2 = 'open' AND k.status <> 'closed') OR k.status = $2)
         AND ($3::text IS NULL OR k.kind = $3)
         AND ($4::uuid IS NULL OR k.customer_id = $4)
-        AND ($5::text IS NULL OR lower(k.number) LIKE $5 OR lower(k.tracking_number) LIKE $5
-             OR lower(k.sender_name) LIKE $5 OR lower(coalesce(c.name, '')) LIKE $5
-             OR lower(k.customer_reference) LIKE $5)";
+        AND ($5::text IS NULL OR {} OR {} OR {} OR {} OR {})",
+        tradocraft_core::search::matches("k.number", "$5"),
+        tradocraft_core::search::matches("k.tracking_number", "$5"),
+        tradocraft_core::search::matches("k.sender_name", "$5"),
+        tradocraft_core::search::matches("coalesce(c.name, '')", "$5"),
+        tradocraft_core::search::matches("k.customer_reference", "$5"),
+    );
     let items: Vec<Package> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "{SELECT} {filter} ORDER BY k.received_at DESC, k.id DESC LIMIT $6 OFFSET $7"
     )))

@@ -271,7 +271,7 @@ pub async fn serial_units_in_stock(
     q: Option<&str>,
     limit: i64,
 ) -> AppResult<Vec<StockedUnitAt>> {
-    Ok(sqlx::query_as(
+    let sql = format!(
         "SELECT su.id, su.serial_number, ss.location_id,
                 COALESCE(w.code || '/' || l.code, l.code) AS location
          FROM inventory.serial_stock ss
@@ -279,15 +279,17 @@ pub async fn serial_units_in_stock(
          JOIN inventory.locations l ON l.id = ss.location_id
          LEFT JOIN inventory.warehouses w ON w.id = l.warehouse_id
          WHERE ss.company_id = $1 AND ss.product_id = $2 AND l.kind = 'internal'
-           AND ($3::text IS NULL OR su.serial_number ILIKE $3)
+           AND ($3::text IS NULL OR {})
          ORDER BY su.serial_number LIMIT $4",
-    )
-    .bind(company_id)
-    .bind(product_id)
-    .bind(q.map(|q| format!("%{q}%")))
-    .bind(limit)
-    .fetch_all(conn)
-    .await?)
+        tradocraft_core::search::matches("su.serial_number", "$3"),
+    );
+    Ok(sqlx::query_as(sqlx::AssertSqlSafe(sql))
+        .bind(company_id)
+        .bind(product_id)
+        .bind(tradocraft_core::search::pattern(q))
+        .bind(limit)
+        .fetch_all(conn)
+        .await?)
 }
 
 /// The units of a product that are in stock at a location, optionally filtered on (part of) the
@@ -300,21 +302,23 @@ pub async fn serial_units_at(
     q: Option<&str>,
     limit: i64,
 ) -> AppResult<Vec<StockedUnit>> {
-    Ok(sqlx::query_as(
+    let sql = format!(
         "SELECT su.id, su.serial_number
          FROM inventory.serial_stock ss
          JOIN engineering.serial_units su ON su.id = ss.serial_unit_id
          WHERE ss.company_id = $1 AND ss.product_id = $2 AND ss.location_id = $3
-           AND ($4::text IS NULL OR su.serial_number ILIKE $4)
+           AND ($4::text IS NULL OR {})
          ORDER BY su.serial_number LIMIT $5",
-    )
-    .bind(company_id)
-    .bind(product_id)
-    .bind(location_id)
-    .bind(q.map(|q| format!("%{q}%")))
-    .bind(limit)
-    .fetch_all(conn)
-    .await?)
+        tradocraft_core::search::matches("su.serial_number", "$4"),
+    );
+    Ok(sqlx::query_as(sqlx::AssertSqlSafe(sql))
+        .bind(company_id)
+        .bind(product_id)
+        .bind(location_id)
+        .bind(tradocraft_core::search::pattern(q))
+        .bind(limit)
+        .fetch_all(conn)
+        .await?)
 }
 
 /// The ordered quantity in the stock unit of the product. A line in a unit that does not convert

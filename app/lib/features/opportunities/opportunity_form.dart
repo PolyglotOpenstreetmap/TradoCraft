@@ -89,6 +89,7 @@ class _OpportunityFormState extends ConsumerState<OpportunityForm> {
           : null,
       powerGridId: grid.id,
       clearPowerGrid: grid.clear,
+      expectedVersion: o?.version,
     );
     try {
       final crm = ref.read(apiProvider).crm;

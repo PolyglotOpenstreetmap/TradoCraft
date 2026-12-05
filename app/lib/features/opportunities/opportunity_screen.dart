@@ -58,16 +58,18 @@ class _OpportunityScreenState extends ConsumerState<OpportunityScreen> {
       ref.invalidate(_opportunityProvider(id));
       ref.invalidate(_quotationsProvider(id));
     });
-    // Opportunities have no row version, so the live channel only carries the chatter here
-    // (ADR 0086): a colleague's note or activity reloads the panel.
     _watcher = watchRecordChanges(
       ref,
       entityType: 'opportunity',
       recordId: id,
-      currentVersion: () => null,
+      currentVersion: () => ref.read(_opportunityProvider(id)).value?.version,
       onReconnect: _chatterTick.fire,
       onExternalChange: (ev) {
-        if (ev.kind.startsWith('chatter_')) _chatterTick.fire();
+        if (ev.kind.startsWith('chatter_')) {
+          _chatterTick.fire();
+        } else {
+          ref.invalidate(_opportunityProvider(id));
+        }
       },
     );
   }

@@ -400,6 +400,7 @@ class _ProductFormState extends ConsumerState<ProductForm> {
       heightMm: height,
       weightG: weight,
       defaultProductionRemark: _defaultRemark.text.trim(),
+      expectedVersion: (p ?? _created)?.version,
     );
     final media = List<_StagedMedia>.of(_media);
     final pendingDeletions = List<String>.of(_pendingDeletions);

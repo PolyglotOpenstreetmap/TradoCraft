@@ -16,6 +16,7 @@ class UpdateSupplierInput {
     this.country,
     this.currency,
     this.email,
+    this.expectedVersion,
     this.name,
     this.notes,
     this.orderWeekdays,
@@ -38,6 +39,8 @@ class UpdateSupplierInput {
   final String? currency;
   @JsonKey(includeIfNull: false)
   final String? email;
+  @JsonKey(includeIfNull: false,name: 'expected_version')
+  final int? expectedVersion;
   @JsonKey(includeIfNull: false)
   final String? name;
   @JsonKey(includeIfNull: false)

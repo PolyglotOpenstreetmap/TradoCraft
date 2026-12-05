@@ -34,6 +34,7 @@ class Contact {
     required this.roles,
     required this.title,
     required this.updatedAt,
+    required this.version,
     this.language,
   });
   
@@ -93,6 +94,7 @@ class Contact {
   final String title;
   @JsonKey(name: 'updated_at')
   final DateTime updatedAt;
+  final int version;
 
   Map<String, Object?> toJson() => _$ContactToJson(this);
 }

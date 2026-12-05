@@ -29,7 +29,7 @@ const CHANNEL_CAPACITY: usize = 1024;
 pub struct RecordEvent {
     #[serde(skip_serializing, default)]
     pub company_id: Uuid,
-    /// `customer` | `quotation` | `order` | `opportunity` | `ticket`
+    /// `customer` | `quotation` | `order` | `opportunity` | `ticket` | `supplier` | `product` | `contact`
     pub entity_type: String,
     pub record_id: Uuid,
     pub version: i64,
@@ -97,7 +97,7 @@ impl LiveEvents {
 
 #[derive(Debug, Deserialize, IntoParams)]
 pub struct RecordEventsQuery {
-    /// `customer` | `quotation` | `order` | `opportunity` | `ticket`
+    /// `customer` | `quotation` | `order` | `opportunity` | `ticket` | `supplier` | `product` | `contact`
     pub entity_type: String,
     pub record_id: Uuid,
 }
@@ -109,6 +109,9 @@ fn permission_for(entity_type: &str) -> AppResult<Permission> {
         "order" => Ok(Permission::OrdersRead),
         "opportunity" => Ok(Permission::OpportunitiesRead),
         "ticket" => Ok(Permission::HelpdeskRead),
+        "supplier" => Ok(Permission::PurchasingRead),
+        "product" => Ok(Permission::ProductsRead),
+        "contact" => Ok(Permission::CustomersRead),
         _ => Err(AppError::Validation(format!(
             "unsupported entity_type: {entity_type}"
         ))),
@@ -215,6 +218,15 @@ mod tests {
         );
         assert_eq!(permission_for("order").unwrap(), Permission::OrdersRead);
         assert_eq!(permission_for("ticket").unwrap(), Permission::HelpdeskRead);
+        assert_eq!(
+            permission_for("supplier").unwrap(),
+            Permission::PurchasingRead
+        );
+        assert_eq!(permission_for("product").unwrap(), Permission::ProductsRead);
+        assert_eq!(
+            permission_for("contact").unwrap(),
+            Permission::CustomersRead
+        );
         assert!(permission_for("unknown").is_err());
     }
 

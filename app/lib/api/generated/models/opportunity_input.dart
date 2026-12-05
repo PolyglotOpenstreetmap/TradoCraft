@@ -16,6 +16,7 @@ class OpportunityInput {
     this.clearPowerGrid,
     this.expectedClose,
     this.expectedValue,
+    this.expectedVersion,
     this.notes,
     this.ownerUserId,
     this.powerGridId,
@@ -41,6 +42,8 @@ class OpportunityInput {
   final DateTime? expectedClose;
   @JsonKey(includeIfNull: false,name: 'expected_value')
   final String? expectedValue;
+  @JsonKey(includeIfNull: false,name: 'expected_version')
+  final int? expectedVersion;
   @JsonKey(includeIfNull: false)
   final String? notes;
 

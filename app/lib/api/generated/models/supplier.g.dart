@@ -25,6 +25,7 @@ Supplier _$SupplierFromJson(Map<String, dynamic> json) => Supplier(
   phone: json['phone'] as String,
   taxId: json['tax_id'] as String,
   updatedAt: DateTime.parse(json['updated_at'] as String),
+  version: (json['version'] as num).toInt(),
 );
 
 Map<String, dynamic> _$SupplierToJson(Supplier instance) => <String, dynamic>{
@@ -44,4 +45,5 @@ Map<String, dynamic> _$SupplierToJson(Supplier instance) => <String, dynamic>{
   'phone': instance.phone,
   'tax_id': instance.taxId,
   'updated_at': instance.updatedAt.toIso8601String(),
+  'version': instance.version,
 };
