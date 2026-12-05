@@ -112,7 +112,7 @@ impl Importable for Suppliers {
     ) -> AppResult<Vec<(String, Supplier)>> {
         Ok(sqlx::query_as::<_, Supplier>(
             "SELECT id, company_id, name, code, country, currency, email, phone, contact_person,
-                    payment_terms_days, tax_id, active, notes, created_at, updated_at
+                    payment_terms_days, tax_id, active, notes, order_weekdays, created_at, updated_at
              FROM purchasing.suppliers
              WHERE company_id = $1 AND code <> '' AND code = ANY($2) ORDER BY id FOR UPDATE",
         )
@@ -259,7 +259,7 @@ impl Importable for Suppliers {
     async fn export(pool: &PgPool, user: &CurrentUser) -> AppResult<ExportTable> {
         let suppliers = sqlx::query_as::<_, Supplier>(
             "SELECT id, company_id, name, code, country, currency, email, phone, contact_person,
-                    payment_terms_days, tax_id, active, notes, created_at, updated_at
+                    payment_terms_days, tax_id, active, notes, order_weekdays, created_at, updated_at
              FROM purchasing.suppliers
              WHERE company_id = $1 AND code <> '' ORDER BY code",
         )
