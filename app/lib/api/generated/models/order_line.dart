@@ -25,6 +25,7 @@ class OrderLine {
     required this.unit,
     required this.vatRate,
     this.customerRemark,
+    this.deliveryDate,
     this.productId,
     this.productionRemark,
   });
@@ -34,6 +35,10 @@ class OrderLine {
   /// Remark printed under the description on the order confirmation.
   @JsonKey(includeIfNull: false,name: 'customer_remark')
   final String? customerRemark;
+
+  /// Optional requested/promised delivery date for this line (ADR 0107).
+  @JsonKey(includeIfNull: false,name: 'delivery_date')
+  final DateTime? deliveryDate;
   final String description;
 
   /// Identifies the line of this revision (inventory reserves stock against it).

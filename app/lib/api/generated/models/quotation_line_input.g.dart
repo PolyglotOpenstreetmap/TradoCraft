@@ -14,6 +14,9 @@ QuotationLineInput _$QuotationLineInputFromJson(Map<String, dynamic> json) =>
       comment: json['comment'] as String?,
       customerRemark: json['customer_remark'] as String?,
       customerRemarkLanguage: json['customer_remark_language'] as String?,
+      deliveryDate: json['delivery_date'] == null
+          ? null
+          : DateTime.parse(json['delivery_date'] as String),
       description: json['description'] as String?,
       favoriteItemId: json['favorite_item_id'] as String?,
       lineDiscountPercent: json['line_discount_percent'] as String?,
@@ -34,6 +37,7 @@ Map<String, dynamic> _$QuotationLineInputToJson(QuotationLineInput instance) =>
       'comment': ?instance.comment,
       'customer_remark': ?instance.customerRemark,
       'customer_remark_language': ?instance.customerRemarkLanguage,
+      'delivery_date': ?instance.deliveryDate?.toIso8601String(),
       'description': ?instance.description,
       'favorite_item_id': ?instance.favoriteItemId,
       'line_discount_percent': ?instance.lineDiscountPercent,

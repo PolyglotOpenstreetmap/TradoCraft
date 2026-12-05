@@ -18,6 +18,7 @@ class UpdateSupplierInput {
     this.email,
     this.name,
     this.notes,
+    this.orderWeekdays,
     this.paymentTermsDays,
     this.phone,
     this.taxId,
@@ -41,6 +42,8 @@ class UpdateSupplierInput {
   final String? name;
   @JsonKey(includeIfNull: false)
   final String? notes;
+  @JsonKey(includeIfNull: false,name: 'order_weekdays')
+  final List<int>? orderWeekdays;
   @JsonKey(includeIfNull: false,name: 'payment_terms_days')
   final int? paymentTermsDays;
   @JsonKey(includeIfNull: false)

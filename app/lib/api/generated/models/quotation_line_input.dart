@@ -17,6 +17,7 @@ class QuotationLineInput {
     this.comment,
     this.customerRemark,
     this.customerRemarkLanguage,
+    this.deliveryDate,
     this.description,
     this.favoriteItemId,
     this.lineDiscountPercent,
@@ -49,6 +50,10 @@ class QuotationLineInput {
   /// the quotation language, or unknown. Ignored (stored empty) when the remark is empty.
   @JsonKey(includeIfNull: false,name: 'customer_remark_language')
   final String? customerRemarkLanguage;
+
+  /// Optional requested/promised delivery date for this line (ADR 0107).
+  @JsonKey(includeIfNull: false,name: 'delivery_date')
+  final DateTime? deliveryDate;
 
   /// Overrides the product name on the document.
   @JsonKey(includeIfNull: false)

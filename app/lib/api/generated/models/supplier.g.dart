@@ -18,6 +18,9 @@ Supplier _$SupplierFromJson(Map<String, dynamic> json) => Supplier(
   id: json['id'] as String,
   name: json['name'] as String,
   notes: json['notes'] as String,
+  orderWeekdays: (json['order_weekdays'] as List<dynamic>)
+      .map((e) => (e as num).toInt())
+      .toList(),
   paymentTermsDays: (json['payment_terms_days'] as num).toInt(),
   phone: json['phone'] as String,
   taxId: json['tax_id'] as String,
@@ -36,6 +39,7 @@ Map<String, dynamic> _$SupplierToJson(Supplier instance) => <String, dynamic>{
   'id': instance.id,
   'name': instance.name,
   'notes': instance.notes,
+  'order_weekdays': instance.orderWeekdays,
   'payment_terms_days': instance.paymentTermsDays,
   'phone': instance.phone,
   'tax_id': instance.taxId,

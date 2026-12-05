@@ -8,12 +8,14 @@ import 'package:retrofit/retrofit.dart';
 import '../models/goods_receipt_detail.dart';
 import '../models/goods_receipt_summary.dart';
 import '../models/new_purchase_order_input.dart';
+import '../models/new_supplier_closure_input.dart';
 import '../models/new_supplier_input.dart';
 import '../models/purchase_order_detail.dart';
 import '../models/purchase_order_summary.dart';
 import '../models/receive_goods_input.dart';
 import '../models/set_supplier_product_input.dart';
 import '../models/supplier.dart';
+import '../models/supplier_closure.dart';
 import '../models/supplier_product.dart';
 import '../models/update_purchase_order_input.dart';
 import '../models/update_supplier_input.dart';
@@ -135,6 +137,28 @@ abstract class PurchasingClient {
   Future<Supplier> updateSupplier({
     @Path('id') required String id,
     @Body() required UpdateSupplierInput body,
+  });
+
+  /// [id] - Supplier ID
+  @GET('/api/v1/suppliers/{id}/closures')
+  Future<List<SupplierClosure>> listSupplierClosures({
+    @Path('id') required String id,
+  });
+
+  /// [id] - Supplier ID
+  @POST('/api/v1/suppliers/{id}/closures')
+  Future<SupplierClosure> addSupplierClosure({
+    @Path('id') required String id,
+    @Body() required NewSupplierClosureInput body,
+  });
+
+  /// [id] - Supplier ID.
+  ///
+  /// [closureId] - Closure ID.
+  @DELETE('/api/v1/suppliers/{id}/closures/{closure_id}')
+  Future<void> deleteSupplierClosure({
+    @Path('id') required String id,
+    @Path('closure_id') required String closureId,
   });
 
   /// [id] - Supplier ID
