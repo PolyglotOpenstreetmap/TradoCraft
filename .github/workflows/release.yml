@@ -125,7 +125,7 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force -Path ../dist | Out-Null
           Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath ../dist/tradocraft-windows-x64.zip -Force
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: tradocraft-windows-x64
           path: dist/tradocraft-windows-x64.zip
