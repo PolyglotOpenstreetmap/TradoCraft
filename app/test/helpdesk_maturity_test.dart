@@ -126,7 +126,10 @@ Future<void> _pumpStaff(WidgetTester tester, FakeHttp http, Widget home) async {
       overrides: [dioProvider.overrideWithValue(fakeDio(http))],
       child: MaterialApp(
         locale: const Locale('en'),
-        localizationsDelegates: [AppLocalizations.delegate, ...GlobalMaterialLocalizations.delegates],
+        localizationsDelegates: [
+          AppLocalizations.delegate,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
         supportedLocales: AppLocalizations.supportedLocales,
         home: home,
       ),
@@ -153,7 +156,10 @@ Future<void> _pumpPortal(
       ],
       child: MaterialApp(
         locale: Locale(locale),
-        localizationsDelegates: [AppLocalizations.delegate, ...GlobalMaterialLocalizations.delegates],
+        localizationsDelegates: [
+          AppLocalizations.delegate,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
         supportedLocales: AppLocalizations.supportedLocales,
         home: home,
       ),
@@ -193,32 +199,53 @@ void main() {
     expect(find.text('Breached · 30m overdue'), findsOneWidget);
     expect(find.text('At risk · 10m left'), findsOneWidget);
     expect(find.text('Support NL'), findsWidgets, reason: 'team column');
+    Map<String, dynamic> lastTicketQuery() =>
+        http.queries[http.requests.lastIndexOf('GET /api/v1/tickets')];
     // "My tickets" is the default: mine, not an owner id.
-    expect(http.queries.last['mine'], true);
+    expect(lastTicketQuery()['mine'], true);
 
     await tester.tap(find.byKey(const ValueKey('filter-sla')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('At risk').last);
     await tester.pumpAndSettle();
-    expect(http.queries.last['sla'], 'at_risk');
+    expect(lastTicketQuery()['sla'], 'at_risk');
 
     await tester.tap(find.byKey(const ValueKey('filter-team')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Support NL').last);
     await tester.pumpAndSettle();
-    expect(http.queries.last['team_id'], 'team1');
+    expect(lastTicketQuery()['team_id'], 'team1');
 
     await tester.tap(find.byKey(const ValueKey('filter-tag')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('warranty (2)').last);
     await tester.pumpAndSettle();
-    expect(http.queries.last['tag'], 'warranty');
-    expect(http.queries.last['team_id'], 'team1', reason: 'filters combine');
+    expect(lastTicketQuery()['tag'], 'warranty');
+    expect(lastTicketQuery()['team_id'], 'team1', reason: 'filters combine');
 
     await tester.tap(find.text('Unassigned'));
     await tester.pumpAndSettle();
-    expect(http.queries.last['unassigned'], true);
-    expect(http.queries.last['mine'], isNull);
+    expect(lastTicketQuery()['unassigned'], true);
+    expect(lastTicketQuery()['mine'], isNull);
+
+    // The chosen tag still needs a way to clear it if the catalogue becomes empty.
+    http.routes['GET /api/v1/helpdesk/tags'] = (_) => [];
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(TicketsPage)),
+    );
+    container.invalidate(apiProvider);
+    await tester.pumpAndSettle();
+    final tagFilter = find.byKey(const ValueKey('filter-tag'));
+    expect(
+      find.descendant(of: tagFilter, matching: find.text('warranty')),
+      findsOneWidget,
+    );
+    await tester.tap(tagFilter);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('All tags').last);
+    await tester.pumpAndSettle();
+    expect(lastTicketQuery()['tag'], isNull);
+    expect(tagFilter, findsNothing);
   });
 
   testWidgets(

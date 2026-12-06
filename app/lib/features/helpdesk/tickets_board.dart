@@ -10,6 +10,7 @@ import '../../framework/views/kanban/kanban_view.dart';
 import '../../l10n/l10n.dart';
 import '../../shared/app_icons.dart';
 import 'ticket_extras.dart';
+import 'ticket_queue_filters.dart';
 import 'tickets_page.dart'
     show ChecklistProgressBadge, NewTicketDialog, ticketStatuses;
 
@@ -29,6 +30,7 @@ class _TicketsBoardState extends ConsumerState<TicketsBoard> {
 
   /// `me` | `none` | `all`, as on the list.
   String _owner = 'me';
+  TicketQueueFilters _queueFilters = (team: null, sla: null, tag: null);
   KanbanController<Ticket>? _controller;
   Locale? _locale;
 
@@ -97,6 +99,9 @@ class _TicketsBoardState extends ConsumerState<TicketsBoard> {
           mine: _owner == 'me' ? true : null,
           unassigned: _owner == 'none' ? true : null,
           status: status,
+          teamId: _queueFilters.team,
+          sla: _queueFilters.sla,
+          tag: _queueFilters.tag,
           offset: offset,
           limit: limit,
         );
@@ -217,6 +222,13 @@ class _TicketsBoardState extends ConsumerState<TicketsBoard> {
                 selected: {_owner},
                 onSelectionChanged: (s) {
                   setState(() => _owner = s.first);
+                  controller.load();
+                },
+              ),
+              TicketQueueFilterBar(
+                filters: _queueFilters,
+                onChanged: (filters) {
+                  setState(() => _queueFilters = filters);
                   controller.load();
                 },
               ),

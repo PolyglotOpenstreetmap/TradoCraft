@@ -9,7 +9,7 @@ import '../../shared/format.dart';
 import '../../shared/search_picker.dart';
 import 'call_dialogs.dart';
 import 'ticket_extras.dart';
-import 'ticket_screen.dart' show teamsProvider;
+import 'ticket_queue_filters.dart';
 import 'tickets_board.dart';
 import '../../shared/app_icons.dart';
 
@@ -32,10 +32,6 @@ const ticketCategories = [
   'other',
 ];
 
-final _tagsProvider = FutureProvider.autoDispose<List<TagCount>>(
-  (ref) => ref.watch(apiProvider).helpdesk.listTags(),
-);
-
 /// Ticket overview: my tickets, unassigned or all; open ones first.
 class TicketsPage extends ConsumerStatefulWidget {
   const TicketsPage({super.key});
@@ -48,9 +44,7 @@ class _TicketsPageState extends ConsumerState<TicketsPage> {
   final _list = GlobalKey<EntityListState<Ticket>>();
   String _owner = 'me';
   String _status = 'active';
-  String? _team;
-  String? _sla;
-  String? _tag;
+  TicketQueueFilters _queueFilters = (team: null, sla: null, tag: null);
   bool _unread = false;
   bool _watching = false;
   bool _escalated = false;
@@ -64,8 +58,6 @@ class _TicketsPageState extends ConsumerState<TicketsPage> {
     final l = context.l10n;
     final api = ref.watch(apiProvider);
     final perms = ref.watch(meProvider).value?.permissions ?? const [];
-    final teams = ref.watch(teamsProvider).value ?? const <Team>[];
-    final tags = ref.watch(_tagsProvider).value ?? const <TagCount>[];
     final list = EntityList<Ticket>(
       key: _list,
       title: l.helpdesk,
@@ -74,9 +66,9 @@ class _TicketsPageState extends ConsumerState<TicketsPage> {
           q: q,
           mine: _owner == 'me' ? true : null,
           unassigned: _owner == 'none' ? true : null,
-          teamId: _team,
-          sla: _sla,
-          tag: _tag,
+          teamId: _queueFilters.team,
+          sla: _queueFilters.sla,
+          tag: _queueFilters.tag,
           unread: _unread ? true : null,
           watching: _watching ? true : null,
           escalated: _escalated ? true : null,
@@ -157,58 +149,13 @@ class _TicketsPageState extends ConsumerState<TicketsPage> {
               _reload();
             },
           ),
-          DropdownButton<String?>(
-            key: const ValueKey('filter-team'),
-            value: teams.any((t) => t.id == _team) ? _team : null,
-            items: [
-              DropdownMenuItem<String?>(value: null, child: Text(l.allTeams)),
-              for (final t in teams)
-                DropdownMenuItem<String?>(value: t.id, child: Text(t.name)),
-            ],
-            onChanged: (v) {
-              setState(() => _team = v);
+          TicketQueueFilterBar(
+            filters: _queueFilters,
+            onChanged: (filters) {
+              setState(() => _queueFilters = filters);
               _reload();
             },
           ),
-          DropdownButton<String?>(
-            key: const ValueKey('filter-sla'),
-            value: _sla,
-            items: [
-              DropdownMenuItem<String?>(
-                value: null,
-                child: Text(l.slaFilterAny),
-              ),
-              DropdownMenuItem<String?>(
-                value: 'breached',
-                child: Text(l.slaBreached),
-              ),
-              DropdownMenuItem<String?>(
-                value: 'at_risk',
-                child: Text(l.slaAtRisk),
-              ),
-            ],
-            onChanged: (v) {
-              setState(() => _sla = v);
-              _reload();
-            },
-          ),
-          if (tags.isNotEmpty)
-            DropdownButton<String?>(
-              key: const ValueKey('filter-tag'),
-              value: tags.any((t) => t.tag == _tag) ? _tag : null,
-              items: [
-                DropdownMenuItem<String?>(value: null, child: Text(l.allTags)),
-                for (final t in tags)
-                  DropdownMenuItem<String?>(
-                    value: t.tag,
-                    child: Text('${t.tag} (${t.count})'),
-                  ),
-              ],
-              onChanged: (v) {
-                setState(() => _tag = v);
-                _reload();
-              },
-            ),
         ],
       ),
       actions: [
