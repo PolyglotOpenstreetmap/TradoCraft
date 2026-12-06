@@ -328,7 +328,7 @@ Remaining knowledge base gaps (ADR 0018): non-image attachments, analytics, sema
   open POs/MOs; proposals for POs and MOs; lead-time offsetting.
 - Done: `POST /mrp/runs`, the proposals with their pegging, conversion to a draft purchase order or a
   released production order, `safety_stock` and `order_multiple` on the product, and the proposals page
-  (`/mrp`). Lead times are calendar days (`lead_time_days`, the preferred supplier's).
+  (`/mrp`). Lead times start from `lead_time_days` (the preferred supplier's); since v0.6.0 a purchased product with a supplier calendar counts them in supplier working days (ADR 0105) and a built product uses its routing (ADR 0104), falling back to calendar days when there is neither.
 - Done since v0.5.1 (PRs #234, #236): routing times and work-centre calendars in the lead time of a built
   product (ADR 0104), supplier order days and closures (ADR 0105), a delivery date per order line
   (ADR 0107) and reschedule proposals for orders that arrive too early or too late (ADR 0106).
