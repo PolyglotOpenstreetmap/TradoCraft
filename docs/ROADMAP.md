@@ -36,16 +36,17 @@ none is in a tagged release yet. They make up v0.6.0, listed in the changelog un
 **Before tagging v0.6.0** (see [RELEASING.md](RELEASING.md))
 1. Decide whether the PostgreSQL 19.0 bump of the development compose file stays in;
    the packaged release Compose file still pins PostgreSQL 16, so the release is not affected.
-2. Review the new migrations (`20270312000003` to `20270314000003`, and `20270314000004`) on
+2. Review the new migrations (`20270312000003` to `20270314000004`) on
    a copy of a database that already has companies.
 3. [ADR 0104](adr/0104-mrp-routing-lead-times.md) to [0107](adr/0107-sales-order-line-delivery-dates.md)
    are now Accepted. [ADR 0108](adr/0108-mrp-net-change-and-worker-schedule.md)
    and [0109](adr/0109-mrp-demand-forecasts.md) are not implemented and stay Proposed.
 4. Run the verification block from "Per-item checklist" on `main`, including the Flutter suite and the
-   Leptos Playwright specs. PR #234 recorded no database-backed tests and no UI wiring for supplier
-   calendars and line delivery dates; confirm both before calling them done.
-5. `scripts/bump-version.sh 0.6.0`, `scripts/generate-api-client.sh`, `scripts/bump-version.sh --check`,
-   finish the changelog, and open the release pull request.
+   Leptos Playwright specs. Checked in the code on 2026-12-06: supplier order days are edited in the Leptos
+   supplier form and line delivery dates in the Leptos quotation and order pages; supplier closures have
+   API endpoints but no screen in either client, and the Flutter app has none of these three. The MRP
+   database tests use order days only as fixtures. Treat ADR 0105 and 0107 as partly delivered.
+5. Version bump, client regeneration and changelog dating are in the release pull request #248, stacked on this one.
 6. Still open from the first release: the Android keystore and `ANDROID_*` secrets (owner action),
    a run of the release workflow on a fork tag, and the real-app runs of price-list save and share and
    a Windows run.
