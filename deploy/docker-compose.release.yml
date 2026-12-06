@@ -30,7 +30,7 @@ services:
       retries: 30
 
   api:
-    image: ghcr.io/tradocraft/tradocraft-backend:${TRADOCRAFT_VERSION:-0.5.1}
+    image: ghcr.io/tradocraft/tradocraft-backend:${TRADOCRAFT_VERSION:-0.6.0}
     depends_on:
       db:
         condition: service_healthy
@@ -56,7 +56,7 @@ services:
       retries: 30
 
   portal-api:
-    image: ghcr.io/tradocraft/tradocraft-backend:${TRADOCRAFT_VERSION:-0.5.1}
+    image: ghcr.io/tradocraft/tradocraft-backend:${TRADOCRAFT_VERSION:-0.6.0}
     command: ["tradocraft-portal-api"]
     depends_on:
       api:
@@ -79,7 +79,7 @@ services:
       retries: 3
 
   worker:
-    image: ghcr.io/tradocraft/tradocraft-backend:${TRADOCRAFT_VERSION:-0.5.1}
+    image: ghcr.io/tradocraft/tradocraft-backend:${TRADOCRAFT_VERSION:-0.6.0}
     command: ["tradocraft-worker"]
     depends_on:
       api:
@@ -99,7 +99,7 @@ services:
       disable: true             # the worker has no HTTP port
 
   web:
-    image: ghcr.io/tradocraft/tradocraft-web:${TRADOCRAFT_VERSION:-0.5.1}
+    image: ghcr.io/tradocraft/tradocraft-web:${TRADOCRAFT_VERSION:-0.6.0}
     depends_on:
       api:
         condition: service_healthy

@@ -12,6 +12,8 @@ changes, not every commit. Items in the roadmap are linked to their ADRs in [doc
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-06
+
 ### Added
 - Staff multi-factor authentication enforced through the identity provider: deployments can require
   MFA evidence for selected staff roles in the API and the delegated MCP service
@@ -30,6 +32,9 @@ changes, not every commit. Items in the roadmap are linked to their ADRs in [doc
 - Reports: product, current-stock and Helpdesk ticket sources.
 
 ### Changed
+- Signed Android AAB and APK builds now work: the release keystore and signing secrets are provisioned and
+  `android-release.yml` verifies the APK is not debug-signed. The Android Gradle Plugin is raised to 9.1.1,
+  which Flutter 3.50.0 requires.
 - The Rust workspace uses edition 2024.
 - The development `docker-compose.yml` moves from PostgreSQL 18.6 to 19.0. An existing development
   `pgdata` volume must be recreated or dumped and restored. The packaged release Compose file stays on
@@ -224,7 +229,8 @@ described in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and the roadmap status
 - Safer defaults ([ADR 0070](docs/adr/0070-safer-defaults.md)): loopback-only CORS and dev
   authentication, non-root Docker user, `.env*` excluded from the Docker build context.
 
-[Unreleased]: https://github.com/TradoCraft/TradoCraft/compare/v0.5.1...HEAD
+[Unreleased]: https://github.com/TradoCraft/TradoCraft/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/TradoCraft/TradoCraft/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/TradoCraft/TradoCraft/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/TradoCraft/TradoCraft/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/TradoCraft/TradoCraft/compare/v0.3.0...v0.4.0

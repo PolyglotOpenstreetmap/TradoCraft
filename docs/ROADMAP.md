@@ -47,9 +47,11 @@ none is in a tagged release yet. They make up v0.6.0, listed in the changelog un
    API endpoints but no screen in either client, and the Flutter app has none of these three. The MRP
    database tests use order days only as fixtures. Treat ADR 0105 and 0107 as partly delivered.
 5. Version bump, client regeneration and changelog dating are in the release pull request #248, stacked on this one.
-6. Still open from the first release: the Android keystore and `ANDROID_*` secrets (owner action),
-   a run of the release workflow on a fork tag, and the real-app runs of price-list save and share and
-   a Windows run.
+6. Android signing is set up (2026-12-06): the owner created the release keystore and the four `ANDROID_*`
+   secrets, and `android-release.yml` built a signed AAB and APK on `release/v0.6.0`. Its check confirmed the
+   APK is not debug-signed; verify the AAB separately as described in [SIGNING.md](../app/android/SIGNING.md#4-verify-that-a-build-is-not-debug-signed).
+   Still open from the first release: a run of the main release workflow on a
+   fork tag, and the real-app runs of price-list save and share and a Windows run.
 
 **Candidates after v0.6.0**
 - MRP: net-change runs and a worker job ([ADR 0108](adr/0108-mrp-net-change-and-worker-schedule.md)),
@@ -183,7 +185,7 @@ roadmap, against the current code.
     were added, with tests against a provider that never answers.
   - #6 Android release signed with the debug key: the debug-key fallback is removed; a release build fails without a
     keystore. `.github/workflows/android-release.yml` builds a signed AAB and APK from secrets and fails on a debug
-    certificate ([app/android/SIGNING.md](../app/android/SIGNING.md)). The Gradle check and the workflow have not been run.
+    certificate in the APK ([app/android/SIGNING.md](../app/android/SIGNING.md)). The workflow ran on 2026-12-06 and produced a release-signed AAB and APK (it first failed because the Android Gradle Plugin was 9.1.0 and Flutter 3.50.0 needs 9.1.1; fixed). The Gradle check has not been run on a developer machine.
   - #7 tokens in SharedPreferences and `allowBackup`: tokens moved to `flutter_secure_storage` with a one-time migration;
     `allowBackup` is off with backup exclusion rules. Tested with an in-memory fake only, not on Android, Windows, Linux or web.
   - Tenant isolation: the `company_id` query-scan test (`crates/core/tests/tenant_query_scan.rs`) flagged 381
@@ -199,8 +201,8 @@ roadmap, against the current code.
   versioning policy and release procedure ([RELEASING.md](RELEASING.md), `scripts/bump-version.sh`), a CHANGELOG, cosign
   keyless signing of the images and of `SHA256SUMS`, and an accurate README status line. **Not run:** the image build,
   the `HEALTHCHECK` in a container, the cosign steps and the release workflow; try them on a test tag in a fork first.
-  **Owner action:** create the Android release keystore and the four `ANDROID_*` secrets; the production keys are
-  never created or held by the tooling.
+  **Owner action, done 2026-12-06:** the Android release keystore and the four `ANDROID_*` secrets exist; the
+  production keys are never created or held by the tooling. Keep the keystore and its passwords backed up.
 - P2 (site baseline) was **deferred from the first release.** The feature uses the existing Customers,
   Products and Sales controls. The Flutter end-to-end test covers the linked quotation, and the migration
   test verifies baseline defaults and matching rules for companies that predate the feature.
