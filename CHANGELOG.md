@@ -32,6 +32,9 @@ changes, not every commit. Items in the roadmap are linked to their ADRs in [doc
 - Reports: product, current-stock and Helpdesk ticket sources.
 
 ### Changed
+- Signed Android AAB and APK builds now work: the release keystore and signing secrets are provisioned and
+  `android-release.yml` verifies the APK is not debug-signed. The Android Gradle Plugin is raised to 9.1.1,
+  which Flutter 3.50.0 requires.
 - The Rust workspace uses edition 2024.
 - The development `docker-compose.yml` moves from PostgreSQL 18.6 to 19.0. An existing development
   `pgdata` volume must be recreated or dumped and restored. The packaged release Compose file stays on
