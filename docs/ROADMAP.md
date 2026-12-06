@@ -11,9 +11,9 @@ v0.6.0 was released on 2026-12-06 (tag `v0.6.0`, release and Android workflows g
 in the [changelog](../CHANGELOG.md#060---2026-12-06). `main` has no unreleased changes yet.
 
 **Partly delivered in v0.6.0**
-- ADR 0105 and 0107: supplier order days are edited in the Leptos supplier form and line delivery dates
-  in the Leptos quotation and order pages. Supplier closures have API endpoints but no screen in either
-  client, and the Flutter app has none of these three.
+- ADR 0105 and 0107: supplier order days and closures have API endpoints but no screen in
+  either client (the Leptos supplier form sends no order days). Line delivery dates are edited in the
+  Leptos quotation and order pages; the Flutter app has none of these three.
 - [ADR 0108](adr/0108-mrp-net-change-and-worker-schedule.md) and
   [0109](adr/0109-mrp-demand-forecasts.md) are not implemented and stay Proposed.
 - Development compose file moved to PostgreSQL 19.0; the packaged release Compose file stays on 16.
