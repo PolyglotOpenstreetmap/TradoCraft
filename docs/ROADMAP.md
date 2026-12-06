@@ -48,8 +48,9 @@ none is in a tagged release yet. They make up v0.6.0, listed in the changelog un
    database tests use order days only as fixtures. Treat ADR 0105 and 0107 as partly delivered.
 5. Version bump, client regeneration and changelog dating are in the release pull request #248, stacked on this one.
 6. Android signing is set up (2026-12-06): the owner created the release keystore and the four `ANDROID_*`
-   secrets, and `android-release.yml` built a signed AAB and APK on `release/v0.6.0` that its own check
-   confirmed is not debug-signed. Still open from the first release: a run of the main release workflow on a
+   secrets, and `android-release.yml` built a signed AAB and APK on `release/v0.6.0`. Its check confirmed the
+   APK is not debug-signed; verify the AAB separately as described in [SIGNING.md](../app/android/SIGNING.md#4-verify-that-a-build-is-not-debug-signed).
+   Still open from the first release: a run of the main release workflow on a
    fork tag, and the real-app runs of price-list save and share and a Windows run.
 
 **Candidates after v0.6.0**
@@ -184,7 +185,7 @@ roadmap, against the current code.
     were added, with tests against a provider that never answers.
   - #6 Android release signed with the debug key: the debug-key fallback is removed; a release build fails without a
     keystore. `.github/workflows/android-release.yml` builds a signed AAB and APK from secrets and fails on a debug
-    certificate ([app/android/SIGNING.md](../app/android/SIGNING.md)). The workflow ran on 2026-12-06 and produced a release-signed AAB and APK (it first failed because the Android Gradle Plugin was 9.1.0 and Flutter 3.50.0 needs 9.1.1; fixed). The Gradle check has not been run on a developer machine.
+    certificate in the APK ([app/android/SIGNING.md](../app/android/SIGNING.md)). The workflow ran on 2026-12-06 and produced a release-signed AAB and APK (it first failed because the Android Gradle Plugin was 9.1.0 and Flutter 3.50.0 needs 9.1.1; fixed). The Gradle check has not been run on a developer machine.
   - #7 tokens in SharedPreferences and `allowBackup`: tokens moved to `flutter_secure_storage` with a one-time migration;
     `allowBackup` is off with backup exclusion rules. Tested with an in-memory fake only, not on Android, Windows, Linux or web.
   - Tenant isolation: the `company_id` query-scan test (`crates/core/tests/tenant_query_scan.rs`) flagged 381
