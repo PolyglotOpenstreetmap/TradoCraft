@@ -12,6 +12,8 @@ changes, not every commit. Items in the roadmap are linked to their ADRs in [doc
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-06
+
 ### Added
 - Staff multi-factor authentication enforced through the identity provider: deployments can require
   MFA evidence for selected staff roles in the API and the delegated MCP service
@@ -224,7 +226,8 @@ described in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and the roadmap status
 - Safer defaults ([ADR 0070](docs/adr/0070-safer-defaults.md)): loopback-only CORS and dev
   authentication, non-root Docker user, `.env*` excluded from the Docker build context.
 
-[Unreleased]: https://github.com/TradoCraft/TradoCraft/compare/v0.5.1...HEAD
+[Unreleased]: https://github.com/TradoCraft/TradoCraft/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/TradoCraft/TradoCraft/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/TradoCraft/TradoCraft/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/TradoCraft/TradoCraft/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/TradoCraft/TradoCraft/compare/v0.3.0...v0.4.0
