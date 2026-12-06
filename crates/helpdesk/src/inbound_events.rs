@@ -63,6 +63,7 @@ pub async fn start(db: &PgPool, events: LiveEvents) -> sqlx::Result<JoinHandle<(
             };
             events.publish(RecordEvent {
                 company_id: change.company_id,
+                shared: false,
                 entity_type: "ticket".into(),
                 record_id: change.ticket_id,
                 version: change.version,
