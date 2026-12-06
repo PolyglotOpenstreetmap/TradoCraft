@@ -42,9 +42,9 @@ none is in a tagged release yet. They make up v0.6.0, listed in the changelog un
    are now Accepted. [ADR 0108](adr/0108-mrp-net-change-and-worker-schedule.md)
    and [0109](adr/0109-mrp-demand-forecasts.md) are not implemented and stay Proposed.
 4. Run the verification block from "Per-item checklist" on `main`, including the Flutter suite and the
-   Leptos Playwright specs. Checked in the code on 2026-12-06: line delivery dates are edited in the Leptos
-   quotation and order pages; supplier order days and closures are edited on the Calendar tab of the
-   Leptos supplier drawer, and the Flutter app has none of these three. The MRP
+   Leptos Playwright specs. Checked in the code on 2026-12-06: supplier order days are edited in the Leptos
+   supplier form and line delivery dates in the Leptos quotation and order pages; supplier closures have
+   API endpoints but no screen in either client, and the Flutter app has none of these three. The MRP
    database tests use order days only as fixtures. Treat ADR 0105 and 0107 as partly delivered.
 5. Version bump, client regeneration and changelog dating are in the release pull request #248, stacked on this one.
 6. Android signing is set up (2026-12-06): the owner created the release keystore and the four `ANDROID_*`
