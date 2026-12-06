@@ -105,6 +105,8 @@ pub struct Product {
     /// Internal remark that new quotation lines of this product start with.
     #[schema(required = false)]
     pub default_production_remark: String,
+    #[schema(required = false)]
+    pub version: i64,
 }
 
 impl Product {
@@ -185,6 +187,8 @@ pub struct ProductInput {
     /// customers).
     #[serde(default)]
     pub default_production_remark: String,
+    #[serde(default)]
+    pub expected_version: Option<i64>,
 }
 
 fn deserialize_turnover_eligibility<'de, D: serde::Deserializer<'de>>(
@@ -437,7 +441,7 @@ macro_rules! product_columns {
                p.reorder_max, p.safety_stock, p.order_multiple, p.lead_time_days, p.barcode,
                p.packaging_category_id,
                pc.code AS packaging_category_code, p.length_mm, p.width_mm, p.height_mm, p.weight_g,
-               p.default_production_remark
+               p.default_production_remark, p.version
         FROM products.products p LEFT JOIN products.product_families f ON f.id = p.family_id
         LEFT JOIN products.packaging_categories pc ON pc.id = p.packaging_category_id
         LEFT JOIN products.media dm ON dm.product_id = p.id AND dm.is_default"
@@ -932,13 +936,18 @@ pub(crate) async fn update_product_row(
 ) -> AppResult<()> {
     // Lock the row first: stock posting takes it FOR SHARE, so a conversion and a posting for the
     // same product cannot interleave.
-    let (stored_type, current_packaging): (String, Option<Uuid>) = sqlx::query_as(
-        "SELECT product_type, packaging_category_id FROM products.products WHERE id = $1 FOR UPDATE",
+    let (stored_type, current_packaging, version): (String, Option<Uuid>, i64) = sqlx::query_as(
+        "SELECT product_type, packaging_category_id, version FROM products.products WHERE id = $1 FOR UPDATE",
     )
     .bind(id)
     .fetch_optional(&mut *conn)
     .await?
     .ok_or(AppError::NotFound("product"))?;
+    tradocraft_core::concurrency::check_version(
+        input.expected_version,
+        version,
+        &format!("product {id}"),
+    )?;
     check_service_conversion(conn, id, &stored_type, &input.product_type).await?;
     check_packaging(conn, input.packaging_category_id, current_packaging).await?;
     let (vat_category, vat_rate_override, vat_rate) =
@@ -1026,8 +1035,16 @@ async fn create_product(
         serde_json::json!({ "code": input.code }),
     )
     .await?;
+    let mut product = get_product(&mut *tx, id).await?;
     tx.commit().await?;
-    let mut product = get_product(&state.db, id).await?;
+    state.live_events.publish_shared_record_change(
+        &user,
+        "product",
+        id,
+        product.version,
+        "updated",
+        None,
+    );
     resolve_products_for_company(
         &state.db,
         user.company_id,
@@ -1067,8 +1084,16 @@ async fn update_product(
         serde_json::json!({}),
     )
     .await?;
+    let mut product = get_product(&mut *tx, id).await?;
     tx.commit().await?;
-    let mut product = get_product(&state.db, id).await?;
+    state.live_events.publish_shared_record_change(
+        &user,
+        "product",
+        id,
+        product.version,
+        "updated",
+        None,
+    );
     resolve_products_for_company(
         &state.db,
         user.company_id,

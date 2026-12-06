@@ -22,6 +22,7 @@ const _product = Product(
   priceOnRequest: false,
   priceIsIndicative: false,
   active: true,
+  version: 1,
 );
 
 Map<String, Object?> _line(

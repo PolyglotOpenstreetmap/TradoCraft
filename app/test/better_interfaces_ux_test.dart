@@ -36,6 +36,7 @@ const _product = Product(
   priceIsIndicative: false,
   active: true,
   defaultProductionRemark: '',
+  version: 1,
 );
 
 const _me = Me(

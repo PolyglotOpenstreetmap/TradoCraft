@@ -114,7 +114,7 @@ class SupplierDraft {
   );
 
   /// The payload that updates a supplier from the draft (every field is sent).
-  UpdateSupplierInput toUpdate() => UpdateSupplierInput(
+  UpdateSupplierInput toUpdate({int? expectedVersion}) => UpdateSupplierInput(
     name: name.text.trim(),
     code: code.text.trim().isEmpty ? null : code.text.trim(),
     country: country.text.trim().toUpperCase(),
@@ -126,6 +126,7 @@ class SupplierDraft {
     contactPerson: contact.text.trim(),
     notes: notes.text.trim(),
     active: active,
+    expectedVersion: expectedVersion,
   );
 }
 

@@ -8379,7 +8379,7 @@
           {
             "name": "entity_type",
             "in": "query",
-            "description": "`customer` | `quotation` | `order` | `opportunity` | `ticket`",
+            "description": "`customer` | `quotation` | `order` | `opportunity` | `ticket` | `supplier` | `product` | `contact`",
             "required": true,
             "schema": {
               "type": "string"
@@ -41556,6 +41556,10 @@
           "updated_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -41593,6 +41597,13 @@
               "type": "string"
             },
             "description": "The first one is the primary address."
+          },
+          "expected_version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
           },
           "first_name": {
             "type": "string"
@@ -50524,6 +50535,10 @@
           "updated_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -50570,6 +50585,13 @@
           "expected_value": {
             "type": "string",
             "example": "25000"
+          },
+          "expected_version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
           },
           "notes": {
             "type": "string"
@@ -53825,6 +53847,10 @@
             "description": "Optional explicit VAT rate overriding the country-category rate.",
             "example": "12.00"
           },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          },
           "weight_g": {
             "type": [
               "integer",
@@ -53970,6 +53996,13 @@
           },
           "description": {
             "type": "string"
+          },
+          "expected_version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
           },
           "family_id": {
             "type": [
@@ -62048,6 +62081,10 @@
           "updated_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -64384,6 +64421,13 @@
               "string",
               "null"
             ]
+          },
+          "expected_version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
           },
           "name": {
             "type": [

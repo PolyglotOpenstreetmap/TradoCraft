@@ -367,6 +367,7 @@ fn apply_product_input(id: Uuid, req: &ProductInput, existing: Option<&Product>)
         height_mm: req.height_mm,
         weight_g: req.weight_g,
         default_production_remark: req.default_production_remark.trim().to_string(),
+        version: existing.map_or(1, |p| p.version + 1),
     }
 }
 
@@ -705,6 +706,16 @@ impl ApiClient for MockApiClient {
                         "Product not found.",
                     ));
                 };
+                if let Some(expected) = req.expected_version
+                    && expected != store.products[idx].version
+                {
+                    return Err(mock_http_error(
+                        409,
+                        "conflict",
+                        Some("record_changed"),
+                        "Product was modified by someone else. Reload and try again.",
+                    ));
+                }
                 let updated = apply_product_input(id, &req, Some(&store.products[idx]));
                 store.products[idx] = updated.clone();
                 Ok(updated)
@@ -943,6 +954,7 @@ fn demo_products() -> Vec<Product> {
                 height_mm: None,
                 weight_g: None,
                 default_production_remark: String::new(),
+                version: 1,
             },
         )
         .collect()

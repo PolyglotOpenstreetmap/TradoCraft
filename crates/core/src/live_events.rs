@@ -29,7 +29,11 @@ const CHANNEL_CAPACITY: usize = 1024;
 pub struct RecordEvent {
     #[serde(skip_serializing, default)]
     pub company_id: Uuid,
-    /// `customer` | `quotation` | `order` | `opportunity` | `ticket`
+    /// True for cross-company catalog records (such as products); viewers in any authorized
+    /// company receive the event while company-owned records stay scoped to `company_id`.
+    #[serde(skip)]
+    pub shared: bool,
+    /// `customer` | `quotation` | `order` | `opportunity` | `ticket` | `supplier` | `product` | `contact`
     pub entity_type: String,
     pub record_id: Uuid,
     pub version: i64,
@@ -81,8 +85,35 @@ impl LiveEvents {
         kind: &str,
         summary: Option<String>,
     ) {
+        self.publish_scoped(user, entity_type, record_id, version, kind, summary, false);
+    }
+
+    pub fn publish_shared_record_change(
+        &self,
+        user: &CurrentUser,
+        entity_type: &str,
+        record_id: Uuid,
+        version: i64,
+        kind: &str,
+        summary: Option<String>,
+    ) {
+        self.publish_scoped(user, entity_type, record_id, version, kind, summary, true);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn publish_scoped(
+        &self,
+        user: &CurrentUser,
+        entity_type: &str,
+        record_id: Uuid,
+        version: i64,
+        kind: &str,
+        summary: Option<String>,
+        shared: bool,
+    ) {
         self.publish(RecordEvent {
             company_id: user.company_id,
+            shared,
             entity_type: entity_type.to_string(),
             record_id,
             version,
@@ -97,7 +128,7 @@ impl LiveEvents {
 
 #[derive(Debug, Deserialize, IntoParams)]
 pub struct RecordEventsQuery {
-    /// `customer` | `quotation` | `order` | `opportunity` | `ticket`
+    /// `customer` | `quotation` | `order` | `opportunity` | `ticket` | `supplier` | `product` | `contact`
     pub entity_type: String,
     pub record_id: Uuid,
 }
@@ -109,6 +140,9 @@ fn permission_for(entity_type: &str) -> AppResult<Permission> {
         "order" => Ok(Permission::OrdersRead),
         "opportunity" => Ok(Permission::OpportunitiesRead),
         "ticket" => Ok(Permission::HelpdeskRead),
+        "supplier" => Ok(Permission::PurchasingRead),
+        "product" => Ok(Permission::ProductsRead),
+        "contact" => Ok(Permission::CustomersRead),
         _ => Err(AppError::Validation(format!(
             "unsupported entity_type: {entity_type}"
         ))),
@@ -156,7 +190,7 @@ async fn stream_record_events(
             };
             let event = match received {
                 Ok(ev)
-                    if ev.company_id == company_id
+                    if (ev.shared || ev.company_id == company_id)
                         && ev.entity_type == entity_type
                         && ev.record_id == record_id =>
                 {
@@ -215,6 +249,15 @@ mod tests {
         );
         assert_eq!(permission_for("order").unwrap(), Permission::OrdersRead);
         assert_eq!(permission_for("ticket").unwrap(), Permission::HelpdeskRead);
+        assert_eq!(
+            permission_for("supplier").unwrap(),
+            Permission::PurchasingRead
+        );
+        assert_eq!(permission_for("product").unwrap(), Permission::ProductsRead);
+        assert_eq!(
+            permission_for("contact").unwrap(),
+            Permission::CustomersRead
+        );
         assert!(permission_for("unknown").is_err());
     }
 
@@ -227,6 +270,7 @@ mod tests {
         let user_id = Uuid::now_v7();
         bus.publish(RecordEvent {
             company_id,
+            shared: false,
             entity_type: "ticket".into(),
             record_id,
             version: 2,

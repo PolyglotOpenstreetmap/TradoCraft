@@ -35,10 +35,18 @@ class ProductScreen extends ConsumerStatefulWidget {
 }
 
 class _ProductScreenState extends ConsumerState<ProductScreen> {
-  final _form = RecordFormController<Product>(versionOf: (_) => null);
+  final _form = RecordFormController<Product>(versionOf: (p) => p.version);
   bool _editing = false;
 
   String get id => widget.id;
+
+  @override
+  void initState() {
+    super.initState();
+    if (id != 'new') {
+      _form.watch(ref, entityType: 'product', recordId: id);
+    }
+  }
 
   @override
   void dispose() {
@@ -79,7 +87,8 @@ class _ProductScreenState extends ConsumerState<ProductScreen> {
             return ProductForm(
               product: p,
               asTab: true,
-              onSaved: (_) {
+              onSaved: (saved) {
+                _form.apply(saved);
                 ref.invalidate(productProvider(id));
                 setState(() => _editing = false);
               },
@@ -102,6 +111,10 @@ class _ProductScreenState extends ConsumerState<ProductScreen> {
           return RecordFormView<Product>(
             controller: _form,
             title: '${p.code} · ${p.name}',
+            onReload: () async {
+              final fresh = await ref.refresh(productProvider(id).future);
+              if (mounted) _form.apply(fresh);
+            },
             onBack: () =>
                 context.canPop() ? context.pop(true) : context.go('/products'),
             smartButtons: [

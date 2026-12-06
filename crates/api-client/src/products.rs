@@ -70,6 +70,8 @@ pub struct Product {
     pub weight_g: Option<i32>,
     #[serde(default)]
     pub default_production_remark: String,
+    #[serde(default)]
+    pub version: i64,
 }
 
 /// Request payload for `POST /api/v1/products` and `PUT /api/v1/products/{id}`
@@ -141,6 +143,8 @@ pub struct ProductInput {
     pub weight_g: Option<i32>,
     #[serde(default)]
     pub default_production_remark: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expected_version: Option<i64>,
 }
 
 /// Request payload for `POST /api/v1/products`.
@@ -203,6 +207,7 @@ impl Default for ProductInput {
             height_mm: None,
             weight_g: None,
             default_production_remark: String::new(),
+            expected_version: None,
         }
     }
 }
@@ -239,6 +244,7 @@ impl From<&Product> for ProductInput {
             height_mm: product.height_mm,
             weight_g: product.weight_g,
             default_production_remark: product.default_production_remark.clone(),
+            expected_version: Some(product.version),
         }
     }
 }
@@ -1222,6 +1228,7 @@ mod tests {
             height_mm: Some(180),
             weight_g: Some(4200),
             default_production_remark: "Check seal".to_string(),
+            version: 3,
         };
 
         let update = UpdateProductRequest::from(&product);

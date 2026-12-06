@@ -35,6 +35,7 @@ class Contact {
     required this.title,
     required this.updatedAt,
     this.language,
+    this.version,
   });
   
   factory Contact.fromJson(Map<String, Object?> json) => _$ContactFromJson(json);
@@ -93,6 +94,8 @@ class Contact {
   final String title;
   @JsonKey(name: 'updated_at')
   final DateTime updatedAt;
+  @JsonKey(includeIfNull: false)
+  final int? version;
 
   Map<String, Object?> toJson() => _$ContactToJson(this);
 }

@@ -14,6 +14,7 @@ UpdateSupplierInput _$UpdateSupplierInputFromJson(Map<String, dynamic> json) =>
       country: json['country'] as String?,
       currency: json['currency'] as String?,
       email: json['email'] as String?,
+      expectedVersion: (json['expected_version'] as num?)?.toInt(),
       name: json['name'] as String?,
       notes: json['notes'] as String?,
       orderWeekdays: (json['order_weekdays'] as List<dynamic>?)
@@ -33,6 +34,7 @@ Map<String, dynamic> _$UpdateSupplierInputToJson(
   'country': ?instance.country,
   'currency': ?instance.currency,
   'email': ?instance.email,
+  'expected_version': ?instance.expectedVersion,
   'name': ?instance.name,
   'notes': ?instance.notes,
   'order_weekdays': ?instance.orderWeekdays,

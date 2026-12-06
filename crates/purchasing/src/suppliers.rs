@@ -31,6 +31,8 @@ pub struct Supplier {
     pub order_weekdays: Vec<i16>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
+    #[schema(required = false)]
+    pub version: i64,
 }
 
 /// Payload to create a supplier.
@@ -64,6 +66,7 @@ pub struct UpdateSupplierInput {
     pub active: Option<bool>,
     pub notes: Option<String>,
     pub order_weekdays: Option<Vec<i16>>,
+    pub expected_version: Option<i64>,
 }
 
 /// Validates and normalizes ISO weekdays (1..=7), sorted and deduplicated.
@@ -101,7 +104,7 @@ pub fn normalize_currency(raw: &str) -> AppResult<String> {
 pub async fn load(conn: &mut PgConnection, company_id: Uuid, id: Uuid) -> AppResult<Supplier> {
     sqlx::query_as::<_, Supplier>(
         "SELECT id, company_id, name, code, country, currency, email, phone, contact_person,
-                payment_terms_days, tax_id, active, notes, order_weekdays, created_at, updated_at
+                payment_terms_days, tax_id, active, notes, order_weekdays, created_at, updated_at, version
          FROM purchasing.suppliers
          WHERE company_id = $1 AND id = $2",
     )
@@ -129,7 +132,7 @@ pub async fn list(
     );
     sqlx::query_as::<_, Supplier>(sqlx::AssertSqlSafe(format!(
         "SELECT id, company_id, name, code, country, currency, email, phone, contact_person,
-                payment_terms_days, tax_id, active, notes, order_weekdays, created_at, updated_at
+                payment_terms_days, tax_id, active, notes, order_weekdays, created_at, updated_at, version
          FROM purchasing.suppliers
          WHERE company_id = $1 AND ($2 = false OR active = true) AND {filter}
          ORDER BY name ASC"
@@ -177,7 +180,7 @@ pub async fn create(
          )
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, true, $12, $13, now(), now())
          RETURNING id, company_id, name, code, country, currency, email, phone, contact_person,
-                   payment_terms_days, tax_id, active, notes, order_weekdays, created_at, updated_at",
+                   payment_terms_days, tax_id, active, notes, order_weekdays, created_at, updated_at, version",
     )
     .bind(id)
     .bind(user.company_id)
@@ -223,14 +226,19 @@ pub async fn update(
     id: Uuid,
     input: UpdateSupplierInput,
 ) -> AppResult<Supplier> {
-    sqlx::query_scalar::<_, Uuid>(
-        "SELECT id FROM purchasing.suppliers WHERE company_id = $1 AND id = $2 FOR UPDATE",
+    let version: i64 = sqlx::query_scalar(
+        "SELECT version FROM purchasing.suppliers WHERE company_id = $1 AND id = $2 FOR UPDATE",
     )
     .bind(user.company_id)
     .bind(id)
     .fetch_optional(&mut *conn)
     .await?
     .ok_or(AppError::NotFound("supplier"))?;
+    tradocraft_core::concurrency::check_version(
+        input.expected_version,
+        version,
+        &format!("supplier {id}"),
+    )?;
     let current = load(conn, user.company_id, id).await?;
     let before = current.clone();
     let previous_tax_id = current.tax_id.clone();
@@ -298,7 +306,7 @@ pub async fn update(
              notes = $13, order_weekdays = $14, updated_at = now()
          WHERE company_id = $1 AND id = $2
          RETURNING id, company_id, name, code, country, currency, email, phone, contact_person,
-                   payment_terms_days, tax_id, active, notes, order_weekdays, created_at, updated_at",
+                   payment_terms_days, tax_id, active, notes, order_weekdays, created_at, updated_at, version",
     )
     .bind(user.company_id)
     .bind(id)

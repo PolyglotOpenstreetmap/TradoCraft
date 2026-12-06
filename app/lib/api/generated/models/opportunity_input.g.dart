@@ -19,6 +19,7 @@ OpportunityInput _$OpportunityInputFromJson(Map<String, dynamic> json) =>
           ? null
           : DateTime.parse(json['expected_close'] as String),
       expectedValue: json['expected_value'] as String?,
+      expectedVersion: (json['expected_version'] as num?)?.toInt(),
       notes: json['notes'] as String?,
       ownerUserId: json['owner_user_id'] as String?,
       powerGridId: json['power_grid_id'] as String?,
@@ -34,6 +35,7 @@ Map<String, dynamic> _$OpportunityInputToJson(
   'customer_id': instance.customerId,
   'expected_close': ?instance.expectedClose?.toIso8601String(),
   'expected_value': ?instance.expectedValue,
+  'expected_version': ?instance.expectedVersion,
   'notes': ?instance.notes,
   'owner_user_id': ?instance.ownerUserId,
   'power_grid_id': ?instance.powerGridId,

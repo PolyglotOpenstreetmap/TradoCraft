@@ -405,18 +405,17 @@ async fn list_contracts(
     Query(p): Query<ListParams>,
 ) -> AppResult<Json<Vec<ContractSummary>>> {
     user.require(Permission::FieldRead)?;
-    let pattern =
-        p.q.as_deref()
-            .map(str::trim)
-            .filter(|q| !q.is_empty())
-            .map(|q| format!("%{}%", q.to_lowercase()));
+    let pattern = tradocraft_core::search::pattern(p.q.as_deref());
     let status = p.status.as_deref().filter(|s| *s != "all");
     let rows = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "{SELECT} WHERE k.company_id = $1
-           AND ($2::text IS NULL OR lower(k.number) LIKE $2 OR lower(k.title) LIKE $2 OR lower(c.name) LIKE $2)
+           AND ($2::text IS NULL OR {m_num} OR {m_title} OR {m_cust})
            AND ($3::text IS NULL OR k.status = $3)
            AND ($4::uuid IS NULL OR k.customer_id = $4)
-         ORDER BY (k.status = 'ended'), k.number DESC LIMIT 300"
+         ORDER BY (k.status = 'ended'), k.number DESC LIMIT 300",
+        m_num = tradocraft_core::search::matches("k.number", "$2"),
+        m_title = tradocraft_core::search::matches("k.title", "$2"),
+        m_cust = tradocraft_core::search::matches("c.name", "$2"),
     )))
     .bind(user.company_id)
     .bind(pattern)

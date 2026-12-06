@@ -30,6 +30,7 @@ Opportunity _$OpportunityFromJson(Map<String, dynamic> json) => Opportunity(
       : DateTime.parse(json['expected_close'] as String),
   lostReason: json['lost_reason'] as String?,
   powerGridId: json['power_grid_id'] as String?,
+  version: (json['version'] as num?)?.toInt(),
 );
 
 Map<String, dynamic> _$OpportunityToJson(Opportunity instance) =>
@@ -52,4 +53,5 @@ Map<String, dynamic> _$OpportunityToJson(Opportunity instance) =>
       'stage': instance.stage,
       'title': instance.title,
       'updated_at': instance.updatedAt.toIso8601String(),
+      'version': ?instance.version,
     };

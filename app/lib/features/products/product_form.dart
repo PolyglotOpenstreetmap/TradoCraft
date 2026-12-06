@@ -400,6 +400,7 @@ class _ProductFormState extends ConsumerState<ProductForm> {
       heightMm: height,
       weightG: weight,
       defaultProductionRemark: _defaultRemark.text.trim(),
+      expectedVersion: (_created ?? p)?.version,
     );
     final media = List<_StagedMedia>.of(_media);
     final pendingDeletions = List<String>.of(_pendingDeletions);
@@ -412,7 +413,7 @@ class _ProductFormState extends ConsumerState<ProductForm> {
       final api = ref.read(apiProvider).products;
       final dio = ref.read(dioProvider);
       final refresh = ref.read(productsRefreshProvider.notifier);
-      final targetId = p?.id ?? _created?.id;
+      final targetId = (_created ?? p)?.id;
       final clearTurnover =
           _includedInTurnoverEdited && _includedInTurnover == null;
       var saved = clearTurnover
@@ -431,7 +432,7 @@ class _ProductFormState extends ConsumerState<ProductForm> {
           : targetId == null
           ? await api.createProduct(body: body)
           : await api.updateProduct(id: targetId, body: body);
-      if (p == null) _created = saved;
+      _created = saved;
       if (pendingDeletions.isNotEmpty || media.isNotEmpty) {
         final base = '/api/v1/products/${saved.id}/media';
         for (final deadId in pendingDeletions) {
@@ -471,6 +472,7 @@ class _ProductFormState extends ConsumerState<ProductForm> {
         }
         saved = await api.getProduct(id: saved.id);
       }
+      _created = saved;
       _dirty = false;
       refresh.bump();
       if (mounted) {

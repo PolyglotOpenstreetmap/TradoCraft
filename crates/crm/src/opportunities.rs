@@ -95,6 +95,8 @@ pub struct Opportunity {
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
     pub closed_at: Option<DateTime<Utc>>,
+    #[schema(required = false)]
+    pub version: i64,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -126,6 +128,8 @@ pub struct OpportunityInput {
     #[serde(default)]
     #[schema(required = false)]
     pub clear_building_construction_year: Option<bool>,
+    #[serde(default)]
+    pub expected_version: Option<i64>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -171,7 +175,7 @@ const SELECT: &str =
     "SELECT o.id, o.number, o.title, o.customer_id, c.name AS customer_name, o.owner_user_id,
         u.display_name AS owner_name, o.stage, o.expected_value, o.probability, o.expected_close,
         o.lost_reason, o.notes, o.power_grid_id, o.building_construction_year,
-        o.created_at, o.updated_at, o.closed_at
+        o.created_at, o.updated_at, o.closed_at, o.version
      FROM crm.opportunities o
      JOIN crm.customers c ON c.id = o.customer_id
      JOIN core.users u ON u.id = o.owner_user_id";
@@ -380,16 +384,18 @@ async fn list_opportunities(
         OpportunityStage::parse(s)
             .ok_or_else(|| AppError::Validation(format!("unknown stage {s}")))?;
     }
-    let pattern =
-        p.q.as_deref()
-            .map(|q| format!("%{}%", q.trim().to_lowercase()));
-    let filter = "WHERE o.company_id = $1
-          AND ($2::text IS NULL OR lower(o.number) LIKE $2 OR lower(o.title) LIKE $2 OR lower(c.name) LIKE $2)
+    let pattern = tradocraft_core::search::pattern(p.q.as_deref());
+    let filter = format!(
+        "($2::text IS NULL OR {} OR {} OR {})
           AND ($3::text IS NULL OR o.stage = $3)
           AND ($4::uuid IS NULL OR o.customer_id = $4)
-          AND ($5::boolean IS NULL OR (o.stage NOT IN ('won', 'lost')) = $5)";
+          AND ($5::boolean IS NULL OR (o.stage NOT IN ('won', 'lost')) = $5)",
+        tradocraft_core::search::matches("o.number", "$2"),
+        tradocraft_core::search::matches("o.title", "$2"),
+        tradocraft_core::search::matches("c.name", "$2"),
+    );
     let items = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "{SELECT} {filter} ORDER BY o.expected_close NULLS LAST, o.number DESC LIMIT $6 OFFSET $7"
+        "{SELECT} WHERE o.company_id = $1 AND {filter} ORDER BY o.expected_close NULLS LAST, o.number DESC LIMIT $6 OFFSET $7"
     )))
     .bind(user.company_id)
     .bind(&pattern)
@@ -401,7 +407,7 @@ async fn list_opportunities(
     .fetch_all(&state.db)
     .await?;
     let total = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-        "SELECT count(*) FROM crm.opportunities o JOIN crm.customers c ON c.id = o.customer_id {filter}"
+        "SELECT count(*) FROM crm.opportunities o JOIN crm.customers c ON c.id = o.customer_id WHERE o.company_id = $1 AND {filter}"
     )))
     .bind(user.company_id)
     .bind(&pattern)
@@ -537,14 +543,19 @@ async fn update_opportunity(
     let mut tx = state.db.begin().await?;
     // Serialise updates: the retained power grid (and other omitted fields) are read from the
     // row as the previous update left it, never from a stale snapshot.
-    sqlx::query_scalar::<_, Uuid>(
-        "SELECT id FROM crm.opportunities WHERE id = $1 AND company_id = $2 FOR UPDATE",
+    let version: i64 = sqlx::query_scalar(
+        "SELECT version FROM crm.opportunities WHERE id = $1 AND company_id = $2 FOR UPDATE",
     )
     .bind(id)
     .bind(user.company_id)
     .fetch_optional(&mut *tx)
     .await?
     .ok_or(AppError::NotFound("opportunity"))?;
+    tradocraft_core::concurrency::check_version(
+        input.expected_version,
+        version,
+        &format!("opportunity {id}"),
+    )?;
     let current = load(&mut tx, user.company_id, id).await?;
     if current.customer_id != input.customer_id {
         // Quotations are linked by customer; changing it would orphan them.
@@ -591,6 +602,9 @@ async fn update_opportunity(
     .await?;
     let opp = load(&mut tx, user.company_id, id).await?;
     tx.commit().await?;
+    state
+        .live_events
+        .publish_record_change(&user, "opportunity", id, opp.version, "updated", None);
     Ok(Json(opp))
 }
 
@@ -617,6 +631,9 @@ async fn change_stage(
     .await?;
     let opp = load(&mut tx, user.company_id, id).await?;
     tx.commit().await?;
+    state
+        .live_events
+        .publish_record_change(&user, "opportunity", id, opp.version, "stage", None);
     Ok(Json(opp))
 }
 

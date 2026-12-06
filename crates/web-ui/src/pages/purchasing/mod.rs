@@ -122,6 +122,7 @@ impl PoLineDraft {
             height_mm: None,
             weight_g: None,
             default_production_remark: String::new(),
+            version: 1,
         };
         Self {
             key,

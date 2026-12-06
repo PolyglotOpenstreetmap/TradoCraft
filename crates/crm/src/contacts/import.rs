@@ -212,6 +212,7 @@ impl Importable for Contacts {
                         number: phone.number.clone(),
                     })
                     .collect(),
+                expected_version: None,
             },
             None => ContactInput {
                 first_name: String::new(),
@@ -227,6 +228,7 @@ impl Importable for Contacts {
                 portal_scope: default_scope(),
                 emails: vec![key.to_string()],
                 phones: Vec::new(),
+                expected_version: None,
             },
         };
 

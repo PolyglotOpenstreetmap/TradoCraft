@@ -34,6 +34,7 @@ Contact _$ContactFromJson(Map<String, dynamic> json) => Contact(
   title: json['title'] as String,
   updatedAt: DateTime.parse(json['updated_at'] as String),
   language: json['language'] as String?,
+  version: (json['version'] as num?)?.toInt(),
 );
 
 Map<String, dynamic> _$ContactToJson(Contact instance) => <String, dynamic>{
@@ -60,4 +61,5 @@ Map<String, dynamic> _$ContactToJson(Contact instance) => <String, dynamic>{
   'roles': instance.roles,
   'title': instance.title,
   'updated_at': instance.updatedAt.toIso8601String(),
+  'version': ?instance.version,
 };

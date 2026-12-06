@@ -15,6 +15,7 @@ class ContactInput {
     this.active,
     this.addressForm,
     this.emails,
+    this.expectedVersion,
     this.firstName,
     this.jobTitle,
     this.language,
@@ -38,6 +39,8 @@ class ContactInput {
   /// The first one is the primary address.
   @JsonKey(includeIfNull: false)
   final List<String>? emails;
+  @JsonKey(includeIfNull: false,name: 'expected_version')
+  final int? expectedVersion;
   @JsonKey(includeIfNull: false,name: 'first_name')
   final String? firstName;
   @JsonKey(includeIfNull: false,name: 'job_title')

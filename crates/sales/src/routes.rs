@@ -140,14 +140,21 @@ const QUOTATION_SORT: &[(&str, &str)] = &[
 
 /// The `WHERE` clause of the quotation list: $1 company, $2 search pattern, $3 statuses,
 /// $4 customer, $5 opportunity.
-const QUOTATION_WHERE: &str = "WHERE company_id = $1
-          AND ($2::text IS NULL OR lower(number) LIKE $2 OR lower(customer_name) LIKE $2
+fn quotation_where() -> String {
+    format!(
+        "WHERE company_id = $1
+          AND ($2::text IS NULL OR {} OR {}
                OR EXISTS (SELECT 1 FROM sales.quotations source
                           WHERE source.company_id = $1 AND source.number = sales.quotations.number
-                            AND lower(source.source_quotation_number) LIKE $2))
+                            AND {}))
           AND ($3::text[] IS NULL OR status = ANY($3))
           AND ($4::uuid IS NULL OR customer_id = $4)
-          AND ($5::uuid IS NULL OR opportunity_id = $5)";
+          AND ($5::uuid IS NULL OR opportunity_id = $5)",
+        tradocraft_core::search::matches("number", "$2"),
+        tradocraft_core::search::matches("customer_name", "$2"),
+        tradocraft_core::search::matches("source.source_quotation_number", "$2"),
+    )
+}
 
 /// The parsed status filter and search pattern shared by the quotation list and its groups.
 fn quotation_filter_values(
@@ -166,7 +173,7 @@ fn quotation_filter_values(
         ]
         .map(QuotationStatus::as_str),
     )?;
-    let pattern = q.map(|q| format!("%{}%", q.trim().to_lowercase()));
+    let pattern = tradocraft_core::search::pattern(q);
     Ok((statuses, pattern))
 }
 
@@ -198,8 +205,8 @@ async fn quotation_groups(
     user.require(Permission::QuotationsRead)?;
     let expr = tradocraft_core::group::expr(p.group_by.as_deref(), QUOTATION_GROUPS)?;
     let (statuses, pattern) = quotation_filter_values(p.q.as_deref(), p.status.as_deref())?;
-    let sql =
-        tradocraft_core::group::count_sql(expr, &format!("sales.quotations {QUOTATION_WHERE}"));
+    let where_clause = quotation_where();
+    let sql = tradocraft_core::group::count_sql(expr, &format!("sales.quotations {where_clause}"));
     let rows: Vec<(String, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
         .bind(user.company_id)
         .bind(&pattern)
@@ -223,7 +230,7 @@ async fn list_quotations(
 ) -> AppResult<Json<QuotationPage>> {
     user.require(Permission::QuotationsRead)?;
     let (statuses, pattern) = quotation_filter_values(p.q.as_deref(), p.status.as_deref())?;
-    let filter = QUOTATION_WHERE;
+    let filter = quotation_where();
     let order = tradocraft_core::sort::order_by(
         p.sort.as_deref(),
         QUOTATION_SORT,

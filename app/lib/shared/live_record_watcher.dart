@@ -130,6 +130,8 @@ class RecordLiveWatcher {
       'order' => 'orders',
       'opportunity' => 'opportunities',
       'ticket' => 'tickets',
+      'product' => 'products',
+      'supplier' => 'suppliers',
       _ => null,
     };
     if (resource == null) return;

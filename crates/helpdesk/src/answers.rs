@@ -293,26 +293,28 @@ async fn list_answers(
     Query(p): Query<ListParams>,
 ) -> AppResult<Json<Vec<PreparedAnswer>>> {
     user.require(Permission::HelpdeskRead)?;
-    let pattern =
-        p.q.as_deref()
-            .map(|q| format!("%{}%", q.trim().to_lowercase()));
-    let rows: Vec<Row> = sqlx::query_as(
+    let pattern = tradocraft_core::search::pattern(p.q.as_deref());
+    let sql = format!(
         "SELECT a.id, a.code, a.name, a.category, a.kind, a.team_id, a.keywords, a.active, a.updated_at FROM helpdesk.prepared_answers a
          WHERE a.company_id = $1 AND ($3::boolean IS NULL OR a.active = $3)
-           AND ($2::text IS NULL OR lower(a.code) LIKE $2 OR lower(a.name) LIKE $2
+           AND ($2::text IS NULL OR {} OR {}
                 OR EXISTS (SELECT 1 FROM helpdesk.prepared_answer_texts t
-                           WHERE t.answer_id = a.id AND lower(t.body) LIKE $2))
+                           WHERE t.answer_id = a.id AND {}))
            AND ($4::text IS NULL OR a.kind = $4)
            AND ($5::uuid IS NULL OR a.team_id IS NULL OR a.team_id = $5)
          ORDER BY a.category NULLS LAST, a.name",
-    )
-    .bind(user.company_id)
-    .bind(&pattern)
-    .bind(p.active)
-    .bind(&p.kind)
-    .bind(p.team_id)
-    .fetch_all(&state.db)
-    .await?;
+        tradocraft_core::search::matches("a.code", "$2"),
+        tradocraft_core::search::matches("a.name", "$2"),
+        tradocraft_core::search::matches("t.body", "$2"),
+    );
+    let rows: Vec<Row> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+        .bind(user.company_id)
+        .bind(&pattern)
+        .bind(p.active)
+        .bind(&p.kind)
+        .bind(p.team_id)
+        .fetch_all(&state.db)
+        .await?;
     let mut conn = state.db.acquire().await?;
     let ids: Vec<Uuid> = rows.iter().map(|r| r.id).collect();
     let all = texts(&mut conn, &ids).await?;

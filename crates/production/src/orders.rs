@@ -1323,21 +1323,22 @@ async fn list_orders(
             "status must be released, in_progress, completed or cancelled".into(),
         ));
     }
-    let filter = "po.company_id = $1
-         AND ($2::text IS NULL OR po.status = $2)
+    let filter = format!(
+        "($2::text IS NULL OR po.status = $2)
          AND ($3::uuid IS NULL OR po.division_id = $3)
          AND ($4::uuid IS NULL OR po.order_id = $4)
          AND (NOT $6::bool OR po.division_id IS NULL OR po.division_id IN
-              (SELECT m.division_id FROM production.division_members m WHERE m.user_id = $7))
-         AND ($5::text IS NULL OR po.number ILIKE $5 OR p.code ILIKE $5 OR p.name ILIKE $5
-              OR o.number ILIKE $5 OR o.customer_name ILIKE $5)";
-    let q =
-        p.q.as_deref()
-            .map(str::trim)
-            .filter(|q| !q.is_empty())
-            .map(|q| format!("%{q}%"));
+              (SELECT m.division_id FROM production.division_members m WHERE m.company_id = $1 AND m.user_id = $7))
+         AND ($5::text IS NULL OR {m_po} OR {m_code} OR {m_name} OR {m_ord} OR {m_cust})",
+        m_po = tradocraft_core::search::matches("po.number", "$5"),
+        m_code = tradocraft_core::search::matches("p.code", "$5"),
+        m_name = tradocraft_core::search::matches("p.name", "$5"),
+        m_ord = tradocraft_core::search::matches("o.number", "$5"),
+        m_cust = tradocraft_core::search::matches("o.customer_name", "$5"),
+    );
+    let q = tradocraft_core::search::pattern(p.q.as_deref());
     let items: Vec<ProductionSummary> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "{SELECT_SUMMARY} WHERE {filter}
+        "{SELECT_SUMMARY} WHERE po.company_id = $1 AND {filter}
          ORDER BY (po.status IN ('completed', 'cancelled')),
                   CASE COALESCE(o.priority, 'normal') WHEN 'expedite' THEN 0 WHEN 'normal' THEN 1 ELSE 2 END,
                   po.planned_ready_date NULLS LAST, po.number
@@ -1358,7 +1359,7 @@ async fn list_orders(
         "SELECT count(*) FROM production.production_orders po
          JOIN products.products p ON p.id = po.product_id
          LEFT JOIN sales.orders o ON o.id = po.order_id
-         WHERE {filter}"
+         WHERE po.company_id = $1 AND {filter}"
     )))
     .bind(user.company_id)
     .bind(&p.status)

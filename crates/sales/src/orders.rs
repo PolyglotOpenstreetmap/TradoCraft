@@ -776,15 +776,18 @@ async fn list_orders(
     Query(p): Query<ListParams>,
 ) -> AppResult<Json<OrderPage>> {
     user.require(Permission::OrdersRead)?;
-    let pattern =
-        p.q.as_deref()
-            .map(|q| format!("%{}%", q.trim().to_lowercase()));
-    let filter = "WHERE o.company_id = $1
-          AND ($2::text IS NULL OR lower(o.number) LIKE $2 OR lower(q.number) LIKE $2
-               OR lower(o.customer_name) LIKE $2 OR lower(o.customer_reference) LIKE $2
-               OR lower(o.source_order_number) LIKE $2)
+    let pattern = tradocraft_core::search::pattern(p.q.as_deref());
+    let filter = format!(
+        "WHERE o.company_id = $1
+          AND ($2::text IS NULL OR {} OR {} OR {} OR {} OR {})
           AND ($3::uuid IS NULL OR o.customer_id = $3)
-          AND ($4::text IS NULL OR o.status = $4)";
+          AND ($4::text IS NULL OR o.status = $4)",
+        tradocraft_core::search::matches("o.number", "$2"),
+        tradocraft_core::search::matches("q.number", "$2"),
+        tradocraft_core::search::matches("o.customer_name", "$2"),
+        tradocraft_core::search::matches("o.customer_reference", "$2"),
+        tradocraft_core::search::matches("o.source_order_number", "$2"),
+    );
     let items = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "{SELECT} {filter} ORDER BY o.order_date DESC, o.number DESC LIMIT $5 OFFSET $6"
     )))

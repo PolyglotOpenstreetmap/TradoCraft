@@ -451,11 +451,7 @@ async fn list_jobs_inner(
     only_mine: bool,
     include_recent_done: bool,
 ) -> AppResult<Vec<Job>> {
-    let pattern =
-        p.q.as_deref()
-            .map(str::trim)
-            .filter(|q| !q.is_empty())
-            .map(|q| format!("%{}%", q.to_lowercase()));
+    let pattern = tradocraft_core::search::pattern(p.q.as_deref());
     let (none, tech) = match (only_mine, p.technician.as_deref()) {
         (true, _) | (_, Some("me")) => (false, Some(user.user_id)),
         (_, Some("none")) => (true, None),
@@ -472,7 +468,7 @@ async fn list_jobs_inner(
     let rows: Vec<JobRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "{SELECT} WHERE j.company_id = $1
            AND ($2 OR EXISTS (SELECT 1 FROM field.job_technicians x WHERE x.job_id = j.id AND x.user_id = $3))
-           AND ($4::text IS NULL OR lower(j.number) LIKE $4 OR lower(j.title) LIKE $4 OR lower(c.name) LIKE $4 OR lower(j.city) LIKE $4)
+           AND ($4::text IS NULL OR {m_num} OR {m_title} OR {m_cust} OR {m_city})
            AND ($5::text IS NULL OR ($5 = 'active' AND j.status IN ('planned', 'in_progress')) OR j.status = $5)
            AND (NOT $6 OR NOT EXISTS (SELECT 1 FROM field.job_technicians x WHERE x.job_id = j.id))
            AND ($7::uuid IS NULL OR EXISTS (SELECT 1 FROM field.job_technicians x WHERE x.job_id = j.id AND x.user_id = $7))
@@ -481,7 +477,11 @@ async fn list_jobs_inner(
            AND ($10::timestamptz IS NULL OR j.scheduled_start < $10)
            AND ($11 OR j.status <> 'completed' OR j.completed_at > now() - interval '7 days')
            AND ($12::uuid IS NULL OR j.contract_id = $12)
-         ORDER BY (j.status IN ('completed', 'cancelled')), j.scheduled_start NULLS LAST, j.number LIMIT 300"
+         ORDER BY (j.status IN ('completed', 'cancelled')), j.scheduled_start NULLS LAST, j.number LIMIT 300",
+        m_num = tradocraft_core::search::matches("j.number", "$4"),
+        m_title = tradocraft_core::search::matches("j.title", "$4"),
+        m_cust = tradocraft_core::search::matches("c.name", "$4"),
+        m_city = tradocraft_core::search::matches("j.city", "$4"),
     )))
     .bind(user.company_id)
     .bind(sees_all(user))

@@ -34,6 +34,8 @@ pub struct Supplier {
     pub order_weekdays: Vec<i32>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
+    #[serde(default)]
+    pub version: i64,
 }
 
 /// Request payload for `POST /api/v1/suppliers` (OpenAPI schema `NewSupplierInput`).
@@ -119,6 +121,8 @@ pub struct UpdateSupplierInput {
     pub notes: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub order_weekdays: Option<Vec<i32>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expected_version: Option<i64>,
 }
 
 /// Request payload for `PUT /api/v1/suppliers/{id}`.
@@ -141,6 +145,7 @@ impl UpdateSupplierInput {
             notes: Some(supplier.notes.clone()),
             order_weekdays: (!supplier.order_weekdays.is_empty())
                 .then(|| supplier.order_weekdays.clone()),
+            expected_version: Some(supplier.version),
         }
     }
 }

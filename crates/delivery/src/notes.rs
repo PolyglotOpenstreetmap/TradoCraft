@@ -1416,14 +1416,13 @@ async fn list_notes(
          AND ($3::uuid IS NULL OR n.customer_id = $3)
          AND ($4::date IS NULL OR n.planned_date >= $4)
          AND ($5::date IS NULL OR n.planned_date <= $5)
-         AND ($6::text IS NULL OR n.number ILIKE $6 OR o.number ILIKE $6 OR c.name ILIKE $6
-              OR n.tracking_number ILIKE $6)"
+         AND ($6::text IS NULL OR {m_num} OR {m_ord} OR {m_cust} OR {m_track})",
+        m_num = tradocraft_core::search::matches("n.number", "$6"),
+        m_ord = tradocraft_core::search::matches("o.number", "$6"),
+        m_cust = tradocraft_core::search::matches("c.name", "$6"),
+        m_track = tradocraft_core::search::matches("n.tracking_number", "$6"),
     );
-    let q =
-        p.q.as_deref()
-            .map(str::trim)
-            .filter(|q| !q.is_empty())
-            .map(|q| format!("%{q}%"));
+    let q = tradocraft_core::search::pattern(p.q.as_deref());
     let limit = p.limit.unwrap_or(50).clamp(1, 200);
     let offset = p.offset.unwrap_or(0).max(0);
     let items: Vec<DeliverySummary> = sqlx::query_as(sqlx::AssertSqlSafe(format!(

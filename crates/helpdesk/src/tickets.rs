@@ -635,9 +635,7 @@ async fn list_tickets(
     Query(p): Query<ListParams>,
 ) -> AppResult<Json<TicketPage>> {
     user.require(Permission::HelpdeskRead)?;
-    let pattern =
-        p.q.as_deref()
-            .map(|q| format!("%{}%", q.trim().to_lowercase()));
+    let pattern = tradocraft_core::search::pattern(p.q.as_deref());
     let (owner, unassigned) = match p.owner.as_deref() {
         Some("me") => (Some(user.user_id), false),
         Some("none") => (None, true),
@@ -664,9 +662,9 @@ async fn list_tickets(
         .transpose()?;
     let filter = format!(
         "WHERE t.company_id = $1
-          AND ($2::text IS NULL OR lower(t.number) LIKE $2 OR lower(t.subject) LIKE $2
-               OR lower(t.source_ticket_number) LIKE $2
-               OR lower(t.contact_email) LIKE $2 OR lower(t.contact_name) LIKE $2 OR lower(coalesce(c.name, '')) LIKE $2)
+          AND ($2::text IS NULL OR {m_num} OR {m_subj}
+               OR {m_src}
+               OR {m_email} OR {m_cname} OR {m_cust})
           AND ($3::text IS NULL OR ($3 = 'active' AND t.status <> 'closed') OR t.status = $3)
           AND ($4::uuid IS NULL OR t.owner_user_id = $4)
           AND (NOT $5 OR t.owner_user_id IS NULL)
@@ -686,6 +684,12 @@ async fn list_tickets(
         sla_filter.as_deref().unwrap_or("true"),
         unread = crate::collab::unread_sql("$10"),
         watching = crate::collab::watching_sql("$10"),
+        m_num = tradocraft_core::search::matches("t.number", "$2"),
+        m_subj = tradocraft_core::search::matches("t.subject", "$2"),
+        m_src = tradocraft_core::search::matches("t.source_ticket_number", "$2"),
+        m_email = tradocraft_core::search::matches("t.contact_email", "$2"),
+        m_cname = tradocraft_core::search::matches("t.contact_name", "$2"),
+        m_cust = tradocraft_core::search::matches("coalesce(c.name, '')", "$2"),
     );
     let mine = p.mine.unwrap_or(false);
     let only_unassigned = p.unassigned.unwrap_or(false);
@@ -1407,6 +1411,7 @@ async fn create_lead(
             clear_power_grid: None,
             building_construction_year: None,
             clear_building_construction_year: None,
+            expected_version: None,
         },
     )
     .await?;

@@ -15,6 +15,7 @@ class ProductInput {
     this.barcode,
     this.defaultProductionRemark,
     this.description,
+    this.expectedVersion,
     this.familyId,
     this.heightMm,
     this.includedInTurnover,
@@ -53,6 +54,8 @@ class ProductInput {
   final String? defaultProductionRemark;
   @JsonKey(includeIfNull: false)
   final String? description;
+  @JsonKey(includeIfNull: false,name: 'expected_version')
+  final int? expectedVersion;
   @JsonKey(includeIfNull: false,name: 'family_id')
   final String? familyId;
   @JsonKey(includeIfNull: false,name: 'height_mm')

@@ -219,6 +219,8 @@ pub struct Contact {
     pub phones: Vec<ContactPhone>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
+    #[schema(required = false)]
+    pub version: i64,
 }
 
 impl Contact {
@@ -251,12 +253,13 @@ struct ContactRow {
     portal_scope: String,
     created_at: DateTime<Utc>,
     updated_at: DateTime<Utc>,
+    version: i64,
 }
 
 const SELECT: &str = "SELECT c.id, c.customer_id, cu.code AS customer_code, cu.name AS customer_name,
         cu.language::text AS customer_language, c.first_name, c.last_name, c.job_title, c.title, c.address_form,
         c.language::text AS language, c.roles, c.notes, c.active, c.portal_access, c.portal_scope,
-        c.created_at, c.updated_at
+        c.created_at, c.updated_at, c.version
      FROM crm.contacts c JOIN crm.customers cu ON cu.id = c.customer_id";
 
 /// Adds e-mail addresses and phone numbers to contact rows.
@@ -333,6 +336,7 @@ async fn assemble(conn: &mut PgConnection, rows: Vec<ContactRow>) -> AppResult<V
                 },
                 notes: r.notes,
                 active: r.active,
+                version: r.version,
                 portal_access: r.portal_access,
                 portal_scope: r.portal_scope,
                 created_at: r.created_at,
@@ -444,6 +448,8 @@ pub struct ContactInput {
     pub emails: Vec<String>,
     #[serde(default)]
     pub phones: Vec<PhoneInput>,
+    #[serde(default)]
+    pub expected_version: Option<i64>,
 }
 
 fn default_true() -> bool {
@@ -745,11 +751,17 @@ async fn update_contact(
 ) -> AppResult<Json<Contact>> {
     user.require(Permission::ContactsWrite)?;
     let mut tx = state.db.begin().await?;
-    sqlx::query_scalar::<_, Uuid>("SELECT id FROM crm.contacts WHERE id = $1 FOR UPDATE")
-        .bind(id)
-        .fetch_optional(&mut *tx)
-        .await?
-        .ok_or(AppError::NotFound("contact"))?;
+    let version: i64 =
+        sqlx::query_scalar("SELECT version FROM crm.contacts WHERE id = $1 FOR UPDATE")
+            .bind(id)
+            .fetch_optional(&mut *tx)
+            .await?
+            .ok_or(AppError::NotFound("contact"))?;
+    tradocraft_core::concurrency::check_version(
+        input.expected_version,
+        version,
+        &format!("contact {id}"),
+    )?;
     let existing = get_contact(&mut tx, id).await?;
     let country = customer_country(&mut tx, existing.customer_id).await?;
     let checked = input.check(&country)?;
@@ -766,6 +778,9 @@ async fn update_contact(
     .await?;
     let contact = get_contact(&mut tx, id).await?;
     tx.commit().await?;
+    state
+        .live_events
+        .publish_record_change(&user, "contact", id, contact.version, "updated", None);
     Ok(Json(contact))
 }
 

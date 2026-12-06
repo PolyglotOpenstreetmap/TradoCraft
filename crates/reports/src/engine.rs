@@ -65,19 +65,22 @@ fn push_filter(q: &mut QueryBuilder<Postgres>, f: &crate::definition::BoundFilte
         q.push(")");
         return;
     }
-    q.push(&f.lhs);
     match (&f.op, &f.value) {
         (ReportOp::IsNull, _) => {
-            q.push(" IS NULL");
+            q.push(&f.lhs).push(" IS NULL");
         }
         (ReportOp::NotNull, _) => {
-            q.push(" IS NOT NULL");
+            q.push(&f.lhs).push(" IS NOT NULL");
         }
         (ReportOp::Contains | ReportOp::StartsWith, Val::Text(t)) => {
-            q.push(" ILIKE ").push_bind(t.clone());
+            q.push("core.search_fold(")
+                .push(&f.lhs)
+                .push(") LIKE core.search_fold(")
+                .push_bind(t.clone())
+                .push(") ESCAPE '\\'");
         }
         (ReportOp::In, v) => {
-            q.push(" = ANY(");
+            q.push(&f.lhs).push(" = ANY(");
             match v {
                 Val::Texts(x) => q.push_bind(x.clone()),
                 Val::Nums(x) => q.push_bind(x.clone()),
@@ -87,7 +90,7 @@ fn push_filter(q: &mut QueryBuilder<Postgres>, f: &crate::definition::BoundFilte
             q.push(")");
         }
         (op, v) => {
-            q.push(match op {
+            q.push(&f.lhs).push(match op {
                 ReportOp::Eq => " = ",
                 ReportOp::Ne => " IS DISTINCT FROM ",
                 ReportOp::Gt => " > ",
@@ -434,7 +437,7 @@ mod tests {
         );
         assert!(!s.contains("DROP"));
         assert!(s.contains(
-            "AND (q.status = $2 OR q.total >= $3 OR q.number ILIKE $4 OR q.status = ANY($5) \
+            "AND (q.status = $2 OR q.total >= $3 OR core.search_fold(q.number) LIKE core.search_fold($4) ESCAPE '\\' OR q.status = ANY($5) \
              OR (q.created_at AT TIME ZONE 'UTC')::date < $6 \
              OR (q.sent_at AT TIME ZONE 'UTC')::date IS NULL OR q.currency::text IS DISTINCT FROM $7)"
         ));
