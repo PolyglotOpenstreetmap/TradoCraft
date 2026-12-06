@@ -1,6 +1,6 @@
 # 0106 — MRP reschedule proposals for open orders
 
-**Status:** Proposed (extends [ADR 0091](0091-material-requirements-planning.md); C2 of the roadmap)
+**Status:** Accepted (extends [ADR 0091](0091-material-requirements-planning.md); C2 of the roadmap)
 
 **Context.** [ADR 0091](0091-material-requirements-planning.md) only generates proposals to create
 *new* purchase or production orders. When demand shifts earlier or later—or is cancelled—existing

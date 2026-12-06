@@ -29,18 +29,17 @@ none is in a tagged release yet. They make up v0.6.0, listed in the changelog un
 - P2 site baseline: upgrade and linked-quotation regression tests (#232).
 - Dependency bumps (PostgreSQL 19.0 in the compose file, `calamine` 0.39, `rust_xlsxwriter` 0.105 and others).
 
-**Open pull request**
-- #240 D3 concurrent-edit protection on suppliers, products, contacts and opportunities, plus D5
-  accent-insensitive search on the remaining lists. It adds migration `20270314000004`. Merge it
-  before the release branch is cut, or leave both items as "partly done" below.
+**Also merged**
+- D3 concurrent-edit protection on suppliers, products, contacts and opportunities, and D5
+  accent-insensitive search on the remaining lists (#240, migration `20270314000004`).
 
 **Before tagging v0.6.0** (see [RELEASING.md](RELEASING.md))
-1. Merge or defer #240. Decide whether the PostgreSQL 19.0 bump of the development compose file stays in;
+1. Decide whether the PostgreSQL 19.0 bump of the development compose file stays in;
    the packaged release Compose file still pins PostgreSQL 16, so the release is not affected.
-2. Review the new migrations (`20270312000003` to `20270314000003`, and `...0004` if #240 lands) on
+2. Review the new migrations (`20270312000003` to `20270314000003`, and `20270314000004`) on
    a copy of a database that already has companies.
-3. Mark [ADR 0104](adr/0104-mrp-routing-lead-times.md) to [0107](adr/0107-sales-order-line-delivery-dates.md)
-   Accepted if they ship (all four are still *Proposed*). [ADR 0108](adr/0108-mrp-net-change-and-worker-schedule.md)
+3. [ADR 0104](adr/0104-mrp-routing-lead-times.md) to [0107](adr/0107-sales-order-line-delivery-dates.md)
+   are now Accepted. [ADR 0108](adr/0108-mrp-net-change-and-worker-schedule.md)
    and [0109](adr/0109-mrp-demand-forecasts.md) are not implemented and stay Proposed.
 4. Run the verification block from "Per-item checklist" on `main`, including the Flutter suite and the
    Leptos Playwright specs. PR #234 recorded no database-backed tests and no UI wiring for supplier
@@ -131,10 +130,10 @@ The existing [Leptos Helpdesk](../crates/web-ui/src/pages/helpdesk.rs) and
 | C3 Planning board, work-centre half (finite loading, drag-and-drop board) | Done, [ADR 0090](adr/0090-work-centre-planning-board.md): `GET /production/planning-board`, a dry-run `PUT .../operations/{id}/move` with `force`, a `finite` re-schedule and the board in the app (`ResourceBoard`, day granularity). Suggestions of the earliest free slot, a re-flow of the queue after a move, per-hour sequencing and parent/subassembly dependencies follow |
 | D1 Worker heartbeat and "worker was down" alert | Done, [ADR 0052](adr/0052-worker-heartbeat.md) |
 | D2 Backup and restore runbook | Done, [ADR 0056](adr/0056-backup-and-restore.md) |
-| D3 Concurrent-edit protection on records | Done for customers, quotations, orders and tickets (shared SSE push channel + Flutter UI), [ADR 0073](adr/0073-concurrent-edit-protection.md); suppliers, products, contacts and opportunities are in open PR #240; other records follow |
+| D3 Concurrent-edit protection on records | Done for customers, quotations, orders and tickets (shared SSE push channel + Flutter UI), [ADR 0073](adr/0073-concurrent-edit-protection.md); suppliers, products, contacts and opportunities followed in PR #240; other records follow |
 | D4 VAT number validation, registry lookup and duplicate warning | Done, [ADR 0058](adr/0058-vat-number-validation-and-lookup.md); the request to the live VIES service is untested (see the ADR) |
 | D4b Country-aware, temporal, and building-age VAT defaults | Done, [ADR 0071](adr/0071-country-vat-defaults.md) |
-| D5 Accent-insensitive search | Done for customers, contacts, suppliers and products, [ADR 0057](adr/0057-accent-insensitive-search.md); the other lists are in open PR #240 |
+| D5 Accent-insensitive search | Done for customers, contacts, suppliers and products, [ADR 0057](adr/0057-accent-insensitive-search.md); the remaining lists followed in PR #240 |
 | D6 Audit log viewer | Done, [ADR 0059](adr/0059-audit-trail-viewer.md); field-level changes are recorded for customers and suppliers, other modules adopt `audit::Changes` |
 | D7 Restrict CORS to configured origins | Done, [ADR 0050](adr/0050-portal-surface.md) |
 | D8 Draft autosave | Leptos draft autosave shipped in v0.5.0. |

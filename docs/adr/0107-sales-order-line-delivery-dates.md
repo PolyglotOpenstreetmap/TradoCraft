@@ -1,6 +1,6 @@
 # 0107 — Per-line delivery dates on sales orders
 
-**Status:** Proposed (extends [ADR 0016](0016-order-lifecycle.md) and
+**Status:** Accepted (extends [ADR 0016](0016-order-lifecycle.md) and
 [ADR 0091](0091-material-requirements-planning.md); C2 of the roadmap)
 
 **Context.** [ADR 0091](0091-material-requirements-planning.md) notes that sales orders only carry
