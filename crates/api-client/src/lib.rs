@@ -198,9 +198,10 @@ pub use suppliers::{
     CreateSupplierRequest, GoodsReceiptDetail, GoodsReceiptLine, GoodsReceiptSummary,
     ListPurchaseOrdersParams, ListSuppliersParams, NewPoLineInput, NewPurchaseOrderInput,
     PurchaseOrderDetail, PurchaseOrderLine, PurchaseOrderSummary, ReceiveGoodsInput,
-    ReceiveGoodsLineInput, SetSupplierProductInput, Supplier, SupplierInput, SupplierProduct,
-    SupplierProductInput, UpdatePurchaseOrderInput, UpdateSupplierInput, UpdateSupplierRequest,
-    VatCheck, VatCheckParams, VatDuplicate, VatStatus, ViesLookup, ViesState,
+    ReceiveGoodsLineInput, SetSupplierProductInput, Supplier, SupplierClosure,
+    SupplierClosureInput, SupplierInput, SupplierProduct, SupplierProductInput,
+    UpdatePurchaseOrderInput, UpdateSupplierInput, UpdateSupplierRequest, VatCheck, VatCheckParams,
+    VatDuplicate, VatStatus, ViesLookup, ViesState,
 };
 pub use todo::{ListTodosParams, TodoCounts, TodoCreate, TodoItem, TodoPatch, TodoScope};
 pub use vat::{CountryVatRate, CountryVatRateInput};

@@ -150,6 +150,28 @@ impl UpdateSupplierInput {
     }
 }
 
+/// Supplier closure period (OpenAPI schema `SupplierClosure`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SupplierClosure {
+    pub id: Uuid,
+    pub company_id: Uuid,
+    pub supplier_id: Uuid,
+    pub starts_on: NaiveDate,
+    pub ends_on: NaiveDate,
+    #[serde(default)]
+    pub reason: String,
+    pub created_at: DateTime<Utc>,
+}
+
+/// Request payload for `POST /api/v1/suppliers/{id}/closures`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SupplierClosureInput {
+    pub starts_on: NaiveDate,
+    pub ends_on: NaiveDate,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
+
 /// Supplier price list entry for a product returned by
 /// `GET /api/v1/suppliers/{id}/products` and `POST /api/v1/suppliers/{id}/products/{product_id}`
 /// (OpenAPI schema `SupplierProduct`).
@@ -679,6 +701,37 @@ impl Client {
         .await
     }
 
+    /// Lists a supplier's closures (`GET /api/v1/suppliers/{id}/closures`).
+    pub async fn list_supplier_closures(
+        &self,
+        supplier_id: Uuid,
+    ) -> Result<Vec<SupplierClosure>, ApiError> {
+        self.get_json(&format!("/api/v1/suppliers/{supplier_id}/closures"), &())
+            .await
+    }
+
+    /// Adds a supplier closure (`POST /api/v1/suppliers/{id}/closures`).
+    pub async fn add_supplier_closure(
+        &self,
+        supplier_id: Uuid,
+        req: &SupplierClosureInput,
+    ) -> Result<SupplierClosure, ApiError> {
+        self.post_json(&format!("/api/v1/suppliers/{supplier_id}/closures"), req)
+            .await
+    }
+
+    /// Deletes a supplier closure (`DELETE /api/v1/suppliers/{id}/closures/{closure_id}`).
+    pub async fn delete_supplier_closure(
+        &self,
+        supplier_id: Uuid,
+        closure_id: Uuid,
+    ) -> Result<(), ApiError> {
+        self.delete_empty(&format!(
+            "/api/v1/suppliers/{supplier_id}/closures/{closure_id}"
+        ))
+        .await
+    }
+
     /// Lists suppliers offering a product (`GET /api/v1/products/{id}/suppliers`).
     pub async fn list_product_suppliers(
         &self,
@@ -790,6 +843,33 @@ mod tests {
             "created_at": "2026-01-15T09:30:00Z",
             "updated_at": "2026-01-16T11:00:00Z"
         }"#
+    }
+
+    #[test]
+    fn closure_input_omits_empty_reason() {
+        let input = SupplierClosureInput {
+            starts_on: NaiveDate::from_ymd_opt(2026, 8, 1).unwrap(),
+            ends_on: NaiveDate::from_ymd_opt(2026, 8, 15).unwrap(),
+            reason: None,
+        };
+        let v = serde_json::to_value(&input).unwrap();
+        assert_eq!(v["starts_on"], "2026-08-01");
+        assert_eq!(v["ends_on"], "2026-08-15");
+        assert!(v.get("reason").is_none());
+    }
+
+    #[test]
+    fn deserialize_supplier_closure() {
+        let c: SupplierClosure = serde_json::from_str(
+            r#"{"id":"01900000-0000-7000-8000-000000000601",
+            "company_id":"01900000-0000-7000-8000-000000000001",
+            "supplier_id":"01900000-0000-7000-8000-000000000500",
+            "starts_on":"2026-08-01","ends_on":"2026-08-15","reason":"Summer break",
+            "created_at":"2026-01-15T09:30:00Z"}"#,
+        )
+        .unwrap();
+        assert_eq!(c.reason, "Summer break");
+        assert_eq!(c.ends_on, NaiveDate::from_ymd_opt(2026, 8, 15).unwrap());
     }
 
     #[test]
