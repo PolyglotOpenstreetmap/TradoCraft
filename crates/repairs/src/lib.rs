@@ -322,8 +322,7 @@ async fn list_repairs(
         check_one_of("status", s, &workflow::STATUSES)?;
     }
     let filter = format!(
-        "WHERE r.company_id = $1
-        AND ($2::text IS NULL OR {} OR {} OR {}
+        "($2::text IS NULL OR {} OR {} OR {}
              OR {} OR {} OR {})
         AND ($3::text IS NULL OR ($3 = 'open' AND r.status NOT IN ('shipped', 'cancelled')) OR r.status = $3)
         AND (NOT $4 OR r.department_id IS NULL)
@@ -338,7 +337,7 @@ async fn list_repairs(
         tradocraft_core::search::matches("coalesce(p.code, '')", "$2"),
     );
     let items: Vec<Repair> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "{SELECT} {filter} ORDER BY (r.status IN ('shipped', 'cancelled')), r.priority = 'urgent' DESC, r.updated_at DESC LIMIT $8 OFFSET $9"
+        "{SELECT} WHERE r.company_id = $1 AND {filter} ORDER BY (r.status IN ('shipped', 'cancelled')), r.priority = 'urgent' DESC, r.updated_at DESC LIMIT $8 OFFSET $9"
     )))
     .bind(user.company_id)
     .bind(&pattern)
@@ -353,7 +352,7 @@ async fn list_repairs(
     .await?;
     let total: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT count(*) FROM repairs.repairs r JOIN crm.customers c ON c.id = r.customer_id
-         LEFT JOIN products.products p ON p.id = r.product_id {filter}"
+         LEFT JOIN products.products p ON p.id = r.product_id WHERE r.company_id = $1 AND {filter}"
     )))
     .bind(user.company_id)
     .bind(&pattern)

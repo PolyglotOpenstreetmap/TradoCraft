@@ -447,8 +447,7 @@ async fn list_packages(
     }
     let pattern = tradocraft_core::search::pattern(p.q.as_deref());
     let filter = format!(
-        "WHERE k.company_id = $1
-        AND ($2::text IS NULL OR ($2 = 'open' AND k.status <> 'closed') OR k.status = $2)
+        "($2::text IS NULL OR ($2 = 'open' AND k.status <> 'closed') OR k.status = $2)
         AND ($3::text IS NULL OR k.kind = $3)
         AND ($4::uuid IS NULL OR k.customer_id = $4)
         AND ($5::text IS NULL OR {} OR {} OR {} OR {} OR {})",
@@ -459,7 +458,7 @@ async fn list_packages(
         tradocraft_core::search::matches("k.customer_reference", "$5"),
     );
     let items: Vec<Package> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "{SELECT} {filter} ORDER BY k.received_at DESC, k.id DESC LIMIT $6 OFFSET $7"
+        "{SELECT} WHERE k.company_id = $1 AND {filter} ORDER BY k.received_at DESC, k.id DESC LIMIT $6 OFFSET $7"
     )))
     .bind(user.company_id)
     .bind(status)
@@ -471,7 +470,7 @@ async fn list_packages(
     .fetch_all(&state.db)
     .await?;
     let total: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-        "SELECT count(*) FROM repairs.packages k LEFT JOIN crm.customers c ON c.id = k.customer_id {filter}"
+        "SELECT count(*) FROM repairs.packages k LEFT JOIN crm.customers c ON c.id = k.customer_id WHERE k.company_id = $1 AND {filter}"
     )))
     .bind(user.company_id)
     .bind(status)

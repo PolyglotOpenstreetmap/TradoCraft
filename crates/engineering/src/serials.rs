@@ -306,8 +306,7 @@ async fn list_serials(
     user.require(Permission::SerialsRead)?;
     let pattern = tradocraft_core::search::pattern(p.q.as_deref());
     let filter = format!(
-        "WHERE s.company_id = $1
-          AND ($2::text IS NULL OR {} OR {})
+        "($2::text IS NULL OR {} OR {})
           AND ($3::uuid IS NULL OR s.product_id = $3)
           AND ($4::text IS NULL OR s.status = $4)
           AND ($5::uuid IS NULL OR s.customer_id = $5)",
@@ -315,7 +314,7 @@ async fn list_serials(
         tradocraft_core::search::matches("p.code", "$2"),
     );
     let items = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "{SELECT} {filter} ORDER BY p.code, s.serial_number LIMIT $6 OFFSET $7"
+        "{SELECT} WHERE s.company_id = $1 AND {filter} ORDER BY p.code, s.serial_number LIMIT $6 OFFSET $7"
     )))
     .bind(user.company_id)
     .bind(&pattern)
@@ -327,7 +326,7 @@ async fn list_serials(
     .fetch_all(&state.db)
     .await?;
     let total = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-        "SELECT count(*) FROM engineering.serial_units s JOIN products.products p ON p.id = s.product_id {filter}"
+        "SELECT count(*) FROM engineering.serial_units s JOIN products.products p ON p.id = s.product_id WHERE s.company_id = $1 AND {filter}"
     )))
     .bind(user.company_id)
     .bind(&pattern)

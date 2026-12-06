@@ -386,8 +386,7 @@ async fn list_opportunities(
     }
     let pattern = tradocraft_core::search::pattern(p.q.as_deref());
     let filter = format!(
-        "WHERE o.company_id = $1
-          AND ($2::text IS NULL OR {} OR {} OR {})
+        "($2::text IS NULL OR {} OR {} OR {})
           AND ($3::text IS NULL OR o.stage = $3)
           AND ($4::uuid IS NULL OR o.customer_id = $4)
           AND ($5::boolean IS NULL OR (o.stage NOT IN ('won', 'lost')) = $5)",
@@ -396,7 +395,7 @@ async fn list_opportunities(
         tradocraft_core::search::matches("c.name", "$2"),
     );
     let items = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "{SELECT} {filter} ORDER BY o.expected_close NULLS LAST, o.number DESC LIMIT $6 OFFSET $7"
+        "{SELECT} WHERE o.company_id = $1 AND {filter} ORDER BY o.expected_close NULLS LAST, o.number DESC LIMIT $6 OFFSET $7"
     )))
     .bind(user.company_id)
     .bind(&pattern)
@@ -408,7 +407,7 @@ async fn list_opportunities(
     .fetch_all(&state.db)
     .await?;
     let total = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-        "SELECT count(*) FROM crm.opportunities o JOIN crm.customers c ON c.id = o.customer_id {filter}"
+        "SELECT count(*) FROM crm.opportunities o JOIN crm.customers c ON c.id = o.customer_id WHERE o.company_id = $1 AND {filter}"
     )))
     .bind(user.company_id)
     .bind(&pattern)
