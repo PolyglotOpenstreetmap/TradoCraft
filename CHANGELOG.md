@@ -12,10 +12,6 @@ changes, not every commit. Items in the roadmap are linked to their ADRs in [doc
 
 ## [Unreleased]
 
-### Fixed
-- The web product form no longer clears **Safety stock** and **Order multiple** when a product is saved, and
-  shows both fields. Planning (MRP) depends on them.
-
 ## [0.6.0] - 2026-12-06
 
 ### Added
@@ -44,6 +40,10 @@ changes, not every commit. Items in the roadmap are linked to their ADRs in [doc
   `pgdata` volume must be recreated or dumped and restored. The packaged release Compose file stays on
   PostgreSQL 16.
 - `purchasing.suppliers` gained `order_weekdays`; supplier import and export include it.
+
+### Fixed
+- The web product form no longer clears **Safety stock** and **Order multiple** when a product is saved, and
+  shows both fields. Planning (MRP) depends on them.
 
 ### Upgrade notes
 - Migrations `20270312000003` to `20270314000004` run on start. Most add tables or columns; `20270314000001`
