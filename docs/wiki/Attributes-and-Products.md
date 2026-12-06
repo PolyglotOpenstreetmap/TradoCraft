@@ -85,8 +85,7 @@ These planning fields on the product feed material requirements planning (the **
 | **Lead time (days)** | Used to date a proposal; for a bought product the preferred supplier's lead time and minimum order quantity win. |
 
 Where: both the web and the Flutter product forms have all of them (**Safety stock**, **Order multiple**).
-Up to 0.6.0 the web form had no such fields and saving a product there cleared values entered in the Flutter
-app; if a product lost them on 0.6.0, enter them again.
+Both forms keep the other form's values when you save.
 See
 [ADR 0091](https://github.com/TradoCraft/TradoCraft/blob/main/docs/adr/0091-material-requirements-planning.md)
 and [[Production-and-Planning]].
@@ -135,4 +134,4 @@ documented in [ADR 0034](https://github.com/TradoCraft/TradoCraft/blob/main/docs
 - **"The key must be lowercase letters, digits and underscores..."** Fix the key; it cannot be renamed later.
 - **An attribute will not delete.** It is in use. Deactivate it.
 - **A product is missing from a price list or report.** See [[Prices-and-Price-Lists]].
-- **Safety stock vanished.** On 0.6.0 saving a product in the web app cleared it. Fixed after 0.6.0; enter it again.
+- **Safety stock vanished.** Check that it was entered on the product; the web and Flutter forms both show it.
