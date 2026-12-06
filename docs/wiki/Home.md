@@ -1,17 +1,26 @@
 # TradoCraft documentation
 
 TradoCraft is a self-hosted CRM, quotation, order, helpdesk, purchasing and production system for
-small and medium manufacturing and service companies. This wiki is for the people who run it.
+small and medium manufacturing and service companies. This wiki is for the people who run it and use it.
 
 ## Which guide is for me?
 
 | You are | You will | Start here |
 |---|---|---|
-| **Integrator** | install TradoCraft, connect sign-in and mail, import the company's data, set up backups | Integrator guide (in preparation) |
-| **Administrator** | manage users, modules, prices, helpdesk rules and reports for a company | Administrator guide (in preparation) |
-| **End user** | work with customers, quotations, orders, tickets and to-dos every day | The tutorial and the in-app help |
+| **Integrator** | install TradoCraft, connect sign-in and mail, import the company's data, set up backups, upgrade | [[Integrator-Guide]] |
+| **Administrator** | manage users, modules, prices, helpdesk rules and reports for a company | [[Administrator-Guide]] |
+| **End user** | work with customers, quotations, orders, tickets and to-dos every day | [[User-Guide]] |
 
-Customers who use the customer portal do not need documentation: the portal explains itself.
+Customers who use the customer portal do not need documentation: the portal explains itself. The
+integrator sets the portal up ([[Customer-Portal-Setup]]).
+
+## Quick links
+
+- Installing for the first time: [[Install-with-Docker]], then [[First-Run-and-Bootstrap]].
+- Just want to look around: [[Try-it-on-Windows]].
+- Moving a company's data in: [[Importing-Data]] and [[Import-Entity-Reference]].
+- Something is wrong: [[Troubleshooting]].
+- Every setting: [[Configuration-Reference]].
 
 ## Other places
 
@@ -23,4 +32,5 @@ Customers who use the customer portal do not need documentation: the portal expl
 
 The pages are written in the repository, in `docs/wiki/`, and copied here when they change on `main`.
 Do not edit pages in the wiki itself: the next copy overwrites them. To fix or add a page, open a pull
-request against `docs/wiki/`.
+request against `docs/wiki/`. Where a page says "Not documented yet", the feature or the information could
+not be verified when the page was written.
