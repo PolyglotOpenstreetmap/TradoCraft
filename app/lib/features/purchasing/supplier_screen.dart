@@ -66,6 +66,7 @@ class _SupplierScreenState extends ConsumerState<SupplierScreen> {
     if (!mounted) return;
     if (s != null) {
       TabScope.reportTitle(context, s.name);
+      if (_draft != null) _stopEditing();
       if (generation == _priceGeneration) {
         try {
           final prices = await _api.listSupplierProducts(id: widget.id);

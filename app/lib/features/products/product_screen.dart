@@ -87,7 +87,8 @@ class _ProductScreenState extends ConsumerState<ProductScreen> {
             return ProductForm(
               product: p,
               asTab: true,
-              onSaved: (_) {
+              onSaved: (saved) {
+                _form.apply(saved);
                 ref.invalidate(productProvider(id));
                 setState(() => _editing = false);
               },
@@ -110,7 +111,10 @@ class _ProductScreenState extends ConsumerState<ProductScreen> {
           return RecordFormView<Product>(
             controller: _form,
             title: '${p.code} · ${p.name}',
-            onReload: () async => ref.invalidate(productProvider(id)),
+            onReload: () async {
+              final fresh = await ref.refresh(productProvider(id).future);
+              if (mounted) _form.apply(fresh);
+            },
             onBack: () =>
                 context.canPop() ? context.pop(true) : context.go('/products'),
             smartButtons: [

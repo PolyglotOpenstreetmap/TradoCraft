@@ -706,6 +706,16 @@ impl ApiClient for MockApiClient {
                         "Product not found.",
                     ));
                 };
+                if let Some(expected) = req.expected_version
+                    && expected != store.products[idx].version
+                {
+                    return Err(mock_http_error(
+                        409,
+                        "record_changed",
+                        None,
+                        "Product was modified by someone else. Reload and try again.",
+                    ));
+                }
                 let updated = apply_product_input(id, &req, Some(&store.products[idx]));
                 store.products[idx] = updated.clone();
                 Ok(updated)

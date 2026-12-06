@@ -1037,9 +1037,14 @@ async fn create_product(
     .await?;
     tx.commit().await?;
     let mut product = get_product(&state.db, id).await?;
-    state
-        .live_events
-        .publish_record_change(&user, "product", id, product.version, "updated", None);
+    state.live_events.publish_shared_record_change(
+        &user,
+        "product",
+        id,
+        product.version,
+        "updated",
+        None,
+    );
     resolve_products_for_company(
         &state.db,
         user.company_id,
@@ -1081,9 +1086,14 @@ async fn update_product(
     .await?;
     tx.commit().await?;
     let mut product = get_product(&state.db, id).await?;
-    state
-        .live_events
-        .publish_record_change(&user, "product", id, product.version, "updated", None);
+    state.live_events.publish_shared_record_change(
+        &user,
+        "product",
+        id,
+        product.version,
+        "updated",
+        None,
+    );
     resolve_products_for_company(
         &state.db,
         user.company_id,

@@ -48,10 +48,20 @@ class _ContactsDialogState extends ConsumerState<ContactsDialog> {
   }
 
   Future<void> _edit([Contact? contact]) async {
+    Contact? current = contact;
+    if (contact != null) {
+      try {
+        current = await ref.read(apiProvider).crm.getContact(id: contact.id);
+      } catch (e) {
+        if (mounted) setState(() => _error = errorMessage(e));
+        return;
+      }
+      if (!mounted) return;
+    }
     final saved = await showContactForm(
       context,
       customer: widget.customer,
-      contact: contact,
+      contact: current,
     );
     if (saved != null) await _load();
   }

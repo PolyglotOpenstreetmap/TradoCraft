@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/api.dart';
 import '../../l10n/l10n.dart';
 import '../../shared/app_icons.dart';
+import '../../shared/live_record_watcher.dart';
 
 /// Shows the form for a person at [customer]; returns the saved contact.
 Future<Contact?> showContactForm(
@@ -36,26 +37,27 @@ class ContactForm extends ConsumerStatefulWidget {
 
 class _ContactFormState extends ConsumerState<ContactForm> {
   final _form = GlobalKey<FormState>();
-  late final c = widget.contact;
-  late final _first = TextEditingController(text: c?.firstName);
-  late final _last = TextEditingController(text: c?.lastName);
-  late final _job = TextEditingController(text: c?.jobTitle);
+  late Contact? _contact = widget.contact;
+  late final _first = TextEditingController(text: _contact?.firstName);
+  late final _last = TextEditingController(text: _contact?.lastName);
+  late final _job = TextEditingController(text: _contact?.jobTitle);
   late final _emails = TextEditingController(
-    text: c?.emails.map((e) => e.email).join(', '),
+    text: _contact?.emails.map((e) => e.email).join(', '),
   );
-  late final _notes = TextEditingController(text: c?.notes);
+  late final _notes = TextEditingController(text: _contact?.notes);
   late final List<_PhoneRow> _phones = [
-    for (final p in c?.phones ?? const <ContactPhone>[])
+    for (final p in _contact?.phones ?? const <ContactPhone>[])
       _PhoneRow(p.label, p.number),
   ];
-  late String _title = c?.title ?? 'none';
-  late String _addressForm = c?.addressForm ?? 'formal';
-  late String? _language = c?.language;
-  late final Set<String> _roles = {...?c?.roles};
-  late bool _active = c?.active ?? true;
-  late bool _portal = c?.portalAccess ?? false;
-  late String _scope = c?.portalScope ?? 'own';
+  late String _title = _contact?.title ?? 'none';
+  late String _addressForm = _contact?.addressForm ?? 'formal';
+  late String? _language = _contact?.language;
+  late final Set<String> _roles = {...?_contact?.roles};
+  late bool _active = _contact?.active ?? true;
+  late bool _portal = _contact?.portalAccess ?? false;
+  late String _scope = _contact?.portalScope ?? 'own';
   bool _saving = false;
+  bool _conflict = false;
   String? _error;
 
   @override
@@ -69,12 +71,56 @@ class _ContactFormState extends ConsumerState<ContactForm> {
     super.dispose();
   }
 
+  Future<void> _reload() async {
+    final current = _contact;
+    if (current == null) return;
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      final fresh = await ref.read(apiProvider).crm.getContact(id: current.id);
+      if (!mounted) return;
+      for (final p in _phones) {
+        p.number.dispose();
+      }
+      setState(() {
+        _contact = fresh;
+        _first.text = fresh.firstName;
+        _last.text = fresh.lastName;
+        _job.text = fresh.jobTitle;
+        _emails.text = fresh.emails.map((e) => e.email).join(', ');
+        _notes.text = fresh.notes;
+        _phones
+          ..clear()
+          ..addAll([
+            for (final p in fresh.phones) _PhoneRow(p.label, p.number),
+          ]);
+        _title = fresh.title;
+        _addressForm = fresh.addressForm;
+        _language = fresh.language;
+        _roles
+          ..clear()
+          ..addAll(fresh.roles);
+        _active = fresh.active;
+        _portal = fresh.portalAccess;
+        _scope = fresh.portalScope;
+        _conflict = false;
+      });
+    } catch (e) {
+      if (mounted) setState(() => _error = errorMessage(e));
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
   Future<void> _save() async {
     if (!_form.currentState!.validate()) return;
     setState(() {
       _saving = true;
       _error = null;
     });
+    final c = _contact;
     final input = ContactInput(
       firstName: _first.text.trim(),
       lastName: _last.text.trim(),
@@ -102,10 +148,15 @@ class _ContactFormState extends ConsumerState<ContactForm> {
       final crm = ref.read(apiProvider).crm;
       final saved = c == null
           ? await crm.createContact(id: widget.customer.id, body: input)
-          : await crm.updateContact(id: c!.id, body: input);
+          : await crm.updateContact(id: c.id, body: input);
       if (mounted) Navigator.pop(context, saved);
     } catch (e) {
-      if (mounted) setState(() => _error = errorMessage(e));
+      if (mounted) {
+        setState(() {
+          _conflict = isRecordChangedError(e);
+          _error = _conflict ? null : errorMessage(e);
+        });
+      }
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -114,6 +165,7 @@ class _ContactFormState extends ConsumerState<ContactForm> {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
+    final c = _contact;
     const gap = SizedBox(width: 12, height: 12);
     return AlertDialog(
       title: Text(c == null ? l.newContact : l.editContact),
@@ -333,6 +385,14 @@ class _ContactFormState extends ConsumerState<ContactForm> {
                     value: _active,
                     onChanged: (v) => setState(() => _active = v),
                   ),
+                if (_conflict) ...[
+                  gap,
+                  RecordConflictBanner(
+                    message: l.recordConflictMessage,
+                    isConflict: true,
+                    onReload: _saving ? null : _reload,
+                  ),
+                ],
                 if (_error != null) ...[
                   gap,
                   Text(
@@ -352,7 +412,10 @@ class _ContactFormState extends ConsumerState<ContactForm> {
           onPressed: () => Navigator.pop(context),
           child: Text(l.cancel),
         ),
-        FilledButton(onPressed: _saving ? null : _save, child: Text(l.save)),
+        FilledButton(
+          onPressed: _saving || _conflict ? null : _save,
+          child: Text(l.save),
+        ),
       ],
     );
   }

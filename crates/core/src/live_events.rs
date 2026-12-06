@@ -29,6 +29,10 @@ const CHANNEL_CAPACITY: usize = 1024;
 pub struct RecordEvent {
     #[serde(skip_serializing, default)]
     pub company_id: Uuid,
+    /// True for cross-company catalog records (such as products); viewers in any authorized
+    /// company receive the event while company-owned records stay scoped to `company_id`.
+    #[serde(skip)]
+    pub shared: bool,
     /// `customer` | `quotation` | `order` | `opportunity` | `ticket` | `supplier` | `product` | `contact`
     pub entity_type: String,
     pub record_id: Uuid,
@@ -81,8 +85,35 @@ impl LiveEvents {
         kind: &str,
         summary: Option<String>,
     ) {
+        self.publish_scoped(user, entity_type, record_id, version, kind, summary, false);
+    }
+
+    pub fn publish_shared_record_change(
+        &self,
+        user: &CurrentUser,
+        entity_type: &str,
+        record_id: Uuid,
+        version: i64,
+        kind: &str,
+        summary: Option<String>,
+    ) {
+        self.publish_scoped(user, entity_type, record_id, version, kind, summary, true);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn publish_scoped(
+        &self,
+        user: &CurrentUser,
+        entity_type: &str,
+        record_id: Uuid,
+        version: i64,
+        kind: &str,
+        summary: Option<String>,
+        shared: bool,
+    ) {
         self.publish(RecordEvent {
             company_id: user.company_id,
+            shared,
             entity_type: entity_type.to_string(),
             record_id,
             version,
@@ -159,7 +190,7 @@ async fn stream_record_events(
             };
             let event = match received {
                 Ok(ev)
-                    if ev.company_id == company_id
+                    if (ev.shared || ev.company_id == company_id)
                         && ev.entity_type == entity_type
                         && ev.record_id == record_id =>
                 {
@@ -239,6 +270,7 @@ mod tests {
         let user_id = Uuid::now_v7();
         bus.publish(RecordEvent {
             company_id,
+            shared: false,
             entity_type: "ticket".into(),
             record_id,
             version: 2,
