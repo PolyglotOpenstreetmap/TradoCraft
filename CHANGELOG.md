@@ -12,6 +12,36 @@ changes, not every commit. Items in the roadmap are linked to their ADRs in [doc
 
 ## [Unreleased]
 
+### Added
+- Staff multi-factor authentication enforced through the identity provider: deployments can require
+  MFA evidence for selected staff roles in the API and the delegated MCP service
+  ([setup guide](docs/runbooks/identity-provider-setup.md#staff-multi-factor-authentication)).
+- Material requirements planning: lead times from routing operations and work-centre calendars
+  (ADR 0104), supplier order days and closures (ADR 0105; order days are edited in the Leptos supplier form, closures are API-only for now), a delivery date per quotation and order
+  line (ADR 0107), and reschedule proposals that pull an open purchase or production order in or push
+  it out, applied with a status and due-date check (ADR 0106).
+- Concurrent-edit protection (D3) on suppliers, products, contacts and opportunities, and accent-insensitive search (D5) on the remaining lists.
+- Data import: contacts, suppliers, stock opening balances (untracked, lot-tracked and serial-tracked),
+  and, for a cutover from another system, open sales orders, open quotations and open Helpdesk tickets.
+- Helpdesk: SLA notices to the customer can use templates; an incoming-call page for phone systems with
+  return-to-after-login; ticket bundles show a badge and filter, bundle replies are localized and can
+  close selected children, and automation rules can trigger on ticket links; the board filters by
+  team, tag and SLA; open tickets refresh when a reply arrives by mail; a `contact_id` ticket filter.
+- Reports: product, current-stock and Helpdesk ticket sources.
+
+### Changed
+- The Rust workspace uses edition 2024.
+- The development `docker-compose.yml` moves from PostgreSQL 18.6 to 19.0. An existing development
+  `pgdata` volume must be recreated or dumped and restored. The packaged release Compose file stays on
+  PostgreSQL 16.
+- `purchasing.suppliers` gained `order_weekdays`; supplier import and export include it.
+
+### Upgrade notes
+- Migrations `20270312000003` to `20270314000004` run on start. Most add tables or columns; `20270314000001`
+  drops and re-creates the check constraints on `mrp.proposals`, and `20270314000004` adds a `version`
+  column and triggers to suppliers, products, contacts and opportunities. Take a backup first.
+- Site baseline (P2) remains outside the supported scope; its upgrade path now has regression tests.
+
 ## [0.5.1] - 2026-12-01
 
 ### Added

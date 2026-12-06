@@ -1,6 +1,6 @@
 # 0105 — MRP supplier calendars and order days
 
-**Status:** Proposed (extends [ADR 0091](0091-material-requirements-planning.md) and
+**Status:** Accepted (extends [ADR 0091](0091-material-requirements-planning.md) and
 [ADR 0031](0031-purchasing.md); C2 of the roadmap)
 
 **Context.** [ADR 0091](0091-material-requirements-planning.md) offsets purchase proposals by

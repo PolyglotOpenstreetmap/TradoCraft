@@ -1,6 +1,6 @@
 # 0104 — MRP lead times from routing operations and work-centre calendars
 
-**Status:** Proposed (extends [ADR 0091](0091-material-requirements-planning.md) and
+**Status:** Accepted (extends [ADR 0091](0091-material-requirements-planning.md) and
 [ADR 0063](0063-work-centres-routings-and-operations.md); C2 of the roadmap)
 
 **Context.** [ADR 0091](0091-material-requirements-planning.md) computes a built product's

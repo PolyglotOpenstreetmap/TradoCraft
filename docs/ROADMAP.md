@@ -5,25 +5,60 @@ and open-source ERPs (helpdesk, knowledge base, field service, planning, MRP) fo
 service company. Statutory accounting stays in the accounting package ([ADR 0008](adr/0008-accounting-stays-external.md)).
 Module overview: [ARCHITECTURE.md](ARCHITECTURE.md).
 
-## Next work as of 2026-12-03
+## Next work as of 2026-12-06 (toward v0.6.0)
 
-The [changelog](../CHANGELOG.md) records v0.5.1 on December 1. Contact and supplier imports
-and report sources for products, current stock and Helpdesk tickets have since merged
-(PRs #220–#222).
+v0.5.1 was released on 2026-12-01. `main` has since gained about 30 pull requests (#217 to #239);
+none is in a tagged release yet. They make up v0.6.0, listed in the changelog under *Unreleased*.
 
-1. **Stock opening-balance imports (D10).** The initial implementation handles
-   positive quantities in the stock unit for active, untracked products at active internal
-   locations with zero stock.
-   The shared import wizard takes `product_code,warehouse_code,location_code,quantity` and
-   posts adjustments through the stock ledger. An identical rerun leaves stock unchanged.
-   The **Lot-tracked opening balances** import also takes a required `lot_number` and an optional
-   `expiry_date` (YYYY-MM-DD), and posts each lot separately. Use a stock adjustment to correct a
-   posted opening balance. The **Serial-tracked opening balances** import takes
-   `product_code,warehouse_code,location_code,serial_number`, with one row per physical unit.
-   It registers new serials or stocks unused registered units. It rejects duplicate serials
-   within a file for the same product and units with prior stock movements.
-2. **Helpdesk SLA notices from templates (A6b)** are implemented. **Two-factor authentication (D9)** is implemented for OIDC staff sign-in.
-3. **Open sales order imports (D10)** support confirmed orders with their remaining lines. Open quotations can also be imported as draft or sent offers. Open Helpdesk tickets can also be imported. Parquet is deferred until an integration needs it.
+**Merged since v0.5.1**
+- Platform: the Rust workspace moved to edition 2024 (#217). Staff multi-factor authentication
+  enforced through the identity provider, per role (D9, #227, [setup guide](runbooks/identity-provider-setup.md#staff-multi-factor-authentication)).
+- Helpdesk: incoming-call page for phone systems with return-to-after-login (#219); SLA notices from
+  templates (A6b, #226); incoming mail refreshes open tickets live (A8, #231); bundle badge and
+  filter, localized bundle replies, closing selected children from the parent and automation rules
+  on ticket links (A9, #233, #235, #237, #238); board filters for team, tag and SLA (U1, #239);
+  ticket report source (#222).
+- Data import (D10): contacts and suppliers (#220); stock opening balances, untracked, lot- and
+  serial-tracked (#223 to #225); open sales orders, open quotations and open Helpdesk tickets at
+  cutover (#228 to #230). Parquet stays deferred until an integration needs it.
+- Reports: product and current-stock sources (#221).
+- MRP (C2): routing and work-centre calendars in lead times, supplier order days and closures,
+  per-line delivery dates on quotations and orders (#234, [ADR 0104](adr/0104-mrp-routing-lead-times.md),
+  [0105](adr/0105-mrp-supplier-calendars.md), [0107](adr/0107-sales-order-line-delivery-dates.md));
+  reschedule proposals that pull open orders in or push them out (#236, [ADR 0106](adr/0106-mrp-reschedule-proposals.md)).
+- P2 site baseline: upgrade and linked-quotation regression tests (#232).
+- Dependency bumps (PostgreSQL 19.0 in the compose file, `calamine` 0.39, `rust_xlsxwriter` 0.105 and others).
+
+**Also merged**
+- D3 concurrent-edit protection on suppliers, products, contacts and opportunities, and D5
+  accent-insensitive search on the remaining lists (#240, migration `20270314000004`).
+
+**Before tagging v0.6.0** (see [RELEASING.md](RELEASING.md))
+1. Decide whether the PostgreSQL 19.0 bump of the development compose file stays in;
+   the packaged release Compose file still pins PostgreSQL 16, so the release is not affected.
+2. Review the new migrations (`20270312000003` to `20270314000004`) on
+   a copy of a database that already has companies.
+3. [ADR 0104](adr/0104-mrp-routing-lead-times.md) to [0107](adr/0107-sales-order-line-delivery-dates.md)
+   are now Accepted. [ADR 0108](adr/0108-mrp-net-change-and-worker-schedule.md)
+   and [0109](adr/0109-mrp-demand-forecasts.md) are not implemented and stay Proposed.
+4. Run the verification block from "Per-item checklist" on `main`, including the Flutter suite and the
+   Leptos Playwright specs. Checked in the code on 2026-12-06: supplier order days are edited in the Leptos
+   supplier form and line delivery dates in the Leptos quotation and order pages; supplier closures have
+   API endpoints but no screen in either client, and the Flutter app has none of these three. The MRP
+   database tests use order days only as fixtures. Treat ADR 0105 and 0107 as partly delivered.
+5. Version bump, client regeneration and changelog dating are in the release pull request #248, stacked on this one.
+6. Still open from the first release: the Android keystore and `ANDROID_*` secrets (owner action),
+   a run of the release workflow on a fork tag, and the real-app runs of price-list save and share and
+   a Windows run.
+
+**Candidates after v0.6.0**
+- MRP: net-change runs and a worker job ([ADR 0108](adr/0108-mrp-net-change-and-worker-schedule.md)),
+  demand forecasts ([ADR 0109](adr/0109-mrp-demand-forecasts.md)).
+- U1: the ticket record screen on the generic form view, a one2many line editor beyond invoices,
+  the calendar view, live board updates, attachments on activities.
+- C3 work-centre board: earliest-free-slot suggestions, queue re-flow, sequencing within a day.
+- Security findings #8 to #17.
+- Passkeys and customer portal MFA.
 
 ## Leptos release gate for v0.4.0
 
@@ -84,22 +119,22 @@ The existing [Leptos Helpdesk](../crates/web-ui/src/pages/helpdesk.rs) and
 | A6b Helpdesk SLA notices from templates | Implemented, [ADR 0064](adr/0064-helpdesk-sla-customer-notices.md) |
 | A7 Helpdesk ticket checklists (templates per team, `apply_checklist` automation action, progress badge, optional close gate) | Done (PR #100), [ADR 0093](adr/0093-helpdesk-ticket-checklists.md) |
 | A8 Helpdesk immediate change notification (concurrent updates seen by both people) | Done, [ADR 0075](adr/0075-helpdesk-live-ticket-updates.md) (builds on the SSE channel of [ADR 0073](adr/0073-concurrent-edit-protection.md)); incoming replies ingested by the worker also use the live ticket stream |
-| A9 Helpdesk ticket bundles (linked tickets: bundle, related, duplicate; bundle mass update with preview) | Done, [ADR 0076](adr/0076-helpdesk-ticket-links-and-bundles.md); ticket-list badge, filter, localized prepared bundle replies and closing selected children from the parent are implemented; automation on links follows |
+| A9 Helpdesk ticket bundles (linked tickets: bundle, related, duplicate; bundle mass update with preview) | Done, [ADR 0076](adr/0076-helpdesk-ticket-links-and-bundles.md); ticket-list badge, filter, localized prepared bundle replies and closing selected children from the parent and automation rules on links are implemented (PRs #233, #235, #237, #238) |
 | B1 Inventory foundation | Done, [ADR 0019](adr/0019-inventory-stock-ledger.md) |
 | B2 Purchasing | Done, [ADR 0031](adr/0031-purchasing.md) |
 | B2b Supplier invoices and three-way match (AP register, no ledger) | Done, [ADR 0046](adr/0046-supplier-invoices-and-three-way-match.md) |
 | B3 Delivery | Done, [ADR 0035](adr/0035-delivery.md) |
 | C1a Production orders | Done, [ADR 0036](adr/0036-production.md) |
 | C1b Work centres, routings, operations | Done, [ADR 0063](adr/0063-work-centres-routings-and-operations.md) |
-| C2 MRP | Done, [ADR 0091](adr/0091-material-requirements-planning.md): a run nets open order lines, production components, stock and open purchase and production orders per product down the BOMs and proposes what to buy or build (`/mrp`); safety stock and order multiple on the product; a proposal becomes a draft purchase order or a released production order. Routing times and calendars in lead times, supplier calendars, net-change runs, a worker job, per-line delivery dates and reschedule proposals follow |
+| C2 MRP | Done, [ADR 0091](adr/0091-material-requirements-planning.md): a run nets open order lines, production components, stock and open purchase and production orders per product down the BOMs and proposes what to buy or build (`/mrp`); safety stock and order multiple on the product; a proposal becomes a draft purchase order or a released production order. Since v0.5.1: routing times and work-centre calendars in lead times ([ADR 0104](adr/0104-mrp-routing-lead-times.md)), supplier order days and closures ([ADR 0105](adr/0105-mrp-supplier-calendars.md)), per-line delivery dates ([ADR 0107](adr/0107-sales-order-line-delivery-dates.md)) and reschedule proposals ([ADR 0106](adr/0106-mrp-reschedule-proposals.md)) (PRs #234, #236). Net-change runs with a worker job ([ADR 0108](adr/0108-mrp-net-change-and-worker-schedule.md)) and demand forecasts ([ADR 0109](adr/0109-mrp-demand-forecasts.md)) follow |
 | C3 Planning board, field-jobs half (calendars, absences, skills, conflicts, suggestions, drag-and-drop board) | Done, [ADR 0024](adr/0024-planning-board.md) |
 | C3 Planning board, work-centre half (finite loading, drag-and-drop board) | Done, [ADR 0090](adr/0090-work-centre-planning-board.md): `GET /production/planning-board`, a dry-run `PUT .../operations/{id}/move` with `force`, a `finite` re-schedule and the board in the app (`ResourceBoard`, day granularity). Suggestions of the earliest free slot, a re-flow of the queue after a move, per-hour sequencing and parent/subassembly dependencies follow |
 | D1 Worker heartbeat and "worker was down" alert | Done, [ADR 0052](adr/0052-worker-heartbeat.md) |
 | D2 Backup and restore runbook | Done, [ADR 0056](adr/0056-backup-and-restore.md) |
-| D3 Concurrent-edit protection on records | Done for customers, quotations, orders and tickets (shared SSE push channel + Flutter UI), [ADR 0073](adr/0073-concurrent-edit-protection.md); other records follow |
+| D3 Concurrent-edit protection on records | Done for customers, quotations, orders and tickets (shared SSE push channel + Flutter UI), [ADR 0073](adr/0073-concurrent-edit-protection.md); suppliers, products, contacts and opportunities followed in PR #240; other records follow |
 | D4 VAT number validation, registry lookup and duplicate warning | Done, [ADR 0058](adr/0058-vat-number-validation-and-lookup.md); the request to the live VIES service is untested (see the ADR) |
 | D4b Country-aware, temporal, and building-age VAT defaults | Done, [ADR 0071](adr/0071-country-vat-defaults.md) |
-| D5 Accent-insensitive search | Done for customers, contacts, suppliers and products, [ADR 0057](adr/0057-accent-insensitive-search.md); the other lists follow |
+| D5 Accent-insensitive search | Done for customers, contacts, suppliers and products, [ADR 0057](adr/0057-accent-insensitive-search.md); the remaining lists followed in PR #240 |
 | D6 Audit log viewer | Done, [ADR 0059](adr/0059-audit-trail-viewer.md); field-level changes are recorded for customers and suppliers, other modules adopt `audit::Changes` |
 | D7 Restrict CORS to configured origins | Done, [ADR 0050](adr/0050-portal-surface.md) |
 | D8 Draft autosave | Leptos draft autosave shipped in v0.5.0. |
@@ -188,7 +223,7 @@ roadmap, against the current code.
 - No Dependabot PRs are pending; note the deferred `swagger-parser-2` migration (PR #94).
 
 **First-release follow-ups**: security findings
-#8 to #17.
+#8 to #17 (still open).
 
 ## Sequencing
 
@@ -209,7 +244,7 @@ client, Flutter screens, five-language strings, tests and an ADR.
 Helpdesk follow-up, done ([ADR 0021](adr/0021-helpdesk-business-hours-automation-reporting.md)): business hours and holidays in the SLA, automation rules, ticket split, reporting with CSV export.
 Per-team business calendars are done (ADR 0021).
 Helpdesk customer mail (A5) is done: `send_email` in automation rules, SLA notices to the customer and scheduled report mails (ADR 0064 to 0066). Remaining helpdesk gaps are planned as A6 to A9 below, inspired by Zammad; mail templates (A6) replace the inline text of `send_email`.
-Remaining report builder gaps ([ADR 0042](adr/0042-report-builder.md)): more objects (products, stock, tickets), dashboards, report folders. Scheduled report mails are done (ADR 0065).
+Remaining report builder gaps ([ADR 0042](adr/0042-report-builder.md)): dashboards, report folders. Product, current-stock and Helpdesk ticket sources exist (PRs #221, #222). Scheduled report mails are done (ADR 0065).
 Remaining knowledge base gaps (ADR 0018): non-image attachments, analytics, semantic search, a public web page.
 
 **A5 Helpdesk customer mail** (medium, done, ADR 0064 to 0066)
@@ -294,10 +329,11 @@ Remaining knowledge base gaps (ADR 0018): non-image attachments, analytics, sema
   open POs/MOs; proposals for POs and MOs; lead-time offsetting.
 - Done: `POST /mrp/runs`, the proposals with their pegging, conversion to a draft purchase order or a
   released production order, `safety_stock` and `order_multiple` on the product, and the proposals page
-  (`/mrp`). Lead times are calendar days (`lead_time_days`, the preferred supplier's).
-- Still to do: routing times and work-centre calendars in the lead time of a built product, supplier
-  calendars, net-change runs and a worker job, a delivery date per order line, forecast demand, reschedule
-  proposals for orders that arrive too early or too late.
+  (`/mrp`). Lead times start from `lead_time_days` (the preferred supplier's); since v0.6.0 a purchased product with a supplier calendar counts them in supplier working days (ADR 0105) and a built product uses its routing (ADR 0104), falling back to calendar days when there is neither.
+- Done since v0.5.1 (PRs #234, #236): routing times and work-centre calendars in the lead time of a built
+  product (ADR 0104), supplier order days and closures (ADR 0105), a delivery date per order line
+  (ADR 0107) and reschedule proposals for orders that arrive too early or too late (ADR 0106).
+- Still to do: net-change runs and a worker job (ADR 0108), forecast demand (ADR 0109).
 
 **C3 Planning board** (medium-large)
 - One calendar/Gantt component in Flutter for field jobs (drag-assign, availability, absences, skills,
