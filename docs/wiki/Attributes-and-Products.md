@@ -84,10 +84,10 @@ These planning fields on the product feed material requirements planning (the **
 | **Order multiple** | Proposals are rounded up to a multiple of this (more than 0, at most 4 decimals). |
 | **Lead time (days)** | Used to date a proposal; for a bought product the preferred supplier's lead time and minimum order quantity win. |
 
-Where: the **Flutter** product form has all of them (**Safety stock**, **Order multiple**). The web product form has
-Reorder min, Reorder max and Lead time, but **no field for Safety stock and Order multiple, and
-saving a product in the web app sends them empty, which clears values entered in the Flutter app**.
-Until this is fixed, edit products that use these two fields in the Flutter app only. See
+Where: both the web and the Flutter product forms have all of them (**Safety stock**, **Order multiple**).
+Up to 0.6.0 the web form had no such fields and saving a product there cleared values entered in the Flutter
+app; if a product lost them on 0.6.0, enter them again.
+See
 [ADR 0091](https://github.com/TradoCraft/TradoCraft/blob/main/docs/adr/0091-material-requirements-planning.md)
 and [[Production-and-Planning]].
 
@@ -135,4 +135,4 @@ documented in [ADR 0034](https://github.com/TradoCraft/TradoCraft/blob/main/docs
 - **"The key must be lowercase letters, digits and underscores..."** Fix the key; it cannot be renamed later.
 - **An attribute will not delete.** It is in use. Deactivate it.
 - **A product is missing from a price list or report.** See [[Prices-and-Price-Lists]].
-- **Safety stock vanished.** See the warning above about saving in the web app.
+- **Safety stock vanished.** On 0.6.0 saving a product in the web app cleared it. Fixed after 0.6.0; enter it again.

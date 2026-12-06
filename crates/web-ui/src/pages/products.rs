@@ -39,6 +39,8 @@ struct ProductTab {
     standard_cost: String,
     reorder_min: String,
     reorder_max: String,
+    safety_stock: String,
+    order_multiple: String,
     lead_time_days: String,
     barcode: String,
     default_production_remark: String,
@@ -80,6 +82,8 @@ impl ProductTab {
             standard_cost: String::new(),
             reorder_min: String::new(),
             reorder_max: String::new(),
+            safety_stock: String::new(),
+            order_multiple: String::new(),
             lead_time_days: String::new(),
             barcode: String::new(),
             default_production_remark: String::new(),
@@ -125,6 +129,8 @@ impl ProductTab {
             standard_cost: fmt_opt_display(p.standard_cost),
             reorder_min: fmt_opt_display(p.reorder_min),
             reorder_max: fmt_opt_display(p.reorder_max),
+            safety_stock: fmt_opt_display(p.safety_stock),
+            order_multiple: fmt_opt_display(p.order_multiple),
             lead_time_days: fmt_opt_display(p.lead_time_days),
             barcode: p.barcode.clone().unwrap_or_default(),
             default_production_remark: p.default_production_remark.clone(),
@@ -198,8 +204,8 @@ impl ProductTab {
             standard_cost: parse_opt_decimal("Standard cost", &self.standard_cost)?,
             reorder_min: parse_opt_decimal("Reorder min", &self.reorder_min)?,
             reorder_max: parse_opt_decimal("Reorder max", &self.reorder_max)?,
-            order_multiple: None,
-            safety_stock: None,
+            order_multiple: parse_opt_decimal("Order multiple", &self.order_multiple)?,
+            safety_stock: parse_opt_decimal("Safety stock", &self.safety_stock)?,
             lead_time_days: parse_opt_i32("Lead time (days)", &self.lead_time_days)?,
             barcode: opt_trimmed(&self.barcode),
             packaging_category_id: self.packaging_category_id,
@@ -871,6 +877,8 @@ pub fn ProductsPage() -> impl IntoView {
                                         {product_text_field(&open_tabs, &current_tab_id, "Standard cost", "product-form-standard-cost", "42.50", false, |t| t.standard_cost.clone(), |t, v| t.standard_cost = v)}
                                         {product_text_field(&open_tabs, &current_tab_id, "Reorder min", "product-form-reorder-min", "10", false, |t| t.reorder_min.clone(), |t, v| t.reorder_min = v)}
                                         {product_text_field(&open_tabs, &current_tab_id, "Reorder max", "product-form-reorder-max", "40", false, |t| t.reorder_max.clone(), |t, v| t.reorder_max = v)}
+                                        {product_text_field(&open_tabs, &current_tab_id, "Safety stock", "product-form-safety-stock", "5", false, |t| t.safety_stock.clone(), |t, v| t.safety_stock = v)}
+                                        {product_text_field(&open_tabs, &current_tab_id, "Order multiple", "product-form-order-multiple", "12", false, |t| t.order_multiple.clone(), |t, v| t.order_multiple = v)}
                                         {product_text_field(&open_tabs, &current_tab_id, "Lead time (days)", "product-form-lead-time", "7", false, |t| t.lead_time_days.clone(), |t, v| t.lead_time_days = v)}
                                         {product_text_field(&open_tabs, &current_tab_id, "Production remark", "product-form-remark", "Internal quotation remark", true, |t| t.default_production_remark.clone(), |t, v| t.default_production_remark = v)}
                                     </div>
@@ -1022,5 +1030,43 @@ fn product_checkbox(
             />
             <span>{label}</span>
         </label>
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rust_decimal::Decimal;
+    use std::str::FromStr;
+
+    fn tab_with_codes() -> ProductTab {
+        let mut tab = ProductTab::new_draft(1);
+        tab.code = "P-1".to_string();
+        tab.name = "Widget".to_string();
+        tab
+    }
+
+    #[test]
+    fn planning_fields_reach_the_request() {
+        let mut tab = tab_with_codes();
+        tab.safety_stock = "5".to_string();
+        tab.order_multiple = "12".to_string();
+        let req = tab.to_request().expect("valid form");
+        assert_eq!(req.safety_stock, Some(Decimal::from_str("5").unwrap()));
+        assert_eq!(req.order_multiple, Some(Decimal::from_str("12").unwrap()));
+    }
+
+    #[test]
+    fn blank_planning_fields_stay_unset() {
+        let req = tab_with_codes().to_request().expect("valid form");
+        assert_eq!(req.safety_stock, None);
+        assert_eq!(req.order_multiple, None);
+    }
+
+    #[test]
+    fn invalid_planning_field_is_reported() {
+        let mut tab = tab_with_codes();
+        tab.order_multiple = "abc".to_string();
+        assert!(tab.to_request().unwrap_err().contains("Order multiple"));
     }
 }
