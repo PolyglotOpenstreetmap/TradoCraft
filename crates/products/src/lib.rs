@@ -1035,8 +1035,8 @@ async fn create_product(
         serde_json::json!({ "code": input.code }),
     )
     .await?;
+    let mut product = get_product(&mut *tx, id).await?;
     tx.commit().await?;
-    let mut product = get_product(&state.db, id).await?;
     state.live_events.publish_shared_record_change(
         &user,
         "product",
@@ -1084,8 +1084,8 @@ async fn update_product(
         serde_json::json!({}),
     )
     .await?;
+    let mut product = get_product(&mut *tx, id).await?;
     tx.commit().await?;
-    let mut product = get_product(&state.db, id).await?;
     state.live_events.publish_shared_record_change(
         &user,
         "product",

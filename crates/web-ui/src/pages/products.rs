@@ -17,6 +17,7 @@ struct ProductTab {
     edit_generation: u64,
     tab_id: String,
     product_id: Option<Uuid>,
+    version: Option<i64>,
     title: String,
     loading_detail: bool,
     saving: bool,
@@ -57,6 +58,7 @@ impl ProductTab {
             edit_generation: 0,
             tab_id: "new".to_string(),
             product_id: None,
+            version: None,
             title: "New Product".to_string(),
             loading_detail: false,
             saving: false,
@@ -97,6 +99,7 @@ impl ProductTab {
             edit_generation: 0,
             tab_id: format!("edit:{}", p.id),
             product_id: Some(p.id),
+            version: Some(p.version),
             title: format!("{} · {}", p.code, p.name),
             loading_detail,
             saving: false,
@@ -149,6 +152,7 @@ impl ProductTab {
     fn apply_saved_preserving_edits(&mut self, saved: &Product, notice: Option<String>) {
         self.tab_id = format!("edit:{}", saved.id);
         self.product_id = Some(saved.id);
+        self.version = Some(saved.version);
         self.title = format!("{} · {}", self.code, self.name);
         self.loading_detail = false;
         self.saving = false;
@@ -204,7 +208,7 @@ impl ProductTab {
             height_mm: self.height_mm,
             weight_g: self.weight_g,
             default_production_remark: self.default_production_remark.trim().to_string(),
-            expected_version: None,
+            expected_version: self.version,
         })
     }
 }

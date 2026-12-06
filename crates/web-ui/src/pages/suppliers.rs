@@ -28,6 +28,7 @@ struct SupplierTab {
     edit_generation: u64,
     tab_id: String,
     supplier_id: Option<Uuid>,
+    version: Option<i64>,
     title: String,
     section: DrawerSection,
     loading_detail: bool,
@@ -73,6 +74,7 @@ impl SupplierTab {
             edit_generation: 0,
             tab_id: "new".to_string(),
             supplier_id: None,
+            version: None,
             title: "New Supplier".to_string(),
             section: DrawerSection::Details,
             loading_detail: false,
@@ -123,6 +125,7 @@ impl SupplierTab {
             edit_generation: 0,
             tab_id: format!("edit:{}", s.id),
             supplier_id: Some(s.id),
+            version: Some(s.version),
             title,
             section: DrawerSection::Details,
             loading_detail,
@@ -175,6 +178,7 @@ impl SupplierTab {
         };
         self.tab_id = format!("edit:{}", saved.id);
         self.supplier_id = Some(saved.id);
+        self.version = Some(saved.version);
         self.title = title;
         self.loading_detail = false;
         self.saving = false;
@@ -208,6 +212,7 @@ impl SupplierTab {
         };
         self.tab_id = format!("edit:{}", saved.id);
         self.supplier_id = Some(saved.id);
+        self.version = Some(saved.version);
         self.title = title;
         self.loading_detail = false;
         self.saving = false;
@@ -307,7 +312,7 @@ impl SupplierTab {
             active: Some(self.active),
             notes: Some(self.notes.trim().to_string()),
             order_weekdays: None,
-            expected_version: None,
+            expected_version: self.version,
         })
     }
 

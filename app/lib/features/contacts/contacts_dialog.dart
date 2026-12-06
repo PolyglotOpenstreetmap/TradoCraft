@@ -33,6 +33,7 @@ class _ContactsDialogState extends ConsumerState<ContactsDialog> {
   }
 
   Future<void> _load() async {
+    if (mounted) setState(() => _error = null);
     try {
       final list = await ref
           .read(apiProvider)
@@ -41,7 +42,12 @@ class _ContactsDialogState extends ConsumerState<ContactsDialog> {
             id: widget.customer.id,
             includeInactive: _inactive,
           );
-      if (mounted) setState(() => _contacts = list);
+      if (mounted) {
+        setState(() {
+          _contacts = list;
+          _error = null;
+        });
+      }
     } catch (e) {
       if (mounted) setState(() => _error = errorMessage(e));
     }
@@ -79,12 +85,27 @@ class _ContactsDialogState extends ConsumerState<ContactsDialog> {
       content: SizedBox(
         width: 680,
         height: 460,
-        child: _error != null
-            ? Text(_error!)
-            : contacts == null
-            ? const Center(child: CircularProgressIndicator())
+        child: contacts == null
+            ? (_error != null
+                  ? Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(_error!),
+                        const SizedBox(height: 8),
+                        TextButton(onPressed: _load, child: Text(l.retry)),
+                      ],
+                    )
+                  : const Center(child: CircularProgressIndicator()))
             : Column(
                 children: [
+                  if (_error != null) ...[
+                    Text(
+                      _error!,
+                      style: TextStyle(color: theme.colorScheme.error),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
                   Align(
                     alignment: Alignment.centerRight,
                     child: FilterChip(

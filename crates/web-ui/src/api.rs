@@ -711,8 +711,8 @@ impl ApiClient for MockApiClient {
                 {
                     return Err(mock_http_error(
                         409,
-                        "record_changed",
-                        None,
+                        "conflict",
+                        Some("record_changed"),
                         "Product was modified by someone else. Reload and try again.",
                     ));
                 }
