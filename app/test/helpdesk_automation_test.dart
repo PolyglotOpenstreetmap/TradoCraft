@@ -33,8 +33,7 @@ Map<String, Object?> _team() => {
 Map<String, Object?> _user() => {
   'id': 'u1',
   'display_name': 'Support Agent',
-  'email': 'support@example.com',
-  'roles': ['support'],
+  'technician': false,
 };
 
 Future<void> _pump(WidgetTester tester, FakeHttp http, Widget home) async {

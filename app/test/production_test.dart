@@ -167,8 +167,7 @@ Map<String, Object?> _division({
 Map<String, Object?> _companyUser(String id, String name) => {
   'id': id,
   'display_name': name,
-  'email': '$id@example.com',
-  'roles': ['workshop'],
+  'technician': false,
 };
 
 Map<String, Object?> _warehouse() => {

@@ -79,8 +79,7 @@ Map<String, Object?> _watcher(String id, String name) => {
 Map<String, Object?> _user(String id, String name) => {
   'id': id,
   'display_name': name,
-  'email': '$id@example.com',
-  'roles': ['support'],
+  'technician': false,
 };
 
 Map<String, Object?> _presence(String mode) => {

@@ -275,7 +275,7 @@ class _ContractScreenState extends ConsumerState<ContractScreen> {
     final ended = c?.status == 'ended';
     final canEdit = planner && !ended;
     final users = (ref.watch(usersProvider).value ?? const <CompanyUser>[])
-        .where((u) => u.roles.contains('technician'))
+        .where((u) => u.technician)
         .toList();
     const gap = SizedBox(height: 12, width: 12);
 

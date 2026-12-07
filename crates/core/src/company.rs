@@ -133,13 +133,14 @@ async fn me(State(state): State<AppState>, user: CurrentUser) -> AppResult<Json<
     }))
 }
 
-/// A colleague in the active company (for assigning tickets, owners, ...).
+/// A colleague in the active company (for assigning tickets, owners, ...). Every member can read
+/// this list, so it names people and no more; e-mail addresses and roles are under `/admin/users`.
 #[derive(Debug, Serialize, FromRow, ToSchema)]
 pub struct CompanyUser {
     pub id: Uuid,
     pub display_name: String,
-    pub email: String,
-    pub roles: Vec<String>,
+    /// Has the technician role, so can be chosen for field service work.
+    pub technician: bool,
 }
 
 #[utoipa::path(get, path = "/users", tag = "core", responses((status = 200, body = Vec<CompanyUser>)))]
@@ -149,7 +150,7 @@ async fn list_users(
 ) -> AppResult<Json<Vec<CompanyUser>>> {
     Ok(Json(
         sqlx::query_as(
-            "SELECT u.id, u.display_name, u.email, uc.roles FROM core.users u
+            "SELECT u.id, u.display_name, 'technician' = ANY(uc.roles) AS technician FROM core.users u
              JOIN core.user_companies uc ON uc.user_id = u.id
              WHERE uc.company_id = $1 AND u.active AND uc.active ORDER BY u.display_name",
         )

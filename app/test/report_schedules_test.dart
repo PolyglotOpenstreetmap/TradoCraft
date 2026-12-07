@@ -74,14 +74,12 @@ FakeHttp _http(List<Object?> schedules, {List<String> perms = _manager}) =>
         {
           'id': 'u1',
           'display_name': 'Manager',
-          'email': 'manager@example.com',
-          'roles': ['sales_manager'],
+          'technician': false,
         },
         {
           'id': 'u2',
           'display_name': 'Support Agent',
-          'email': 'support@example.com',
-          'roles': ['support'],
+          'technician': false,
         },
       ],
       'POST /api/v1/report-schedules': (_) => _schedule(),

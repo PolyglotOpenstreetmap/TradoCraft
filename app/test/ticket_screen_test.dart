@@ -157,8 +157,7 @@ class _Fake implements HttpClientAdapter {
         {
           'id': 'u1',
           'display_name': 'Sales User',
-          'email': 'sales@example.com',
-          'roles': ['sales'],
+          'technician': false,
         },
       ],
       'GET /api/v1/quotations' => {'items': [], 'total': 0},

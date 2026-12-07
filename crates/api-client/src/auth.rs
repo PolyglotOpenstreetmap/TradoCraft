@@ -247,7 +247,6 @@ pub struct UserPreferences {
 pub struct CompanyUser {
     pub id: Uuid,
     pub display_name: String,
-    pub email: String,
 }
 
 impl Client {

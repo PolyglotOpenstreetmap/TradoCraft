@@ -211,8 +211,7 @@ Future<_Screen> _open(WidgetTester tester, {ApiEventBus? tutorialBus}) async {
       {
         'id': 'u1',
         'display_name': 'Support Agent',
-        'email': 'u1@example.com',
-        'roles': ['support'],
+        'technician': false,
       },
     ],
     'GET /api/v1/helpdesk/teams': (_) => <Object?>[],

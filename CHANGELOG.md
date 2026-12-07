@@ -31,6 +31,9 @@ changes, not every commit. Items in the roadmap are linked to their ADRs in [doc
   longer names the database or version.
 - Public, portal, sign-in and setup routes of the API are rate limited per client address; the API and the
   MCP service time out slow requests and send security headers.
+- **Breaking:** `GET /api/v1/users` no longer returns e-mail addresses or roles, only `id`,
+  `display_name` and `technician`. Administrators find the rest under `/api/v1/admin/users`. The assignee
+  list of a to-do in the web app shows names only.
 
 ### Fixed
 - A failed report PDF no longer returns the renderer's output to the user.
@@ -38,6 +41,7 @@ changes, not every commit. Items in the roadmap are linked to their ADRs in [doc
 - Neither Compose file could start its PostgreSQL 19 database.
 
 ### Security
+- The list of colleagues that every member can read no longer shows their e-mail addresses and roles.
 - An upload can no longer take over an existing file of another record or module through its `client_id`.
 - Product media, repair and field service photos and staff knowledge base images are sent with a
   sandboxing content security policy, and SVG checks are stricter.
