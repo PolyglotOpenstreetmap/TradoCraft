@@ -88,21 +88,35 @@ async fn request_login_link(
         tracing::warn!(company = %input.company_id, "portal login requested but the company has no portal_url");
         return Ok(StatusCode::ACCEPTED);
     };
+    // Serialize concurrent login-link requests for the same (company, contact) so the 60s
+    // throttle cannot be bypassed under READ COMMITTED.
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(format!(
+            "portal.login_links:{}:{}",
+            input.company_id, contact.id
+        ))
+        .execute(&mut *tx)
+        .await?;
     let recent: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM portal.login_links WHERE contact_id = $1
-                        AND created_at > now() - make_interval(secs => $2))",
+        "SELECT EXISTS (SELECT 1 FROM portal.login_links
+                        WHERE contact_id = $1 AND company_id = $2
+                          AND created_at > now() - make_interval(secs => $3))",
     )
     .bind(contact.id)
+    .bind(input.company_id)
     .bind(LINK_THROTTLE_SECONDS as f64)
     .fetch_one(&mut *tx)
     .await?;
     if recent {
         return Ok(StatusCode::ACCEPTED);
     }
-    // Old links are of no use any more.
-    sqlx::query("DELETE FROM portal.login_links WHERE expires_at < now() - interval '1 day'")
-        .execute(&mut *tx)
-        .await?;
+    // Old links for this company are of no use any more.
+    sqlx::query(
+        "DELETE FROM portal.login_links WHERE company_id = $1 AND expires_at < now() - interval '1 day'",
+    )
+    .bind(input.company_id)
+    .execute(&mut *tx)
+    .await?;
     let (token, hash) = new_token(LINK_PREFIX);
     sqlx::query(
         "INSERT INTO portal.login_links (id, contact_id, company_id, token_hash, expires_at)
@@ -243,11 +257,13 @@ async fn create_session(
     if !(contact.active && contact.portal_access && customer_active) {
         return Err(AppError::Unauthorized);
     }
-    // Other links sent in the meantime are void once one is used.
+    // Other links sent in the meantime for this company are void once one is used.
     sqlx::query(
-        "UPDATE portal.login_links SET used_at = now() WHERE contact_id = $1 AND used_at IS NULL",
+        "UPDATE portal.login_links SET used_at = now()
+         WHERE contact_id = $1 AND company_id = $2 AND used_at IS NULL",
     )
     .bind(contact_id)
+    .bind(company_id)
     .execute(&mut *tx)
     .await?;
     let (token, hash) = new_token(SESSION_PREFIX);
