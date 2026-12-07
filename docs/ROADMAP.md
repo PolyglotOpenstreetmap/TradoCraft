@@ -10,13 +10,10 @@ Module overview: [ARCHITECTURE.md](ARCHITECTURE.md).
 v0.6.0 was released on 2026-12-06. Its contents are in the [changelog](../CHANGELOG.md#060---2026-12-06).
 Pull requests #254 to #268 have merged since and are not in a tagged release.
 
-**Blocker before the next release**
-- Neither compose file starts its database: the PostgreSQL 19 image refuses a volume mounted at
-  `/var/lib/postgresql/data` and expects it at `/var/lib/postgresql`. Checked on 2026-12-07 with an empty
-  volume; the release file's database service starts healthy with the mount moved. The packaged release
-  file moved from 16 to 19 in #264. The v0.6.0 release was cut before that. The other services of the
-  release file have not been started since the container changes in #268.
-- The changelog has no entries yet for #257, #259, #260, #262, #263, #267 and #268.
+**Before the next release**
+- Start the whole release stack with images built from `main`. The web image changed in #268 and has not
+  been run in the stack, because the published 0.6.0 web image listens on the old port.
+- A restore with the Docker Compose commands of the backup runbook has not been tried on PostgreSQL 19.
 
 **Merged since v0.6.0**
 - Supplier order days and closures on a Calendar tab in the web app (ADR 0105, #258).
@@ -24,7 +21,8 @@ Pull requests #254 to #268 have merged since and are not in a tagged release.
   (#260, #262), portal sign-in limits (#263), IMAP polling (#267), HTTP limits and headers, the live
   surface and containers (#268), and mail settings, report errors, sender matching and image pins (#255).
 - A flaky portal log test runs in its own process (#261).
-- Dependency updates (#264 to #266).
+- Dependency updates (#264 to #266). The packaged release Compose file is now on PostgreSQL 19.0; both
+  Compose files mount the database volume where that image expects it.
 - ADR 0016 states that a portal contact with customer scope may confirm a colleague's order (#256).
 
 **Still partly delivered**

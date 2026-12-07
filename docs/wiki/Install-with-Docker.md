@@ -34,7 +34,7 @@ The first start migrates the database and loads the demo data (the seed runs onc
 
 | Service | Image | Notes |
 |---|---|---|
-| `db` | `postgres:16.16-trixie` | volume `pgdata`; health check `pg_isready` |
+| `db` | `postgres:19.0-trixie` | volume `pgdata`, mounted at `/var/lib/postgresql`; health check `pg_isready` |
 | `api` | `ghcr.io/tradocraft/tradocraft-backend:<version>` | port 8080; migrates the database; volume `filestorage` |
 | `portal-api` | same image, command `tradocraft-portal-api` | port 8090; starts after the API is healthy; never migrates |
 | `worker` | same image, command `tradocraft-worker` | mail, imports, reports; writes mail to the `outbox` volume as `.eml` files; no health check (no HTTP port) |

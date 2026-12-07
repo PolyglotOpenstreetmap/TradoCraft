@@ -65,7 +65,7 @@ To verify or restore without installing PostgreSQL on the host, run `backupctl` 
 ```bash
 docker run --rm --user "$(id -u):$(id -g)" -e BACKUP_DIR=/backups -e BACKUPCTL_CONFIG=/dev/null \
   -v /srv/tradocraft-backups:/backups -v "$PWD/scripts:/scripts:ro" \
-  postgres:16 /scripts/backupctl verify latest
+  postgres:19 /scripts/backupctl verify latest
 ```
 
 ## Daily backup and weekly verification
@@ -141,7 +141,7 @@ Use this when the database is lost or damaged, or when you must go back to the s
      ```bash
      docker compose run --rm --no-deps --user postgres -e BACKUP_DIR=/backups -e BACKUPCTL_CONFIG=/dev/null \
        -v /srv/tradocraft-backups:/backups -v "$PWD/scripts:/scripts:ro" -v /srv/restored-files:/files \
-       --entrypoint /scripts/backupctl db restore <ID> /var/lib/postgresql/data --files-target /files/restored
+       --entrypoint /scripts/backupctl db restore <ID> /var/lib/postgresql/19/docker --files-target /files/restored
      ```
 
      The postgres user must be able to read the backups (for example `chmod -R o+rX` for the duration, or `chown 999` on a copy). Then put the restored files where the `filestorage` volume or your bind mount expects them. Not documented yet: a tested way to fill the `filestorage` volume from `--files-target`; check the files by opening an attachment in step 6.

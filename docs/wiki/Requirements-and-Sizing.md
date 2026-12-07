@@ -10,7 +10,7 @@ The roadmap targets a manufacturing or service company with **20 to 50 users** (
 
 | Part | What | Source |
 |---|---|---|
-| Database | PostgreSQL. The packaged Compose file uses `postgres:16.16-trixie`; the README lists PostgreSQL 16 as the prerequisite | `deploy/docker-compose.release.yml`, README |
+| Database | PostgreSQL. The packaged Compose file uses `postgres:19.0-trixie`; the README lists PostgreSQL 16 as the prerequisite | `deploy/docker-compose.release.yml`, README |
 | Backend image | `ghcr.io/tradocraft/tradocraft-backend`: the API, the worker, the customer portal server and the Typst PDF renderer | `Dockerfile` |
 | Web image | `ghcr.io/tradocraft/tradocraft-web`: the Flutter web build behind nginx | `deploy/Dockerfile.web` |
 | Container runtime | Docker with Compose. On Windows: Docker Desktop in Linux container mode | README |
