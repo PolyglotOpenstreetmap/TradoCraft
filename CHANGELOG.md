@@ -12,6 +12,8 @@ changes, not every commit. Items in the roadmap are linked to their ADRs in [doc
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-07
+
 ### Added
 - Calendar tab in the web app's supplier drawer: choose the weekdays on which orders are placed with a
   supplier and add or remove supplier closure periods (ADR 0105).
@@ -39,6 +41,8 @@ changes, not every commit. Items in the roadmap are linked to their ADRs in [doc
 - A failed report PDF no longer returns the renderer's output to the user.
 - Incoming mail is matched to a customer by the sender's exact domain.
 - Neither Compose file could start its PostgreSQL 19 database.
+- The Docker backup, verification and restore instructions work with the packaged Compose file, and the
+  backup includes uploaded files.
 
 ### Security
 - The list of colleagues that every member can read no longer shows their e-mail addresses and roles.
@@ -50,6 +54,40 @@ changes, not every commit. Items in the roadmap are linked to their ADRs in [doc
 - Portal sign-in links: the per-contact limit holds for simultaneous requests, and the rate limiter's
   memory is capped.
 - IMAP polling has timeouts, a cap per poll and a message size limit.
+
+### Upgrade notes
+- No database migrations are added.
+- Use the `docker-compose.yml` of this release. The one of v0.6.0 does not fit the 0.7.0 `web` image.
+- **A packaged Compose installation with data to keep must move it from PostgreSQL 16 to 19.** Take a
+  [backup](docs/runbooks/backup-and-restore.md) of your files too. With the old `docker-compose.yml`:
+
+  ```bash
+  docker compose stop api portal-api worker web
+  docker compose exec -T db pg_dump -U tradocraft -Fc tradocraft > tradocraft-pg16.dump
+  docker compose exec -T db pg_restore --list < tradocraft-pg16.dump > /dev/null && echo "dump readable"
+  docker compose down                      # without -v: the file and outbox volumes stay
+  docker volume ls | grep pgdata           # find the name, normally <folder>_pgdata
+  docker volume rm tradocraft_pgdata       # deletes the old database; only after "dump readable"
+  ```
+
+  Then put the new `docker-compose.yml` in the same folder, set `TRADOCRAFT_VERSION=0.7.0` if your `.env`
+  names a version, and:
+
+  ```bash
+  docker compose up -d --wait db
+  docker compose exec -T db pg_restore -U tradocraft -d tradocraft --exit-on-error < tradocraft-pg16.dump
+  docker compose up -d
+  ```
+
+  An installation with nothing to keep only needs the old `pgdata` volume removed.
+- The packaged Compose file uses a network with the fixed range `172.30.0.0/24`. If that range is taken on
+  your host, change the subnet, the address of `web` and `API_TRUSTED_PROXIES` together.
+- A reverse proxy or port mapping of your own that pointed at port 80 of the `web` container must use 8080.
+  The published address stays `127.0.0.1:8088`.
+- New optional API variables: `API_PUBLIC_RATE_PER_MINUTE`, `API_AUTH_RATE_PER_MINUTE`,
+  `API_REQUEST_TIMEOUT_SECONDS`, `API_TRUSTED_PROXIES` and `API_ENABLE_DOCS`
+  ([configuration reference](docs/wiki/Configuration-Reference.md)).
+- API clients that read `email` or `roles` from `GET /api/v1/users` must use `/api/v1/admin/users`.
 
 ## [0.6.0] - 2026-12-06
 
@@ -272,7 +310,8 @@ described in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and the roadmap status
 - Safer defaults ([ADR 0070](docs/adr/0070-safer-defaults.md)): loopback-only CORS and dev
   authentication, non-root Docker user, `.env*` excluded from the Docker build context.
 
-[Unreleased]: https://github.com/TradoCraft/TradoCraft/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/TradoCraft/TradoCraft/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/TradoCraft/TradoCraft/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/TradoCraft/TradoCraft/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/TradoCraft/TradoCraft/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/TradoCraft/TradoCraft/compare/v0.4.0...v0.5.0

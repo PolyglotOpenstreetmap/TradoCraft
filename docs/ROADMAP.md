@@ -5,10 +5,10 @@ and open-source ERPs (helpdesk, knowledge base, field service, planning, MRP) fo
 service company. Statutory accounting stays in the accounting package ([ADR 0008](adr/0008-accounting-stays-external.md)).
 Module overview: [ARCHITECTURE.md](ARCHITECTURE.md).
 
-## Next work as of 2026-12-07 (after v0.6.0)
+## Next work as of 2026-12-07 (after v0.7.0)
 
-v0.6.0 was released on 2026-12-06. Its contents are in the [changelog](../CHANGELOG.md#060---2026-12-06).
-Pull requests #254 to #268 have merged since and are not in a tagged release.
+v0.7.0 is dated 2026-12-07. Its contents and upgrade notes are in the
+[changelog](../CHANGELOG.md#070---2026-12-07).
 
 **Release rehearsal, 2026-12-07**
 - The release workflow ran on a test tag in a fork, on `main` at `2db8eea9`. It built both images, the
@@ -16,7 +16,9 @@ Pull requests #254 to #268 have merged since and are not in a tagged release.
   database. The checksums and the signatures of `SHA256SUMS` and both images verified. The signatures of
   the published v0.6.0 release verified too.
 - The demo ZIP of that test release was then downloaded and run on a real Windows PC without problems.
-- Not covered: an upgrade of existing data, and the demo's setup EXE. The Android workflow
+- The upgrade steps in the 0.7.0 notes were then run from the published v0.6.0 stack with the seed data
+  and one uploaded file: the database moved from PostgreSQL 16.16 to 19.0 and the file was unchanged.
+- Not covered: an upgrade of a large or real data set, and the demo's setup EXE. The Android workflow
   stopped at its signing check, because the fork has no signing secrets.
 - Backup, verification and restore of the packaged Compose stack were then run on PostgreSQL 19 with the
   images of that test release; an uploaded file came back unchanged. The runbook's Docker commands did not
@@ -24,11 +26,12 @@ Pull requests #254 to #268 have merged since and are not in a tagged release.
 - Open: with Docker, `backupctl` cannot read the `filestorage` volume, so the nightly backup stops the
   API, portal server and worker while it runs.
 
-**Merged since v0.6.0**
+**In v0.7.0**
 - Supplier order days and closures on a Calendar tab in the web app (ADR 0105, #258).
 - Security hardening: file uploads (#257), SVG images (#259), identity provider settings and keys
   (#260, #262), portal sign-in limits (#263), IMAP polling (#267), HTTP limits and headers, the live
   surface and containers (#268), and mail settings, report errors, sender matching and image pins (#255).
+- The list of colleagues no longer includes e-mail addresses and roles (#272).
 - A flaky portal log test runs in its own process (#261).
 - Dependency updates (#264 to #266). The packaged release Compose file is now on PostgreSQL 19.0; both
   Compose files mount the database volume where that image expects it.
@@ -43,7 +46,7 @@ Pull requests #254 to #268 have merged since and are not in a tagged release.
 - Real-app runs of price-list save, open and share.
 - Verify the signed Android AAB as described in [SIGNING.md](../app/android/SIGNING.md#4-verify-that-a-build-is-not-debug-signed).
 
-**Candidates for v0.7.0**
+**Candidates for v0.8.0**
 - Security hardening, the rest: authorization and tenant isolation, session and client hygiene, and a
   least-privilege database role for the portal.
 - The MRP supplier and delivery-date fields in the Flutter app.
