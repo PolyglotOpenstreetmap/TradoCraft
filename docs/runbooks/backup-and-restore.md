@@ -155,7 +155,7 @@ time of the backup, and the last worker heartbeat that `verify` prints).
      ```bash
      docker compose run --rm --no-deps --user postgres -e BACKUP_DIR=/backups -e BACKUPCTL_CONFIG=/dev/null \
        -v /srv/tradocraft-backups:/backups -v "$PWD/scripts:/scripts:ro" --entrypoint /scripts/backupctl \
-       db restore <ID> /var/lib/postgresql/data
+       db restore <ID> /var/lib/postgresql/19/docker
      ```
 
      The postgres user must be able to read the backups (for example `chmod -R o+rX` for the

@@ -20,10 +20,32 @@ changes, not every commit. Items in the roadmap are linked to their ADRs in [doc
 - **Breaking:** the worker no longer starts with `IMAP_TLS=false`, or with `SMTP_SECURITY=none` and a
   login, unless the mail server is on the same machine.
 - Base and database images are pinned by digest; the web image has a health check.
+- **Breaking:** the packaged Compose file moves from PostgreSQL 16 to 19.0, and both Compose files mount the
+  database volume at `/var/lib/postgresql`. A `pgdata` volume made by an earlier version must be dumped and
+  restored, or recreated.
+- **Breaking:** the web container runs nginx unprivileged and listens on port 8080 inside the container.
+  In the release Compose file the `api`, `portal-api`, `worker` and `web` services drop all capabilities
+  and cannot gain new privileges.
+- **Breaking:** in a live environment `ALLOW_INSECURE_IDP_URLS=true` and `PORTAL_ALLOWED_ORIGINS=*` are
+  refused, the API documentation is off unless `API_ENABLE_DOCS=true`, and the environment endpoint no
+  longer names the database or version.
+- Public, portal, sign-in and setup routes of the API are rate limited per client address; the API and the
+  MCP service time out slow requests and send security headers.
 
 ### Fixed
 - A failed report PDF no longer returns the renderer's output to the user.
 - Incoming mail is matched to a customer by the sender's exact domain.
+- Neither Compose file could start its PostgreSQL 19 database.
+
+### Security
+- An upload can no longer take over an existing file of another record or module through its `client_id`.
+- Product media, repair and field service photos and staff knowledge base images are sent with a
+  sandboxing content security policy, and SVG checks are stricter.
+- Identity provider keys: a refresh no longer blocks requests with a cached key, and keys not meant for
+  signing are ignored.
+- Portal sign-in links: the per-contact limit holds for simultaneous requests, and the rate limiter's
+  memory is capped.
+- IMAP polling has timeouts, a cap per poll and a message size limit.
 
 ## [0.6.0] - 2026-12-06
 

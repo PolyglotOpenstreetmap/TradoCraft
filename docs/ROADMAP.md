@@ -5,18 +5,30 @@ and open-source ERPs (helpdesk, knowledge base, field service, planning, MRP) fo
 service company. Statutory accounting stays in the accounting package ([ADR 0008](adr/0008-accounting-stays-external.md)).
 Module overview: [ARCHITECTURE.md](ARCHITECTURE.md).
 
-## Next work as of 2026-12-06 (after v0.6.0)
+## Next work as of 2026-12-07 (after v0.6.0)
 
-v0.6.0 was released on 2026-12-06 (tag `v0.6.0`, release and Android workflows green). Its contents are
-in the [changelog](../CHANGELOG.md#060---2026-12-06). `main` has no unreleased changes yet.
+v0.6.0 was released on 2026-12-06. Its contents are in the [changelog](../CHANGELOG.md#060---2026-12-06).
+Pull requests #254 to #268 have merged since and are not in a tagged release.
 
-**Partly delivered in v0.6.0**
-- ADR 0105 and 0107: supplier order days and closures have API endpoints but no screen in
-  either client (the Leptos supplier form sends no order days). Line delivery dates are edited in the
-  Leptos quotation and order pages; the Flutter app has none of these three.
+**Before the next release**
+- Start the whole release stack with images built from `main`. The web image changed in #268 and has not
+  been run in the stack, because the published 0.6.0 web image listens on the old port.
+- A restore with the Docker Compose commands of the backup runbook has not been tried on PostgreSQL 19.
+
+**Merged since v0.6.0**
+- Supplier order days and closures on a Calendar tab in the web app (ADR 0105, #258).
+- Security hardening: file uploads (#257), SVG images (#259), identity provider settings and keys
+  (#260, #262), portal sign-in limits (#263), IMAP polling (#267), HTTP limits and headers, the live
+  surface and containers (#268), and mail settings, report errors, sender matching and image pins (#255).
+- A flaky portal log test runs in its own process (#261).
+- Dependency updates (#264 to #266). The packaged release Compose file is now on PostgreSQL 19.0; both
+  Compose files mount the database volume where that image expects it.
+- ADR 0016 states that a portal contact with customer scope may confirm a colleague's order (#256).
+
+**Still partly delivered**
+- ADR 0105 and 0107: the Flutter app has no supplier order days, supplier closures or line delivery dates.
 - [ADR 0108](adr/0108-mrp-net-change-and-worker-schedule.md) and
   [0109](adr/0109-mrp-demand-forecasts.md) are not implemented and stay Proposed.
-- Development compose file moved to PostgreSQL 19.0; the packaged release Compose file stays on 16.
 
 **Still open from the first releases**
 - A run of the main release workflow on a fork tag.
@@ -24,13 +36,14 @@ in the [changelog](../CHANGELOG.md#060---2026-12-06). `main` has no unreleased c
 - Verify the signed Android AAB as described in [SIGNING.md](../app/android/SIGNING.md#4-verify-that-a-build-is-not-debug-signed).
 
 **Candidates for v0.7.0**
-- Supplier closure screen and the MRP supplier and delivery-date fields in the Flutter app.
+- Security hardening, the rest: authorization and tenant isolation, session and client hygiene, and a
+  least-privilege database role for the portal.
+- The MRP supplier and delivery-date fields in the Flutter app.
 - MRP: net-change runs and a worker job ([ADR 0108](adr/0108-mrp-net-change-and-worker-schedule.md)),
   demand forecasts ([ADR 0109](adr/0109-mrp-demand-forecasts.md)).
 - U1: the ticket record screen on the generic form view, a one2many line editor beyond invoices,
   the calendar view, live board updates, attachments on activities.
 - C3 work-centre board: earliest-free-slot suggestions, queue re-flow, sequencing within a day.
-- Security hardening: the remaining items from the 2026-11-14 review and a follow-up audit of v0.6.0.
 - Passkeys and customer portal MFA.
 
 ## Leptos release gate for v0.4.0
@@ -196,8 +209,8 @@ roadmap, against the current code.
 - No Dependabot PRs are pending; note the deferred `swagger-parser-2` migration (PR #94).
 
 **First-release follow-ups**: security findings
-#8 to #17. Rechecked against the code on 2026-12-07: #13, #14 and #16 are fixed; the others are still open
-in whole or in part.
+#8 to #17. As of 2026-12-07, after #255 to #268: #9, #10, #12 to #16 are fixed; #8, #11 and #17 are still
+open in whole or in part.
 
 ## Sequencing
 
