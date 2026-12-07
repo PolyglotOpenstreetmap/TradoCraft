@@ -61,12 +61,12 @@ See [[Sign-in-and-MFA]] and [[First-Run-and-Bootstrap]].
 | `SMTP_HOST` | SMTP server; required with `MAIL_TRANSPORT=smtp` | none | worker | with smtp |
 | `SMTP_PORT` | SMTP port | 587 | worker | no |
 | `SMTP_USER`, `SMTP_PASSWORD` | SMTP login | unset | worker | no |
-| `SMTP_SECURITY` | `starttls`, `tls` or `none` (none only for a local test server) | `starttls` | worker | no |
+| `SMTP_SECURITY` | `starttls`, `tls` or `none` (none with a login: only localhost) | `starttls` | worker | no |
 | `IMAP_HOST` | Incoming mail server for the single, variable-configured mailbox; unset: not fetched | unset | worker | no |
 | `IMAP_PORT` | IMAP port | 993 | worker | no |
 | `IMAP_USER`, `IMAP_PASSWORD` | IMAP login; both required when `IMAP_HOST` is set | none | worker | with IMAP |
 | `IMAP_MAILBOX` | Folder to read | `INBOX` | worker | no |
-| `IMAP_TLS` | `false` only for a local test server | on | worker | no |
+| `IMAP_TLS` | `false` only for localhost | on | worker | no |
 | `HELPDESK_COMPANY_ID` | Company that owns the `IMAP_*` mailbox. Needed when the database does not hold exactly one company. | the only company | worker | sometimes |
 | `MAILBOX_SECRET_<NAME>` | Password or client secret of the helpdesk mailbox whose "name of the secret" is `<NAME>`. Never commit a value. | unset | worker | per mailbox |
 | `MAILBOX_BIND_<NAME>` | Who may use that secret: `<company id>[:host,host]`. Without it the worker does not use the secret. | unset | worker | per mailbox |

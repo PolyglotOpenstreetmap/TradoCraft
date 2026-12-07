@@ -135,6 +135,17 @@ fn valid_host(h: &str) -> bool {
 }
 
 /// A server on this machine, where plaintext mail connections stay local.
+/// Refuses a worker mail setting that would send a password over the network in plain text.
+pub fn check_cleartext_password(setting: &str, host: &str) -> Result<(), String> {
+    if is_loopback(host) {
+        Ok(())
+    } else {
+        Err(format!(
+            "{setting} sends the password unencrypted: only allowed for a server on this machine"
+        ))
+    }
+}
+
 fn is_loopback(host: &str) -> bool {
     host.eq_ignore_ascii_case("localhost")
         || host
@@ -857,6 +868,16 @@ pub fn transports(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn cleartext_passwords_stay_on_this_machine() {
+        for host in ["localhost", "127.0.0.1"] {
+            assert!(super::check_cleartext_password("IMAP_TLS=false", host).is_ok());
+        }
+        for host in ["mail.example.com", "192.168.1.10", "127.0.0.1.example.com"] {
+            assert!(super::check_cleartext_password("IMAP_TLS=false", host).is_err());
+        }
+    }
+
     use super::*;
 
     fn req(company: Uuid, hosts: &[&'static str]) -> SecretRequest<'static> {
