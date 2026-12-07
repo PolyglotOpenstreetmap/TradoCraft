@@ -18,6 +18,8 @@
 services:
   db:
     image: postgres:19.0-trixie@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e
+    networks:
+      - internal
     environment:
       POSTGRES_USER: tradocraft
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
@@ -31,6 +33,8 @@ services:
 
   api:
     image: ghcr.io/tradocraft/tradocraft-backend:${TRADOCRAFT_VERSION:-0.6.0}
+    networks:
+      - internal
     security_opt:
       - no-new-privileges:true
     cap_drop:
@@ -48,7 +52,9 @@ services:
       LANGUAGETOOL_CHECK_URL: ${LANGUAGETOOL_CHECK_URL:-}
       WRITING_TOOLS_JSON: ${WRITING_TOOLS_JSON:-}
       FILE_STORAGE_DIR: /var/lib/tradocraft/files
-      API_TRUSTED_PROXIES: ${API_TRUSTED_PROXIES:-127.0.0.1/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
+      # Trust only the nginx web container on the internal Compose network so direct clients on
+      # 127.0.0.1:8080 cannot spoof X-Forwarded-For to bypass per-IP rate limits.
+      API_TRUSTED_PROXIES: ${API_TRUSTED_PROXIES:-172.30.0.10}
       RUST_LOG: info
     volumes:
       - filestorage:/var/lib/tradocraft/files
@@ -63,6 +69,8 @@ services:
   portal-api:
     image: ghcr.io/tradocraft/tradocraft-backend:${TRADOCRAFT_VERSION:-0.6.0}
     command: ["tradocraft-portal-api"]
+    networks:
+      - internal
     security_opt:
       - no-new-privileges:true
     cap_drop:
@@ -90,6 +98,8 @@ services:
   worker:
     image: ghcr.io/tradocraft/tradocraft-backend:${TRADOCRAFT_VERSION:-0.6.0}
     command: ["tradocraft-worker"]
+    networks:
+      - internal
     security_opt:
       - no-new-privileges:true
     cap_drop:
@@ -113,6 +123,9 @@ services:
 
   web:
     image: ghcr.io/tradocraft/tradocraft-web:${TRADOCRAFT_VERSION:-0.6.0}
+    networks:
+      internal:
+        ipv4_address: 172.30.0.10
     security_opt:
       - no-new-privileges:true
     cap_drop:
@@ -122,6 +135,12 @@ services:
         condition: service_healthy
     ports:
       - "127.0.0.1:8088:8080"
+
+networks:
+  internal:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
 
 volumes:
   pgdata:

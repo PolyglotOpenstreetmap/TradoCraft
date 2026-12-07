@@ -93,7 +93,7 @@ impl Limiter {
         });
         let elapsed = now.saturating_duration_since(bucket.seen).as_secs_f64();
         bucket.tokens = (bucket.tokens + elapsed * per_second).min(capacity);
-        bucket.seen = now;
+        bucket.seen = bucket.seen.max(now);
         if bucket.tokens >= 1.0 {
             bucket.tokens -= 1.0;
             Ok(())
@@ -132,7 +132,6 @@ impl IpNet {
         let addr: IpAddr = addr
             .parse()
             .map_err(|_| format!("{text} is not an IP address or network"))?;
-        let addr = addr.to_canonical();
         let max = if addr.is_ipv4() { 32 } else { 128 };
         let prefix = match prefix {
             Some(p) => p
@@ -141,6 +140,13 @@ impl IpNet {
                 .filter(|p| *p <= max)
                 .ok_or_else(|| format!("{text} has an invalid prefix length"))?,
             None => max,
+        };
+        let (addr, prefix) = match addr {
+            IpAddr::V6(v6) => match v6.to_ipv4_mapped() {
+                Some(v4) if prefix >= 96 => (IpAddr::V4(v4), prefix - 96),
+                _ => (IpAddr::V6(v6), prefix),
+            },
+            IpAddr::V4(v4) => (IpAddr::V4(v4), prefix),
         };
         Ok(IpNet { addr, prefix })
     }
@@ -287,6 +293,35 @@ mod tests {
             .contains(ip("2001:db8::1")));
         assert!(IpNet::parse("10.0.0.0/33").is_err());
         assert!(IpNet::parse("proxy.internal").is_err());
+        // IPv4-mapped IPv6 CIDR validates against IPv6 (0..=128) and converts prefixes >= 96 to IPv4.
+        let mapped = IpNet::parse("::ffff:10.0.0.0/104").unwrap();
+        assert!(mapped.contains(ip("10.1.2.3")));
+        assert!(mapped.contains(ip("::ffff:10.1.2.3")));
+        assert!(!mapped.contains(ip("11.0.0.1")));
+        assert!(IpNet::parse("::ffff:10.0.0.5")
+            .unwrap()
+            .contains(ip("10.0.0.5")));
+        assert!(IpNet::parse("::ffff:10.0.0.0/129").is_err());
+    }
+
+    #[test]
+    fn out_of_order_timestamps_never_move_seen_backward() {
+        let limiter = Limiter::new(6); // 1 token every 10s
+        let t0 = Instant::now();
+        for _ in 0..6 {
+            assert!(limiter.check(ip("203.0.113.7"), t0).is_ok());
+        }
+        // Advance 10s so 1 token refills and is consumed at t0 + 10s.
+        let t10 = t0 + Duration::from_secs(10);
+        assert!(limiter.check(ip("203.0.113.7"), t10).is_ok());
+        // A delayed check with an older timestamp (t0 + 2s) must not rewind `seen` to t0 + 2s
+        // and allow a subsequent check at t10 to refill 8s worth of tokens twice.
+        assert!(limiter
+            .check(ip("203.0.113.7"), t0 + Duration::from_secs(2))
+            .is_err());
+        assert!(limiter
+            .check(ip("203.0.113.7"), t10 + Duration::from_secs(5))
+            .is_err());
     }
 
     #[test]

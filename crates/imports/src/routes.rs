@@ -837,6 +837,7 @@ async fn create_job(
     let company_id = user.company_id;
     let pool = state.db.clone();
     let blobs = state.blobs;
+    let (inserted_tx, inserted_rx) = tokio::sync::oneshot::channel::<()>();
     let create_and_run = async move {
         sqlx::query(
             "INSERT INTO core.import_jobs
@@ -867,6 +868,7 @@ async fn create_job(
         .bind(input.skip_unmatched_products)
         .execute(&pool)
         .await?;
+        let _ = inserted_tx.send(());
         if inline {
             run::run_job(&pool, &blobs, id, claim, &user, &Limits::request()).await?;
         }
@@ -875,10 +877,22 @@ async fn create_job(
     let status = if inline {
         // A disconnect can drop the handler even while the INSERT is awaiting a reply.
         // The detached task must own the INSERT as well as the run to avoid stranding a job.
-        tokio::spawn(create_and_run)
-            .await
-            .map_err(blocking_failed)??;
-        StatusCode::OK
+        // Wait up to 45s (below the 60s API request timeout); if the job has been persisted and
+        // is still running, return 202 Accepted with its trackable ID while it finishes.
+        let mut handle = tokio::spawn(create_and_run);
+        match tokio::time::timeout(std::time::Duration::from_secs(45), &mut handle).await {
+            Ok(joined) => {
+                joined.map_err(blocking_failed)??;
+                StatusCode::OK
+            }
+            Err(_) => match inserted_rx.await {
+                Ok(()) => StatusCode::ACCEPTED,
+                Err(_) => {
+                    handle.await.map_err(blocking_failed)??;
+                    StatusCode::OK
+                }
+            },
+        }
     } else {
         create_and_run.await?;
         StatusCode::ACCEPTED

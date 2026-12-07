@@ -94,13 +94,25 @@ where
     if !resolved.is_dir() {
         return router;
     }
+    let csp = tradocraft_core::http_security::web_ui_csp_for_dir(&resolved);
     let service = ServeDir::new(&resolved).fallback(ServeFile::new(resolved.join("index.html")));
+    let web_ui = Router::new()
+        .fallback_service(service)
+        .layer(axum::middleware::map_response(move |mut res: Response| {
+            let csp = csp.clone();
+            async move {
+                res.headers_mut()
+                    .entry(axum::http::header::CONTENT_SECURITY_POLICY)
+                    .or_insert(csp);
+                res
+            }
+        }));
     router
         .route(
             "/app",
             axum::routing::get(|| async { Redirect::permanent("/app/") }),
         )
-        .nest_service("/app/", service)
+        .nest_service("/app/", web_ui)
 }
 
 /// Serve it with `into_make_service_with_connect_info::<SocketAddr>()`: the limits are per client

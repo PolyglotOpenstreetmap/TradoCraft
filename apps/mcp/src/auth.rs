@@ -80,11 +80,14 @@ impl OAuth {
         if !has_scope {
             return Err(Rejection::InsufficientScope);
         }
-        let (user_id, company_id): (Uuid, Uuid) = sqlx::query_as(
-            "SELECT user_id, company_id FROM core.mcp_order_read_grants
-             WHERE issuer = $1 AND resource = $2 AND subject = $3 AND client_id = $4",
+        let normalized_issuer = self.issuer.trim_end_matches('/');
+        let grants: Vec<(String, Uuid, Uuid)> = sqlx::query_as(
+            "SELECT issuer, user_id, company_id FROM core.mcp_order_read_grants
+             WHERE (issuer = $1 OR rtrim(issuer, '/') = $2)
+               AND resource = $3 AND subject = $4 AND client_id = $5",
         )
         .bind(&self.issuer)
+        .bind(normalized_issuer)
         .bind(&self.resource)
         .bind(
             claims
@@ -93,10 +96,16 @@ impl OAuth {
                 .ok_or(Rejection::InvalidToken)?,
         )
         .bind(client_id)
-        .fetch_optional(&self.db)
+        .fetch_all(&self.db)
         .await
-        .map_err(AppError::from)?
-        .ok_or(Rejection::Forbidden)?;
+        .map_err(AppError::from)?;
+        let (user_id, company_id) = match grants.iter().find(|(iss, _, _)| iss == &self.issuer) {
+            Some((_, user_id, company_id)) => (*user_id, *company_id),
+            None => match grants.as_slice() {
+                [(_, user_id, company_id)] => (*user_id, *company_id),
+                _ => return Err(Rejection::Forbidden),
+            },
+        };
 
         let user = CurrentUser::for_member(&self.db, user_id, company_id).await?;
         self.verifier

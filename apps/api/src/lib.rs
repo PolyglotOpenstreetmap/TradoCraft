@@ -256,8 +256,10 @@ fn is_auth_sensitive(method: &Method, path: &str) -> bool {
         )
 }
 
-fn is_streaming(path: &str) -> bool {
-    path.trim_end_matches('/') == "/api/v1/events/records"
+fn is_exempt_from_timeout(path: &str) -> bool {
+    let trimmed = path.trim_end_matches('/');
+    trimmed == "/api/v1/events/records"
+        || (trimmed.starts_with("/api/v1/tickets/") && trimmed.ends_with("/bundle/update"))
 }
 
 async fn protect_api(State(guard): State<Arc<ApiGuard>>, request: Request, next: Next) -> Response {
@@ -303,7 +305,9 @@ async fn protect_api(State(guard): State<Arc<ApiGuard>>, request: Request, next:
                 .insert(RETRY_AFTER, HeaderValue::from(seconds));
             res
         }
-        None if guard.request_timeout.is_zero() || is_streaming(&path) => next.run(request).await,
+        None if guard.request_timeout.is_zero() || is_exempt_from_timeout(&path) => {
+            next.run(request).await
+        }
         None => match tokio::time::timeout(guard.request_timeout, next.run(request)).await {
             Ok(response) => response,
             Err(_) => (
@@ -406,13 +410,25 @@ where
     if !resolved.is_dir() {
         return router;
     }
+    let csp = tradocraft_core::http_security::web_ui_csp_for_dir(&resolved);
     let service = ServeDir::new(&resolved).fallback(ServeFile::new(resolved.join("index.html")));
+    let web_ui = Router::new()
+        .fallback_service(service)
+        .layer(axum::middleware::map_response(move |mut res: Response| {
+            let csp = csp.clone();
+            async move {
+                res.headers_mut()
+                    .entry(axum::http::header::CONTENT_SECURITY_POLICY)
+                    .or_insert(csp);
+                res
+            }
+        }));
     router
         .route(
             "/app",
             axum::routing::get(|| async { axum::response::Redirect::permanent("/app/") }),
         )
-        .nest_service("/app/", service)
+        .nest_service("/app/", web_ui)
 }
 
 /// Loads development seed data if the database has no company yet.
@@ -495,7 +511,11 @@ mod tests {
     #[tokio::test]
     async fn web_ui_mounts_when_dir_exists_and_falls_back_to_index() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("index.html"), "<html>web-ui</html>").unwrap();
+        std::fs::write(
+            dir.path().join("index.html"),
+            "<html><script type=\"module\">init();</script>web-ui</html>",
+        )
+        .unwrap();
         std::fs::write(dir.path().join("app.js"), "console.log('ok');").unwrap();
 
         let app = mount_web_ui(Router::new(), Some(dir.path()));
@@ -514,8 +534,16 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(res.status(), StatusCode::OK);
+        let csp = res.headers()[header::CONTENT_SECURITY_POLICY]
+            .to_str()
+            .unwrap();
+        assert!(csp.contains("'sha256-"));
+        assert!(csp.contains("connect-src 'self' blob:"));
         let body = res.into_body().collect().await.unwrap().to_bytes();
-        assert_eq!(&body[..], b"<html>web-ui</html>");
+        assert_eq!(
+            &body[..],
+            b"<html><script type=\"module\">init();</script>web-ui</html>"
+        );
 
         let res = app
             .clone()
@@ -541,7 +569,10 @@ mod tests {
             .await
             .unwrap();
         let body = res.into_body().collect().await.unwrap().to_bytes();
-        assert_eq!(&body[..], b"<html>web-ui</html>");
+        assert_eq!(
+            &body[..],
+            b"<html><script type=\"module\">init();</script>web-ui</html>"
+        );
     }
 
     #[tokio::test]
