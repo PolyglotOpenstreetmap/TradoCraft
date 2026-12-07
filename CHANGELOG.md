@@ -12,6 +12,10 @@ changes, not every commit. Items in the roadmap are linked to their ADRs in [doc
 
 ## [Unreleased]
 
+### Added
+- Calendar tab in the web app's supplier drawer: choose the weekdays on which orders are placed with a
+  supplier and add or remove supplier closure periods (ADR 0105).
+
 ## [0.6.0] - 2026-12-06
 
 ### Added

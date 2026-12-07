@@ -4,13 +4,15 @@ use leptos::task::spawn_local;
 use leptos_router::components::A;
 use rust_decimal::Decimal;
 use tradocraft_api_client::suppliers::{
-    ListSuppliersParams, Supplier, SupplierInput, SupplierProduct, SupplierProductInput,
-    UpdateSupplierInput, VatCheck, VatCheckParams, VatStatus, ViesState,
+    ListSuppliersParams, Supplier, SupplierClosure, SupplierClosureInput, SupplierInput,
+    SupplierProduct, SupplierProductInput, UpdateSupplierInput, VatCheck, VatCheckParams,
+    VatStatus, ViesState,
 };
 use uuid::Uuid;
 
 use crate::api::{ApiClient, ConnectionMode, ListProductsParams, Product, WebApiClient};
 use crate::components::async_ops::live_client;
+use crate::pages::customer_details::parse_opt_date;
 use crate::pages::{
     opt_trimmed, parse_decimal, parse_i32, parse_opt_decimal, parse_opt_i32, parse_uuid,
 };
@@ -20,12 +22,27 @@ use crate::state::AppContext;
 enum DrawerSection {
     Details,
     Products,
+    Calendar,
 }
+
+const WEEKDAY_LABELS: [&str; 7] = [
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+    "Sunday",
+];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct SupplierTab {
     instance_id: u64,
     edit_generation: u64,
+    /// `edit_generation` at the last edit of anything but the order days.
+    details_edit_generation: u64,
+    /// The only unsaved edit is the order-day selection, so saving the order days leaves the tab clean.
+    only_order_days_dirty: bool,
     tab_id: String,
     supplier_id: Option<Uuid>,
     version: Option<i64>,
@@ -65,6 +82,19 @@ struct SupplierTab {
     price_moq: String,
     price_lead_time_days: String,
     price_is_preferred: bool,
+    order_weekdays: Vec<i32>,
+    calendar_saving: bool,
+    calendar_error: Option<String>,
+    calendar_notice: Option<String>,
+    closures_generation: u64,
+    closures_loading: bool,
+    closures_loaded: bool,
+    closures_busy: bool,
+    closures_error: Option<String>,
+    closures: Vec<SupplierClosure>,
+    closure_from: String,
+    closure_to: String,
+    closure_reason: String,
 }
 
 impl SupplierTab {
@@ -72,6 +102,8 @@ impl SupplierTab {
         Self {
             instance_id,
             edit_generation: 0,
+            details_edit_generation: 0,
+            only_order_days_dirty: false,
             tab_id: "new".to_string(),
             supplier_id: None,
             version: None,
@@ -111,6 +143,19 @@ impl SupplierTab {
             price_moq: "1".to_string(),
             price_lead_time_days: "0".to_string(),
             price_is_preferred: false,
+            order_weekdays: Vec::new(),
+            calendar_saving: false,
+            calendar_error: None,
+            calendar_notice: None,
+            closures_generation: 0,
+            closures_loading: false,
+            closures_loaded: false,
+            closures_busy: false,
+            closures_error: None,
+            closures: Vec::new(),
+            closure_from: String::new(),
+            closure_to: String::new(),
+            closure_reason: String::new(),
         }
     }
 
@@ -123,6 +168,8 @@ impl SupplierTab {
         Self {
             instance_id,
             edit_generation: 0,
+            details_edit_generation: 0,
+            only_order_days_dirty: false,
             tab_id: format!("edit:{}", s.id),
             supplier_id: Some(s.id),
             version: Some(s.version),
@@ -162,12 +209,52 @@ impl SupplierTab {
             price_moq: "1".to_string(),
             price_lead_time_days: "0".to_string(),
             price_is_preferred: false,
+            order_weekdays: s.order_weekdays.clone(),
+            calendar_saving: false,
+            calendar_error: None,
+            calendar_notice: None,
+            closures_generation: 0,
+            closures_loading: false,
+            closures_loaded: false,
+            closures_busy: false,
+            closures_error: None,
+            closures: Vec::new(),
+            closure_from: String::new(),
+            closure_to: String::new(),
+            closure_reason: String::new(),
         }
+    }
+
+    /// Details and order days both update the supplier with its version, so one waits for the other.
+    fn supplier_update_pending(&self) -> bool {
+        self.saving || self.calendar_saving
     }
 
     fn mark_dirty(&mut self) {
         self.dirty = true;
+        self.only_order_days_dirty = false;
         self.edit_generation += 1;
+        self.details_edit_generation = self.edit_generation;
+    }
+
+    /// After a details save submitted at `submitted_generation` that left later edits unsaved:
+    /// notes whether those are order days only.
+    fn reclassify_after_details_save(&mut self, submitted_generation: u64) {
+        self.only_order_days_dirty = self.details_edit_generation <= submitted_generation;
+    }
+
+    /// Takes the answer to an order-day save submitted at `submitted_generation`. A selection
+    /// changed since then is kept as an unsaved edit.
+    fn apply_order_days_saved(&mut self, saved: &Supplier, submitted_generation: u64) {
+        self.version = Some(saved.version);
+        if self.edit_generation != submitted_generation {
+            return;
+        }
+        self.order_weekdays = saved.order_weekdays.clone();
+        if self.only_order_days_dirty {
+            self.dirty = false;
+            self.only_order_days_dirty = false;
+        }
     }
 
     fn apply_saved(&mut self, saved: &Supplier, notice: Option<String>) {
@@ -196,6 +283,7 @@ impl SupplierTab {
         self.tax_id = saved.tax_id.clone();
         self.active = saved.active;
         self.notes = saved.notes.clone();
+        self.order_weekdays = saved.order_weekdays.clone();
         self.vat_checking = false;
         self.vat_check = None;
         self.vat_error = None;
@@ -219,6 +307,51 @@ impl SupplierTab {
         self.dirty = true;
         self.error = None;
         self.notice = notice;
+    }
+
+    /// Selects or deselects an order weekday (1 = Monday .. 7 = Sunday), keeping the list sorted.
+    fn set_order_weekday(&mut self, day: i32, on: bool) {
+        self.order_weekdays.retain(|d| *d != day);
+        if on {
+            self.order_weekdays.push(day);
+            self.order_weekdays.sort_unstable();
+        }
+        let only_days = !self.dirty || self.only_order_days_dirty;
+        let details_generation = self.details_edit_generation;
+        self.mark_dirty();
+        self.details_edit_generation = details_generation;
+        self.only_order_days_dirty = only_days;
+        self.calendar_notice = None;
+    }
+
+    /// The selected order days; both save paths refuse an empty selection.
+    fn selected_order_weekdays(&self) -> Result<Vec<i32>, String> {
+        if self.order_weekdays.is_empty() {
+            return Err("Select at least one order day.".to_string());
+        }
+        Ok(self.order_weekdays.clone())
+    }
+
+    fn to_order_days_request(&self) -> Result<UpdateSupplierInput, String> {
+        Ok(UpdateSupplierInput {
+            order_weekdays: Some(self.selected_order_weekdays()?),
+            expected_version: self.version,
+            ..UpdateSupplierInput::default()
+        })
+    }
+
+    fn to_closure_request(&self) -> Result<SupplierClosureInput, String> {
+        let starts_on = parse_opt_date(&self.closure_from)?
+            .ok_or_else(|| "Start date is required.".to_string())?;
+        let ends_on = parse_opt_date(&self.closure_to)?.unwrap_or(starts_on);
+        if ends_on < starts_on {
+            return Err("End date must not be before the start date.".to_string());
+        }
+        Ok(SupplierClosureInput {
+            starts_on,
+            ends_on,
+            reason: opt_trimmed(&self.closure_reason),
+        })
     }
 
     fn reset_price_form(&mut self, default_product_id: &str) {
@@ -311,7 +444,7 @@ impl SupplierTab {
             tax_id: Some(self.tax_id.trim().to_string()),
             active: Some(self.active),
             notes: Some(self.notes.trim().to_string()),
-            order_weekdays: None,
+            order_weekdays: Some(self.selected_order_weekdays()?),
             expected_version: self.version,
         })
     }
@@ -553,6 +686,44 @@ pub fn SuppliersPage() -> impl IntoView {
                         }
                         Err(err) => {
                             tab.products_error = Some(err.user_message());
+                        }
+                    }
+                });
+            });
+        };
+
+    let load_supplier_closures =
+        move |connection: ConnectionMode, tab_id: String, instance_id: u64, supplier_id: Uuid| {
+            let mut gen_ = 0_u64;
+            update_supplier_tab_instance(&open_tabs, &tab_id, instance_id, |tab| {
+                tab.closures_generation += 1;
+                gen_ = tab.closures_generation;
+                tab.closures_loading = true;
+                tab.closures_error = None;
+            });
+            if gen_ == 0 {
+                return;
+            }
+            spawn_local(async move {
+                let res = match live_client(&connection) {
+                    Ok(client) => client.list_supplier_closures(supplier_id).await,
+                    Err(err) => Err(err),
+                };
+                update_supplier_tab_instance(&open_tabs, &tab_id, instance_id, |tab| {
+                    if tab.closures_generation != gen_ {
+                        return;
+                    }
+                    tab.closures_loading = false;
+                    match res {
+                        Ok(list) => {
+                            tab.closures = list;
+                            tab.closures_loaded = true;
+                            tab.closures_error = None;
+                        }
+                        Err(err) => {
+                            // Let the next visit to the Calendar tab try again.
+                            tab.closures_loaded = false;
+                            tab.closures_error = Some(err.user_message());
                         }
                     }
                 });
@@ -827,7 +998,7 @@ pub fn SuppliersPage() -> impl IntoView {
                             let Some(snapshot) = read_supplier_tab(&open_tabs, &current_id, Clone::clone) else {
                                 return;
                             };
-                            if snapshot.saving {
+                            if snapshot.supplier_update_pending() {
                                 return;
                             }
 
@@ -888,6 +1059,7 @@ pub fn SuppliersPage() -> impl IntoView {
                                                         &saved,
                                                         Some("Saved".to_string()),
                                                     );
+                                                    tab.reclassify_after_details_save(snapshot_edit_gen);
                                                 }
                                                 updated_matching_tab = true;
                                             }
@@ -911,6 +1083,123 @@ pub fn SuppliersPage() -> impl IntoView {
                                             },
                                         );
                                     }
+                                }
+                            });
+                        };
+
+                        let on_order_days_save = move |ev: SubmitEvent| {
+                            ev.prevent_default();
+                            let Some(session) = ctx.session.get_untracked() else {
+                                return;
+                            };
+                            let tid = tab_id_sv.get_value();
+                            let Some(snapshot) = read_supplier_tab(&open_tabs, &tid, Clone::clone) else {
+                                return;
+                            };
+                            let Some(supplier_id) = snapshot.supplier_id else {
+                                return;
+                            };
+                            if snapshot.supplier_update_pending() {
+                                return;
+                            }
+                            let req = match snapshot.to_order_days_request() {
+                                Ok(req) => req,
+                                Err(msg) => {
+                                    update_supplier_tab(&open_tabs, &tid, |t| {
+                                        t.calendar_error = Some(msg);
+                                        t.calendar_notice = None;
+                                    });
+                                    return;
+                                }
+                            };
+                            update_supplier_tab(&open_tabs, &tid, |t| {
+                                t.calendar_saving = true;
+                                t.calendar_error = None;
+                                t.calendar_notice = None;
+                            });
+                            let inst = snapshot.instance_id;
+                            let connection = session.connection;
+                            spawn_local(async move {
+                                let res = match live_client(&connection) {
+                                    Ok(client) => client.update_supplier(supplier_id, &req).await,
+                                    Err(err) => Err(err),
+                                };
+                                update_supplier_tab_instance(&open_tabs, &tid, inst, |t| {
+                                    t.calendar_saving = false;
+                                    match res {
+                                        Ok(saved) => {
+                                            t.apply_order_days_saved(&saved, snapshot.edit_generation);
+                                            t.calendar_notice = Some("Order days saved.".to_string());
+                                        }
+                                        Err(err) => {
+                                            t.calendar_error = Some(err.user_message());
+                                        }
+                                    }
+                                });
+                                reload_nonce.update(|n| *n += 1);
+                            });
+                        };
+
+                        let on_closure_add = move |ev: SubmitEvent| {
+                            ev.prevent_default();
+                            let Some(session) = ctx.session.get_untracked() else {
+                                return;
+                            };
+                            let tid = tab_id_sv.get_value();
+                            let Some(snapshot) = read_supplier_tab(&open_tabs, &tid, Clone::clone) else {
+                                return;
+                            };
+                            let Some(supplier_id) = snapshot.supplier_id else {
+                                return;
+                            };
+                            if snapshot.closures_busy {
+                                return;
+                            }
+                            let req = match snapshot.to_closure_request() {
+                                Ok(req) => req,
+                                Err(msg) => {
+                                    update_supplier_tab(&open_tabs, &tid, |t| {
+                                        t.calendar_error = Some(msg);
+                                        t.calendar_notice = None;
+                                    });
+                                    return;
+                                }
+                            };
+                            update_supplier_tab(&open_tabs, &tid, |t| {
+                                t.closures_busy = true;
+                                t.calendar_error = None;
+                                t.calendar_notice = None;
+                            });
+                            let inst = snapshot.instance_id;
+                            let connection = session.connection;
+                            spawn_local(async move {
+                                let res = match live_client(&connection) {
+                                    Ok(client) => client.add_supplier_closure(supplier_id, &req).await,
+                                    Err(err) => Err(err),
+                                };
+                                let ok = res.is_ok();
+                                update_supplier_tab_instance(&open_tabs, &tid, inst, |t| {
+                                    t.closures_busy = false;
+                                    match res {
+                                        Ok(_) => {
+                                            // Keep a next closure typed while this one was saving.
+                                            if t.closure_from == snapshot.closure_from
+                                                && t.closure_to == snapshot.closure_to
+                                                && t.closure_reason == snapshot.closure_reason
+                                            {
+                                                t.closure_from.clear();
+                                                t.closure_to.clear();
+                                                t.closure_reason.clear();
+                                            }
+                                            t.calendar_notice = Some("Closure added.".to_string());
+                                        }
+                                        Err(err) => {
+                                            t.calendar_error = Some(err.user_message());
+                                        }
+                                    }
+                                });
+                                if ok {
+                                    load_supplier_closures(connection, tid, inst, supplier_id);
                                 }
                             });
                         };
@@ -1082,6 +1371,7 @@ pub fn SuppliersPage() -> impl IntoView {
                                         [
                                             (DrawerSection::Details, "Details", "supplier-tab-details"),
                                             (DrawerSection::Products, "Products & Prices", "supplier-tab-products"),
+                                            (DrawerSection::Calendar, "Calendar", "supplier-tab-calendar"),
                                         ]
                                         .into_iter()
                                         .map(|(sec, label, target)| {
@@ -1102,6 +1392,7 @@ pub fn SuppliersPage() -> impl IntoView {
                                                     on:click=move |_| {
                                                         let tid = tab_id_sv.get_value();
                                                         let mut should_load: Option<(u64, Uuid)> = None;
+                                                        let mut should_load_closures: Option<(u64, Uuid)> = None;
                                                         update_supplier_tab(&open_tabs, &tid, |t| {
                                                             t.section = sec;
                                                             if sec == DrawerSection::Products
@@ -1110,7 +1401,22 @@ pub fn SuppliersPage() -> impl IntoView {
                                                                 && let Some(sid) = t.supplier_id {
                                                                     should_load = Some((t.instance_id, sid));
                                                                 }
+                                                            if sec == DrawerSection::Calendar
+                                                                && !t.closures_loaded
+                                                                && !t.closures_loading
+                                                                && let Some(sid) = t.supplier_id {
+                                                                    should_load_closures = Some((t.instance_id, sid));
+                                                                }
                                                         });
+                                                        if let Some((inst_id, sid)) = should_load_closures
+                                                            && let Some(session) = ctx.session.get_untracked() {
+                                                                load_supplier_closures(
+                                                                    session.connection,
+                                                                    tid.clone(),
+                                                                    inst_id,
+                                                                    sid,
+                                                                );
+                                                            }
                                                         if let Some((inst_id, sid)) = should_load
                                                             && let Some(session) = ctx.session.get_untracked() {
                                                                 load_supplier_products(
@@ -1373,7 +1679,7 @@ pub fn SuppliersPage() -> impl IntoView {
                                                         class="tc-btn tc-btn-primary"
                                                         disabled=move || {
                                                             tab_id_sv
-                                                                .with_value(|tid| read_supplier_tab(&open_tabs, tid, |t| t.saving))
+                                                                .with_value(|tid| read_supplier_tab(&open_tabs, tid, |t| t.supplier_update_pending()))
                                                                 .unwrap_or(false)
                                                         }
                                                     >
@@ -1391,6 +1697,204 @@ pub fn SuppliersPage() -> impl IntoView {
                                                 </div>
                                             </form>
                                         }.into_any(),
+                                        DrawerSection::Calendar => {
+                                            let tid_cal = tab_id_sv.get_value();
+                                            view! {
+                                                <div data-target="supplier-calendar-panel" class="tc-stack-md">
+                                                    <Show
+                                                        when=move || {
+                                                            tab_id_sv
+                                                                .with_value(|tid| read_supplier_tab(&open_tabs, tid, |t| t.supplier_id.is_some()))
+                                                                .unwrap_or(false)
+                                                        }
+                                                        fallback=|| view! {
+                                                            <div class="tc-muted tc-fs-13" data-target="supplier-calendar-hint">
+                                                                "Save the supplier details first before managing its calendar."
+                                                            </div>
+                                                        }
+                                                    >
+                                                        {move || {
+                                                            tab_id_sv
+                                                                .with_value(|tid| read_supplier_tab(&open_tabs, tid, |t| t.calendar_error.clone()))
+                                                                .flatten()
+                                                                .map(|msg| view! {
+                                                                    <div class="tc-alert-error" role="alert" data-target="supplier-calendar-error">{msg}</div>
+                                                                })
+                                                        }}
+                                                        {move || {
+                                                            tab_id_sv
+                                                                .with_value(|tid| read_supplier_tab(&open_tabs, tid, |t| t.calendar_notice.clone()))
+                                                                .flatten()
+                                                                .map(|msg| view! {
+                                                                    <div class="tc-alert-success" role="status" data-target="supplier-calendar-notice">{msg}</div>
+                                                                })
+                                                        }}
+
+                                                        <form class="tc-stack-sm" data-target="supplier-order-days-form" on:submit=on_order_days_save>
+                                                            <span class="tc-text-sm">"Order days (days on which orders are placed with this supplier)"</span>
+                                                            <div class="tc-header-actions">
+                                                                {(1..=7_i32).map(|day| {
+                                                                    let label = WEEKDAY_LABELS[(day - 1) as usize];
+                                                                    let cb_id = format!("supplier-order-day-{day}");
+                                                                    view! {
+                                                                        <label class="tc-checkbox-row" for=cb_id.clone()>
+                                                                            <input
+                                                                                id=cb_id.clone()
+                                                                                data-target=cb_id.clone()
+                                                                                type="checkbox"
+                                                                                prop:checked=move || {
+                                                                                    tab_id_sv
+                                                                                        .with_value(|tid| read_supplier_tab(&open_tabs, tid, |t| t.order_weekdays.contains(&day)))
+                                                                                        .unwrap_or(false)
+                                                                                }
+                                                                                on:change=move |ev| {
+                                                                                    let checked = event_target_checked(&ev);
+                                                                                    tab_id_sv.with_value(|tid| {
+                                                                                        update_supplier_tab(&open_tabs, tid, |t| {
+                                                                                            t.set_order_weekday(day, checked);
+                                                                                        });
+                                                                                    });
+                                                                                }
+                                                                            />
+                                                                            <span>{label}</span>
+                                                                        </label>
+                                                                    }
+                                                                }).collect_view()}
+                                                            </div>
+                                                            <div class="tc-form-actions">
+                                                                <button
+                                                                    type="submit"
+                                                                    data-target="supplier-order-days-save"
+                                                                    class="tc-btn tc-btn-sm tc-btn-primary"
+                                                                    disabled=move || {
+                                                                        tab_id_sv
+                                                                            .with_value(|tid| read_supplier_tab(&open_tabs, tid, |t| t.supplier_update_pending()))
+                                                                            .unwrap_or(false)
+                                                                    }
+                                                                >
+                                                                    "Save order days"
+                                                                </button>
+                                                            </div>
+                                                        </form>
+
+                                                        <span class="tc-text-sm">"Closures (supplier cannot accept or ship orders)"</span>
+                                                        {move || {
+                                                            tab_id_sv
+                                                                .with_value(|tid| read_supplier_tab(&open_tabs, tid, |t| t.closures_error.clone()))
+                                                                .flatten()
+                                                                .map(|msg| view! {
+                                                                    <div class="tc-alert-error" role="alert" data-target="supplier-closures-error">{msg}</div>
+                                                                })
+                                                        }}
+                                                        <table class="tc-table" data-target="supplier-closures-table">
+                                                            <thead><tr><th>"From"</th><th>"To"</th><th>"Reason"</th><th>"Actions"</th></tr></thead>
+                                                            <tbody>
+                                                                {move || {
+                                                                    let rows = tab_id_sv
+                                                                        .with_value(|tid| read_supplier_tab(&open_tabs, tid, |t| t.closures.clone()))
+                                                                        .unwrap_or_default();
+                                                                    rows.into_iter().map(|c| {
+                                                                        let cid = c.id;
+                                                                        view! {
+                                                                            <tr>
+                                                                                <td>{c.starts_on.to_string()}</td>
+                                                                                <td>{c.ends_on.to_string()}</td>
+                                                                                <td>{c.reason.clone()}</td>
+                                                                                <td>
+                                                                                    <button
+                                                                                        type="button"
+                                                                                        class="tc-btn tc-btn-sm tc-btn-danger"
+                                                                                        data-target=format!("supplier-closure-delete-{cid}")
+                                                                                        disabled=move || {
+                                                                                            tab_id_sv
+                                                                                                .with_value(|tid| read_supplier_tab(&open_tabs, tid, |t| t.closures_busy))
+                                                                                                .unwrap_or(false)
+                                                                                        }
+                                                                                        on:click=move |_| {
+                                                                                            let Some(session) = ctx.session.get_untracked() else { return; };
+                                                                                            let tid = tab_id_sv.get_value();
+                                                                                            let Some(snap) = read_supplier_tab(&open_tabs, &tid, Clone::clone) else { return; };
+                                                                                            let Some(sid) = snap.supplier_id else { return; };
+                                                                                            let inst = snap.instance_id;
+                                                                                            update_supplier_tab(&open_tabs, &tid, |t| {
+                                                                                                t.closures_busy = true;
+                                                                                                t.calendar_error = None;
+                                                                                                t.calendar_notice = None;
+                                                                                            });
+                                                                                            let connection = session.connection;
+                                                                                            spawn_local(async move {
+                                                                                                let res = match live_client(&connection) {
+                                                                                                    Ok(client) => client.delete_supplier_closure(sid, cid).await,
+                                                                                                    Err(err) => Err(err),
+                                                                                                };
+                                                                                                let ok = res.is_ok();
+                                                                                                update_supplier_tab_instance(&open_tabs, &tid, inst, |t| {
+                                                                                                    t.closures_busy = false;
+                                                                                                    match res {
+                                                                                                        Ok(()) => t.calendar_notice = Some("Closure deleted.".to_string()),
+                                                                                                        Err(err) => t.calendar_error = Some(err.user_message()),
+                                                                                                    }
+                                                                                                });
+                                                                                                if ok {
+                                                                                                    load_supplier_closures(connection, tid, inst, sid);
+                                                                                                }
+                                                                                            });
+                                                                                        }
+                                                                                    >
+                                                                                        "Delete"
+                                                                                    </button>
+                                                                                </td>
+                                                                            </tr>
+                                                                        }
+                                                                    }).collect_view()
+                                                                }}
+                                                            </tbody>
+                                                        </table>
+                                                        <Show when=move || {
+                                                            tab_id_sv
+                                                                .with_value(|tid| read_supplier_tab(&open_tabs, tid, |t| t.closures_loaded && t.closures.is_empty() && t.closures_error.is_none()))
+                                                                .unwrap_or(false)
+                                                        }>
+                                                            <p class="tc-muted" data-target="supplier-closures-empty">"No closures registered."</p>
+                                                        </Show>
+
+                                                        <form class="tc-form" data-target="supplier-closure-form" on:submit=on_closure_add>
+                                                            <div class="tc-form-row">
+                                                                <label class="tc-field"><span>"From *"</span>
+                                                                    <input class="tc-input" type="date" data-target="supplier-closure-from"
+                                                                        prop:value=move || tab_id_sv.with_value(|tid| read_supplier_tab(&open_tabs, tid, |t| t.closure_from.clone())).unwrap_or_default()
+                                                                        on:input=move |ev| {
+                                                                            let v = event_target_value(&ev);
+                                                                            tab_id_sv.with_value(|tid| update_supplier_tab(&open_tabs, tid, |t| t.closure_from = v));
+                                                                        } /></label>
+                                                                <label class="tc-field"><span>"To (blank = single day)"</span>
+                                                                    <input class="tc-input" type="date" data-target="supplier-closure-to"
+                                                                        prop:value=move || tab_id_sv.with_value(|tid| read_supplier_tab(&open_tabs, tid, |t| t.closure_to.clone())).unwrap_or_default()
+                                                                        on:input=move |ev| {
+                                                                            let v = event_target_value(&ev);
+                                                                            tab_id_sv.with_value(|tid| update_supplier_tab(&open_tabs, tid, |t| t.closure_to = v));
+                                                                        } /></label>
+                                                                {supplier_text_field(&open_tabs, &tid_cal, "Reason", "supplier-closure-reason", "Summer shutdown", false, false, |t| t.closure_reason.clone(), |t, v| t.closure_reason = v)}
+                                                            </div>
+                                                            <div class="tc-form-actions">
+                                                                <button
+                                                                    type="submit"
+                                                                    data-target="supplier-closure-add"
+                                                                    class="tc-btn tc-btn-sm tc-btn-primary"
+                                                                    disabled=move || {
+                                                                        tab_id_sv
+                                                                            .with_value(|tid| read_supplier_tab(&open_tabs, tid, |t| t.closures_busy))
+                                                                            .unwrap_or(false)
+                                                                    }
+                                                                >
+                                                                    "Add closure"
+                                                                </button>
+                                                            </div>
+                                                        </form>
+                                                    </Show>
+                                                </div>
+                                            }.into_any()
+                                        }
                                         DrawerSection::Products => {
                                             view! {
                                                 <div data-target="supplier-products-panel" class="tc-stack-md">
@@ -1729,5 +2233,111 @@ fn supplier_text_field(
                 }
             />
         </div>
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tab_with_days(days: &[i32]) -> SupplierTab {
+        let mut tab = SupplierTab::new_draft(1);
+        tab.name = "Acme".to_string();
+        tab.supplier_id = Some(Uuid::nil());
+        tab.version = Some(3);
+        tab.order_weekdays = days.to_vec();
+        tab
+    }
+
+    #[test]
+    fn order_day_edits_count_as_unsaved_until_saved() {
+        let mut tab = SupplierTab::new_draft(1);
+        tab.set_order_weekday(2, true);
+        assert!(tab.dirty);
+        let submitted = tab.edit_generation;
+        let saved: Supplier = serde_json::from_value(serde_json::json!({
+            "id": Uuid::nil(), "company_id": Uuid::nil(), "code": "S1", "name": "Supplier", "country": "BE", "currency": "EUR",
+            "email": "", "phone": "", "contact_person": "", "payment_terms_days": 30, "tax_id": "",
+            "active": true, "notes": "", "order_weekdays": [2], "version": 7,
+            "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z"
+        }))
+        .unwrap();
+
+        // A day picked while the save was pending stays selected and unsaved.
+        tab.set_order_weekday(4, true);
+        tab.apply_order_days_saved(&saved, submitted);
+        assert_eq!(tab.order_weekdays, vec![2, 4]);
+        assert!(tab.dirty);
+        assert_eq!(tab.version, Some(7));
+
+        tab.apply_order_days_saved(&saved, tab.edit_generation);
+        assert!(!tab.dirty);
+
+        // Days changed while a details save was pending are all that is left to save.
+        tab.mark_dirty();
+        let details_submitted = tab.edit_generation;
+        tab.set_order_weekday(5, true);
+        tab.reclassify_after_details_save(details_submitted);
+        tab.apply_order_days_saved(&saved, tab.edit_generation);
+        assert!(!tab.dirty);
+
+        // An unsaved details edit keeps the tab dirty.
+        tab.mark_dirty();
+        tab.set_order_weekday(2, true);
+        tab.apply_order_days_saved(&saved, tab.edit_generation);
+        assert!(tab.dirty);
+    }
+
+    #[test]
+    fn set_order_weekday_keeps_sorted_unique() {
+        let mut tab = tab_with_days(&[1, 3]);
+        tab.set_order_weekday(2, true);
+        tab.set_order_weekday(2, true);
+        assert_eq!(tab.order_weekdays, vec![1, 2, 3]);
+        tab.set_order_weekday(1, false);
+        assert_eq!(tab.order_weekdays, vec![2, 3]);
+    }
+
+    #[test]
+    fn order_days_request_requires_a_day_and_carries_version() {
+        assert!(tab_with_days(&[]).to_order_days_request().is_err());
+        let req = tab_with_days(&[5, 1]).to_order_days_request().unwrap();
+        assert_eq!(req.order_weekdays, Some(vec![5, 1]));
+        assert_eq!(req.expected_version, Some(3));
+        assert!(req.name.is_none());
+    }
+
+    #[test]
+    fn details_requests_send_selected_days_or_keep_current() {
+        let update = tab_with_days(&[2, 4]).to_update_request().unwrap();
+        assert_eq!(update.order_weekdays, Some(vec![2, 4]));
+        assert!(tab_with_days(&[]).to_update_request().is_err());
+        let create = tab_with_days(&[2, 4]).to_create_request().unwrap();
+        assert_eq!(create.order_weekdays, None);
+    }
+
+    #[test]
+    fn one_supplier_update_at_a_time() {
+        let mut tab = tab_with_days(&[1]);
+        assert!(!tab.supplier_update_pending());
+        tab.saving = true;
+        assert!(tab.supplier_update_pending());
+        tab.saving = false;
+        tab.calendar_saving = true;
+        assert!(tab.supplier_update_pending());
+    }
+
+    #[test]
+    fn closure_request_validates_dates() {
+        let mut tab = tab_with_days(&[1]);
+        assert!(tab.to_closure_request().is_err());
+        tab.closure_from = "2026-08-10".to_string();
+        tab.closure_to = "2026-08-01".to_string();
+        assert!(tab.to_closure_request().is_err());
+        tab.closure_to.clear();
+        tab.closure_reason = "  Summer ".to_string();
+        let req = tab.to_closure_request().unwrap();
+        assert_eq!(req.starts_on, req.ends_on);
+        assert_eq!(req.reason.as_deref(), Some("Summer"));
     }
 }
