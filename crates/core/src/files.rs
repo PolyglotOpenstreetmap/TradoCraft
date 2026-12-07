@@ -570,7 +570,8 @@ pub async fn load(
 }
 
 /// A response for a stored image. Photos never change, so browsers may cache them; they are
-/// private (they are behind a login) and must not be sniffed as anything but an image.
+/// private (they are behind a login), must not be sniffed as anything but an image, and carry
+/// a sandbox CSP so an SVG opened directly cannot execute scripts or load external resources.
 pub fn image_response(content_type: &str, data: Vec<u8>) -> axum::response::Response {
     use axum::response::IntoResponse;
     (
@@ -583,6 +584,10 @@ pub fn image_response(content_type: &str, data: Vec<u8>) -> axum::response::Resp
             (
                 axum::http::header::X_CONTENT_TYPE_OPTIONS,
                 "nosniff".to_string(),
+            ),
+            (
+                axum::http::header::CONTENT_SECURITY_POLICY,
+                "default-src 'none'; style-src 'unsafe-inline'; sandbox".to_string(),
             ),
         ],
         data,
@@ -765,5 +770,16 @@ mod tests {
         assert!(matches!(err, AppError::Validation(_)));
 
         let _ = tokio::fs::remove_dir_all(&dir).await;
+    }
+
+    #[test]
+    fn image_response_sets_sandbox_csp() {
+        let resp = image_response("image/svg+xml", b"<svg/>".to_vec());
+        assert_eq!(resp.headers()["content-type"], "image/svg+xml");
+        assert_eq!(resp.headers()["x-content-type-options"], "nosniff");
+        assert_eq!(
+            resp.headers()["content-security-policy"],
+            "default-src 'none'; style-src 'unsafe-inline'; sandbox"
+        );
     }
 }

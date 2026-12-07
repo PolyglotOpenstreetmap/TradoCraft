@@ -156,18 +156,85 @@ fn forbidden_element_reason(local_name: &str) -> Option<&'static str> {
         "script" => Some("scripts are not allowed"),
         "foreignobject" => Some("foreignObject is not allowed"),
         "iframe" | "embed" | "object" => Some("embedded documents are not allowed"),
+        "meta" | "link" | "base" | "applet" | "handler" | "listener" => {
+            Some("active or document-control elements are not allowed")
+        }
         name if name == "set" || name.starts_with("animate") => Some("animation is not allowed"),
         _ => None,
     }
 }
 
-fn active_element_problem(text: &str) -> Option<&'static str> {
+fn is_safe_raster_data_uri(lower_value: &str) -> bool {
+    const SAFE_PREFIXES: [&str; 8] = [
+        "data:image/png;",
+        "data:image/png,",
+        "data:image/jpeg;",
+        "data:image/jpeg,",
+        "data:image/webp;",
+        "data:image/webp,",
+        "data:image/gif;",
+        "data:image/gif,",
+    ];
+    SAFE_PREFIXES.iter().any(|p| lower_value.starts_with(p))
+}
+
+fn css_or_url_problem(lower: &str) -> Option<&'static str> {
+    if lower.contains("javascript:") || lower.contains("vbscript:") {
+        return Some("scripts are not allowed");
+    }
+    if lower.contains("@import") {
+        return Some("external references are not allowed");
+    }
+    let mut rest = lower;
+    while let Some(at) = rest.find("url(") {
+        rest = &rest[at + 4..];
+        let value = rest.trim_start().trim_start_matches(['"', '\'']);
+        if !value.starts_with('#') {
+            return Some("external references are not allowed");
+        }
+    }
+    None
+}
+
+fn xml_content_problem(text: &str) -> Option<&'static str> {
     use quick_xml::events::Event;
     let mut reader = quick_xml::Reader::from_str(text);
+    let mut in_style = 0usize;
     loop {
         match reader.read_event() {
-            Ok(Event::Start(e)) | Ok(Event::Empty(e)) => {
-                if let Some(why) = forbidden_element_reason(e.local_name().as_ref()) {
+            Ok(Event::PI(_)) => {
+                return Some("processing instructions are not allowed");
+            }
+            Ok(Event::Start(e)) => {
+                let local = e.local_name().as_ref().to_ascii_lowercase();
+                if let Some(why) = element_and_attribute_problem(&e, &local) {
+                    return Some(why);
+                }
+                if local == "style" {
+                    in_style += 1;
+                }
+            }
+            Ok(Event::Empty(e)) => {
+                let local = e.local_name().as_ref().to_ascii_lowercase();
+                if let Some(why) = element_and_attribute_problem(&e, &local) {
+                    return Some(why);
+                }
+            }
+            Ok(Event::End(e)) => {
+                if e.local_name().as_ref().eq_ignore_ascii_case("style") {
+                    in_style = in_style.saturating_sub(1);
+                }
+            }
+            Ok(Event::Text(t)) if in_style > 0 => {
+                let Ok(decoded) = quick_xml::escape::unescape(t.as_ref()) else {
+                    return Some("it is not well-formed (truncated or malformed)");
+                };
+                if let Some(why) = css_or_url_problem(&decoded.to_ascii_lowercase()) {
+                    return Some(why);
+                }
+            }
+            Ok(Event::CData(c)) if in_style > 0 => {
+                if let Some(why) = css_or_url_problem(&c.as_ref().to_ascii_lowercase()) {
                     return Some(why);
                 }
             }
@@ -175,6 +242,57 @@ fn active_element_problem(text: &str) -> Option<&'static str> {
             _ => {}
         }
     }
+}
+
+fn element_and_attribute_problem(
+    e: &quick_xml::events::BytesStart<'_>,
+    local_elem: &str,
+) -> Option<&'static str> {
+    if let Some(why) = forbidden_element_reason(local_elem) {
+        return Some(why);
+    }
+    for attr in e.attributes() {
+        let Ok(attr) = attr else {
+            return Some("it is not well-formed (truncated or malformed)");
+        };
+        let key = attr.key.as_ref().to_ascii_lowercase();
+        let local_attr = key.rsplit(':').next().unwrap_or(&key);
+        let Ok(value) = attr.normalized_value(quick_xml::XmlVersion::default()) else {
+            return Some("it is not well-formed (truncated or malformed)");
+        };
+        let trimmed = value
+            .trim_matches(|c: char| c.is_ascii_whitespace() || c.is_ascii_control())
+            .to_ascii_lowercase();
+
+        if key == "xmlns" || key.starts_with("xmlns:") {
+            if trimmed.contains("http://www.w3.org/1999/xhtml") {
+                return Some("XHTML namespaces are not allowed");
+            }
+            continue;
+        }
+        if local_attr.starts_with("on") && local_attr.len() > 2 {
+            return Some("event handlers are not allowed");
+        }
+        if local_attr == "http-equiv" {
+            return Some("http-equiv attributes are not allowed");
+        }
+        if matches!(
+            local_attr,
+            "href" | "src" | "action" | "formaction" | "poster" | "data"
+        ) {
+            if trimmed.starts_with("javascript:") || trimmed.starts_with("vbscript:") {
+                return Some("scripts are not allowed");
+            }
+            if !(trimmed.starts_with('#') || is_safe_raster_data_uri(&trimmed)) {
+                return Some("external references are not allowed");
+            }
+            continue;
+        }
+        if let Some(why) = css_or_url_problem(&trimmed) {
+            return Some(why);
+        }
+    }
+    None
 }
 
 /// `None` when `bytes` is an acceptable SVG; `Some(None)` when it is not an SVG at all;
@@ -195,12 +313,13 @@ pub fn svg_problem(bytes: &[u8]) -> Option<Option<&'static str>> {
         ("<!entity", "entity declarations are not allowed"),
         ("<!doctype", "a document type is not allowed"),
         ("javascript:", "scripts are not allowed"),
+        ("vbscript:", "scripts are not allowed"),
     ] {
         if lower.contains(needle) {
             return Some(Some(why));
         }
     }
-    if let Some(why) = active_element_problem(text) {
+    if let Some(why) = xml_content_problem(text) {
         return Some(Some(why));
     }
     if has_event_handler(&lower) {
@@ -246,7 +365,7 @@ fn has_external_reference(lower: &str) -> bool {
             continue;
         };
         let value = value.trim_start().trim_start_matches(['"', '\'']);
-        if !(value.starts_with('#') || value.starts_with("data:image/")) {
+        if !(value.starts_with('#') || is_safe_raster_data_uri(value)) {
             return true;
         }
     }
@@ -411,6 +530,16 @@ mod tests {
             "<!DOCTYPE svg [<!ENTITY a \"b\">]><svg/>",
             "<svg><animate attributeName=\"href\"/></svg>",
             "<svg xmlns:x=\"http://www.w3.org/2000/svg\"><x:animate attributeName=\"href\"/></svg>",
+            // S-02 bypass vectors: nested SVG data URI, entity-encoded schemes, XHTML/src, meta refresh, CSS @import, xml-stylesheet PI.
+            "<svg><image href=\"data:image/svg+xml;base64,PHN2Zy8+\"/></svg>",
+            "<svg><image href=\"data:image/svg&#43;xml;base64,PHN2Zy8+\"/></svg>",
+            "<svg><a href=\"&#x6a;avascript:alert(1)\"><rect/></a></svg>",
+            "<svg xmlns:x=\"http://www.w3.org/1999/xhtml\"><x:img src=\"https://evil.example/x.png\"/></svg>",
+            "<svg><img src=\"https://evil.example/x.png\"/></svg>",
+            "<svg xmlns:x=\"http://www.w3.org/1999/xhtml\"><x:meta http-equiv=\"refresh\" content=\"0;url=https://evil.example\"/></svg>",
+            "<svg><style>@import \"https://evil.example/a.css\";</style></svg>",
+            "<svg><style><![CDATA[@import 'https://evil.example/a.css';]]></style></svg>",
+            "<?xml version=\"1.0\"?><?xml-stylesheet type=\"text/xsl\" href=\"https://evil.example/x.xsl\"?><svg/>",
         ] {
             assert!(check(svg.as_bytes()).is_err(), "{svg}");
         }
@@ -418,8 +547,13 @@ mod tests {
 
     #[test]
     fn harmless_attributes_with_on_in_the_name_pass() {
-        let svg = "<svg xmlns=\"http://www.w3.org/2000/svg\"><text font-weight=\"bold\" \
-                   text-anchor=\"middle\">Acme</text><image href=\"data:image/png;base64,AAAA\"/></svg>";
+        let svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:inkscape=\"http://www.inkscape.org/namespaces/inkscape\">\
+                   <style>.a{fill:#123;}</style>\
+                   <text font-weight=\"bold\" text-anchor=\"middle\">Acme</text>\
+                   <image href=\"data:image/png;base64,AAAA\"/>\
+                   <image href=\"data:image/jpeg;base64,AAAA\"/>\
+                   <image href=\"data:image/webp;base64,AAAA\"/>\
+                   <image href=\"data:image/gif;base64,AAAA\"/></svg>";
         assert_eq!(check(svg.as_bytes()), Ok(SVG));
     }
 
