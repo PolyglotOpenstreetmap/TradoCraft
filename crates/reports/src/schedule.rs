@@ -305,7 +305,12 @@ async fn build_file(
     let render = |data| async move {
         tradocraft_documents::render_pdf(docs, "report", &data, labels)
             .await
-            .map_err(|e| AppError::Validation(format!("the PDF could not be made: {e}")))
+            .map_err(|e| {
+                // The renderer's output can name server paths: log it, do not return it. It stays a
+                // validation error so the worker records the failed run and moves on.
+                tracing::error!(error = %e, "report PDF rendering failed");
+                AppError::Validation("the PDF could not be made".into())
+            })
     };
     if s.source == "custom" {
         owner.require(Permission::ReportsRead)?;
