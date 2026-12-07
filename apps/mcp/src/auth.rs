@@ -56,7 +56,11 @@ impl OAuth {
         let verified = self.verifier.verify(token).await?;
         let claims = &verified.claims.raw;
         let audience = claims.get("aud");
-        if claims.get("iss").and_then(Value::as_str) != Some(&self.issuer)
+        if claims
+            .get("iss")
+            .and_then(Value::as_str)
+            .map(|s| s.trim_end_matches('/'))
+            != Some(self.issuer.trim_end_matches('/'))
             || !(audience.and_then(Value::as_str) == Some(&self.resource)
                 || audience.and_then(Value::as_array).is_some_and(|values| {
                     values.len() == 1 && values[0].as_str() == Some(&self.resource)

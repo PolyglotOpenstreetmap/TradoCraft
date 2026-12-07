@@ -18,7 +18,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use axum::extract::{ConnectInfo, Request, State};
-use axum::http::header::{HeaderName, HeaderValue, RETRY_AFTER};
+use axum::http::header::{HeaderValue, RETRY_AFTER};
 use axum::http::{Method, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Redirect, Response};
@@ -146,8 +146,9 @@ async fn protect(State(guard): State<Arc<Guard>>, request: Request, next: Next) 
     let ip = client_ip(peer, &forwarded, &guard.trusted_proxies);
     let now = Instant::now();
 
+    let path = request.uri().path().to_string();
     let mut refused = guard.all.check(ip, now).err();
-    if refused.is_none() && is_login(request.method(), request.uri().path()) {
+    if refused.is_none() && is_login(request.method(), &path) {
         refused = guard.login.check(ip, now).err();
     }
     let mut response = match refused {
@@ -165,13 +166,7 @@ async fn protect(State(guard): State<Arc<Guard>>, request: Request, next: Next) 
             ),
         },
     };
-    let headers = response.headers_mut();
-    headers
-        .entry(HeaderName::from_static("x-content-type-options"))
-        .or_insert(HeaderValue::from_static("nosniff"));
-    headers
-        .entry(HeaderName::from_static("referrer-policy"))
-        .or_insert(HeaderValue::from_static("no-referrer"));
+    tradocraft_core::http_security::apply_security_headers(response.headers_mut(), &path);
     response
 }
 

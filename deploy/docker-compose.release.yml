@@ -31,6 +31,10 @@ services:
 
   api:
     image: ghcr.io/tradocraft/tradocraft-backend:${TRADOCRAFT_VERSION:-0.6.0}
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     depends_on:
       db:
         condition: service_healthy
@@ -44,6 +48,7 @@ services:
       LANGUAGETOOL_CHECK_URL: ${LANGUAGETOOL_CHECK_URL:-}
       WRITING_TOOLS_JSON: ${WRITING_TOOLS_JSON:-}
       FILE_STORAGE_DIR: /var/lib/tradocraft/files
+      API_TRUSTED_PROXIES: ${API_TRUSTED_PROXIES:-127.0.0.1/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
       RUST_LOG: info
     volumes:
       - filestorage:/var/lib/tradocraft/files
@@ -58,6 +63,10 @@ services:
   portal-api:
     image: ghcr.io/tradocraft/tradocraft-backend:${TRADOCRAFT_VERSION:-0.6.0}
     command: ["tradocraft-portal-api"]
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     depends_on:
       api:
         condition: service_healthy
@@ -81,6 +90,10 @@ services:
   worker:
     image: ghcr.io/tradocraft/tradocraft-backend:${TRADOCRAFT_VERSION:-0.6.0}
     command: ["tradocraft-worker"]
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     depends_on:
       api:
         condition: service_healthy
@@ -100,11 +113,15 @@ services:
 
   web:
     image: ghcr.io/tradocraft/tradocraft-web:${TRADOCRAFT_VERSION:-0.6.0}
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     depends_on:
       api:
         condition: service_healthy
     ports:
-      - "127.0.0.1:8088:80"
+      - "127.0.0.1:8088:8080"
 
 volumes:
   pgdata:

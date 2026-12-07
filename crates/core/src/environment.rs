@@ -235,11 +235,26 @@ async fn get_environment(
     )
     .fetch_one(&state.db)
     .await?;
+    // In live mode this unauthenticated endpoint keeps the 5-field JSON shape for clients
+    // while omitting the internal database name and exact API version.
+    let (name, exposed_db_name, version) = if config.kind == EnvKind::Live {
+        (
+            config.name.clone().unwrap_or_else(|| "live".to_string()),
+            String::new(),
+            String::new(),
+        )
+    } else {
+        (
+            config.name.clone().unwrap_or_else(|| db_name.clone()),
+            db_name,
+            env!("CARGO_PKG_VERSION").to_string(),
+        )
+    };
     Ok(Json(EnvironmentInfo {
-        name: config.name.clone().unwrap_or_else(|| db_name.clone()),
+        name,
         kind: config.kind,
-        db_name,
-        version: env!("CARGO_PKG_VERSION").to_string(),
+        db_name: exposed_db_name,
+        version,
         instance_id,
     }))
 }

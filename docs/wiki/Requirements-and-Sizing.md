@@ -23,7 +23,7 @@ The source-build `docker-compose.yml` in the repository names a different Postgr
 |---|---|---|
 | `api` (staff API, also serves the Leptos web UI at `/app/`, API docs at `/docs`) | 8080 | `127.0.0.1:8080` |
 | `portal-api` (customer portal, public knowledge base, surveys) | 8090 | `127.0.0.1:8090` |
-| `web` (Flutter web behind nginx, proxies `/api/` to the API) | 80 | `127.0.0.1:8088` |
+| `web` (Flutter web behind unprivileged nginx, proxies `/api/` to the API) | 8080 | `127.0.0.1:8088` |
 | `db` | 5432 | not published |
 | `worker` | none (no HTTP port) | none |
 

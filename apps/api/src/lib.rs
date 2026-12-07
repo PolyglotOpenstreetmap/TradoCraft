@@ -1,13 +1,23 @@
 //! HTTP application: wires the business modules into one API.
 
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
-use axum::Router;
+use axum::extract::{ConnectInfo, Request, State};
+use axum::http::header::{HeaderValue, RETRY_AFTER};
+use axum::http::{Method, StatusCode};
+use axum::middleware::Next;
+use axum::response::{IntoResponse, Response};
+use axum::{Json, Router};
 use tower_http::services::{ServeDir, ServeFile};
 use tradocraft_core::companies::BootstrapConfig;
 use tradocraft_core::cors::CorsConfig;
-use tradocraft_core::environment::EnvironmentConfig;
+use tradocraft_core::environment::{EnvKind, EnvironmentConfig};
+use tradocraft_core::error::ErrorBody;
 use tradocraft_core::identity::IdpSettings;
+use tradocraft_core::rate_limit::{client_ip, IpNet, Limiter};
 use tradocraft_core::vies::ViesConfig;
 use tradocraft_core::AppState;
 use utoipa::openapi::security::{HttpAuthScheme, HttpBuilder, SecurityScheme};
@@ -192,6 +202,125 @@ pub fn app_with_identity(
     )
 }
 
+/// Per-client rate limits, request timeout, and docs exposure for `apps/api`.
+#[derive(Debug, Clone)]
+pub struct ApiGuardConfig {
+    /// Requests per minute per client IP on public/portal routes mounted on `apps/api`
+    /// (`/api/v1/portal/*`, `/api/v1/public/*`, `/api/v1/csat/*`, `/api/v1/mailing-unsubscribe/*`);
+    /// 0 = no limit.
+    pub public_per_minute: u32,
+    /// Requests per minute per client IP on sensitive auth/bootstrap endpoints
+    /// (`POST /api/v1/portal/login-links`, `POST /api/v1/portal/sessions`,
+    /// `POST /api/v1/setup/bootstrap`); 0 = no limit.
+    pub auth_per_minute: u32,
+    /// Trusted reverse proxies whose `X-Forwarded-For` header is honoured.
+    pub trusted_proxies: Vec<IpNet>,
+    /// Maximum duration for non-streaming requests; `Duration::ZERO` disables the timeout.
+    pub request_timeout: Duration,
+    /// Whether `/docs` and `/api-docs/openapi.json` are exposed even when `APP_ENV_KIND=live`.
+    pub enable_docs: bool,
+}
+
+impl Default for ApiGuardConfig {
+    fn default() -> Self {
+        Self {
+            public_per_minute: 300,
+            auth_per_minute: 10,
+            trusted_proxies: Vec::new(),
+            request_timeout: Duration::from_secs(60),
+            enable_docs: false,
+        }
+    }
+}
+
+struct ApiGuard {
+    public: Limiter,
+    auth: Limiter,
+    trusted_proxies: Vec<IpNet>,
+    request_timeout: Duration,
+}
+
+fn is_public_or_portal(path: &str) -> bool {
+    path == "/api/v1/portal"
+        || path.starts_with("/api/v1/portal/")
+        || path.starts_with("/api/v1/public/")
+        || path.starts_with("/api/v1/csat/")
+        || path.starts_with("/api/v1/mailing-unsubscribe/")
+}
+
+fn is_auth_sensitive(method: &Method, path: &str) -> bool {
+    method == Method::POST
+        && matches!(
+            path.trim_end_matches('/'),
+            "/api/v1/portal/login-links" | "/api/v1/portal/sessions" | "/api/v1/setup/bootstrap"
+        )
+}
+
+fn is_streaming(path: &str) -> bool {
+    path.trim_end_matches('/') == "/api/v1/events/records"
+}
+
+async fn protect_api(State(guard): State<Arc<ApiGuard>>, request: Request, next: Next) -> Response {
+    let path = request.uri().path().to_string();
+    let method = request.method().clone();
+    let peer = request
+        .extensions()
+        .get::<ConnectInfo<SocketAddr>>()
+        .map(|c| c.0.ip())
+        .unwrap_or(IpAddr::V4(Ipv4Addr::UNSPECIFIED));
+    let forwarded: Vec<&str> = request
+        .headers()
+        .get_all("x-forwarded-for")
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .collect();
+    let ip = client_ip(peer, &forwarded, &guard.trusted_proxies);
+    let now = Instant::now();
+
+    let mut refused = if is_public_or_portal(&path) {
+        guard.public.check(ip, now).err()
+    } else {
+        None
+    };
+    if refused.is_none() && is_auth_sensitive(&method, &path) {
+        refused = guard.auth.check(ip, now).err();
+    }
+
+    let mut response = match refused {
+        Some(wait) => {
+            tracing::warn!(client = %ip, "API rate limit reached");
+            let seconds = wait.as_secs_f64().ceil().max(1.0) as u64;
+            let mut res = (
+                StatusCode::TOO_MANY_REQUESTS,
+                Json(ErrorBody {
+                    error: "rate_limited",
+                    code: None,
+                    message: "too many requests; try again in a moment".to_string(),
+                }),
+            )
+                .into_response();
+            res.headers_mut()
+                .insert(RETRY_AFTER, HeaderValue::from(seconds));
+            res
+        }
+        None if guard.request_timeout.is_zero() || is_streaming(&path) => next.run(request).await,
+        None => match tokio::time::timeout(guard.request_timeout, next.run(request)).await {
+            Ok(response) => response,
+            Err(_) => (
+                StatusCode::SERVICE_UNAVAILABLE,
+                Json(ErrorBody {
+                    error: "timeout",
+                    code: None,
+                    message: "the request took too long".to_string(),
+                }),
+            )
+                .into_response(),
+        },
+    };
+    tradocraft_core::http_security::apply_security_headers(response.headers_mut(), &path);
+    response
+}
+
 /// The application with the VIES lookup (ADR 0058) pointed at `vies`: the server passes
 /// `ViesConfig::from_env()` (`VIES_URL`), a test passes a local stand-in.
 pub fn app_with_vies(
@@ -202,26 +331,58 @@ pub fn app_with_vies(
     identity: IdpSettings,
     vies: ViesConfig,
 ) -> Router {
+    app_with_guard(
+        state,
+        environment,
+        bootstrap,
+        cors,
+        identity,
+        vies,
+        ApiGuardConfig::default(),
+    )
+}
+
+/// The application with explicit rate-limit, timeout, and docs-exposure settings.
+pub fn app_with_guard(
+    state: AppState,
+    environment: EnvironmentConfig,
+    bootstrap: BootstrapConfig,
+    cors: &CorsConfig,
+    identity: IdpSettings,
+    vies: ViesConfig,
+    guard_config: ApiGuardConfig,
+) -> Router {
     let (router, doc) = api();
     // Bell motors for the product matching of the CRM come from the configurator tables.
     let motors: tradocraft_crm::product_matches::BellMotors =
         std::sync::Arc::new(tradocraft_configurator::motor::ConfiguratorMotors);
-    let router = router
-        .route("/health", axum::routing::get(|| async { "ok" }))
-        .merge(Scalar::with_url(
-            "/docs",
-            serde_json::to_value(&doc).expect("OpenAPI document serializes"),
-        ))
-        .route(
-            "/api-docs/openapi.json",
-            axum::routing::get(move || async move { axum::Json(doc) }),
-        );
+    let router = router.route("/health", axum::routing::get(|| async { "ok" }));
+    let router = if environment.kind != EnvKind::Live || guard_config.enable_docs {
+        router
+            .merge(Scalar::with_url(
+                "/docs",
+                serde_json::to_value(&doc).expect("OpenAPI document serializes"),
+            ))
+            .route(
+                "/api-docs/openapi.json",
+                axum::routing::get(move || async move { axum::Json(doc) }),
+            )
+    } else {
+        router
+    };
+    let guard = Arc::new(ApiGuard {
+        public: Limiter::new(guard_config.public_per_minute),
+        auth: Limiter::new(guard_config.auth_per_minute),
+        trusted_proxies: guard_config.trusted_proxies,
+        request_timeout: guard_config.request_timeout,
+    });
     mount_web_ui(router, None)
         .layer(axum::Extension(environment))
         .layer(axum::Extension(bootstrap))
         .layer(axum::Extension(identity))
         .layer(axum::Extension(vies))
         .layer(axum::Extension(motors))
+        .layer(axum::middleware::from_fn_with_state(guard, protect_api))
         .layer(tradocraft_core::http_trace::layer())
         .layer(cors.layer())
         .with_state(state)
@@ -392,5 +553,144 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(res.status(), StatusCode::NOT_FOUND);
+    }
+
+    fn dummy_state() -> super::AppState {
+        let db = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://tradocraft:tradocraft@127.0.0.1:1/tradocraft")
+            .unwrap();
+        super::AppState {
+            db,
+            auth: std::sync::Arc::new(tradocraft_core::auth::AuthConfig::Disabled),
+            documents: std::sync::Arc::new(tradocraft_core::DocumentConfig {
+                typst_bin: "typst".into(),
+                template_dir: "templates".into(),
+            }),
+            live_events: tradocraft_core::live_events::LiveEvents::new(),
+            blobs: std::sync::Arc::new(tradocraft_core::BlobStore::temp_for_tests()),
+        }
+    }
+
+    #[tokio::test]
+    async fn api_guard_sets_security_headers_and_hides_docs_in_live() {
+        let app = super::app(dummy_state());
+        let res = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/health")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::OK);
+        assert_eq!(res.headers()["x-content-type-options"], "nosniff");
+        assert_eq!(res.headers()["referrer-policy"], "no-referrer");
+        assert_eq!(res.headers()["x-frame-options"], "DENY");
+
+        // Live mode hides /docs and /api-docs/openapi.json by default.
+        for path in ["/docs", "/api-docs/openapi.json"] {
+            let res = app
+                .clone()
+                .oneshot(Request::builder().uri(path).body(Body::empty()).unwrap())
+                .await
+                .unwrap();
+            assert_eq!(
+                res.status(),
+                StatusCode::NOT_FOUND,
+                "{path} must be hidden in live"
+            );
+        }
+
+        // Non-live mode exposes them.
+        let tutorial = super::app_with_environment(
+            dummy_state(),
+            super::EnvironmentConfig::from_values(Some("Tut"), Some("tutorial")).unwrap(),
+        );
+        let res = tutorial
+            .oneshot(
+                Request::builder()
+                    .uri("/api-docs/openapi.json")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::OK);
+    }
+
+    #[tokio::test]
+    async fn api_guard_rate_limits_portal_and_bootstrap_routes() {
+        let guard = super::ApiGuardConfig {
+            public_per_minute: 2,
+            auth_per_minute: 1,
+            trusted_proxies: Vec::new(),
+            request_timeout: std::time::Duration::from_secs(5),
+            enable_docs: false,
+        };
+        let app = super::app_with_guard(
+            dummy_state(),
+            super::EnvironmentConfig::default(),
+            super::BootstrapConfig::default(),
+            &super::CorsConfig::Any,
+            super::IdpSettings::default(),
+            super::ViesConfig::disabled(),
+            guard,
+        );
+
+        // First POST /api/v1/setup/bootstrap passes the auth limiter (1/min); second is 429.
+        let r1 = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(axum::http::Method::POST)
+                    .uri("/api/v1/setup/bootstrap")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_ne!(r1.status(), StatusCode::TOO_MANY_REQUESTS);
+
+        let r2 = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(axum::http::Method::POST)
+                    .uri("/api/v1/setup/bootstrap")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(r2.status(), StatusCode::TOO_MANY_REQUESTS);
+        assert!(r2.headers().contains_key(header::RETRY_AFTER));
+        assert_eq!(r2.headers()["x-content-type-options"], "nosniff");
+
+        // Public/portal routes are capped at public_per_minute = 2.
+        for _ in 0..2 {
+            let r = app
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .uri("/api/v1/portal/me")
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(r.status(), StatusCode::UNAUTHORIZED);
+        }
+        let r3 = app
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/portal/me")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(r3.status(), StatusCode::TOO_MANY_REQUESTS);
     }
 }

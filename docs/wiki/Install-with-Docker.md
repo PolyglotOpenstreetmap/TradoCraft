@@ -38,7 +38,7 @@ The first start migrates the database and loads the demo data (the seed runs onc
 | `api` | `ghcr.io/tradocraft/tradocraft-backend:<version>` | port 8080; migrates the database; volume `filestorage` |
 | `portal-api` | same image, command `tradocraft-portal-api` | port 8090; starts after the API is healthy; never migrates |
 | `worker` | same image, command `tradocraft-worker` | mail, imports, reports; writes mail to the `outbox` volume as `.eml` files; no health check (no HTTP port) |
-| `web` | `ghcr.io/tradocraft/tradocraft-web:<version>` | nginx on port 80 inside, published as 8088; serves the Flutter web build and proxies `/api/` to the API (upload limit 64 MB) |
+| `web` | `ghcr.io/tradocraft/tradocraft-web:<version>` | unprivileged nginx on port 8080 inside, published as 8088; serves the Flutter web build and proxies `/api/` to the API (upload limit 64 MB) |
 
 Host ports (all `127.0.0.1`): 8080 API, 8090 portal server, 8088 web. The Leptos web UI is served by the API at `http://localhost:8080/app/`; API documentation is at `http://localhost:8080/docs`.
 
