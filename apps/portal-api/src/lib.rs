@@ -18,7 +18,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use axum::extract::{ConnectInfo, Request, State};
-use axum::http::header::{HeaderName, HeaderValue, RETRY_AFTER};
+use axum::http::header::{HeaderValue, RETRY_AFTER};
 use axum::http::{Method, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Redirect, Response};
@@ -94,13 +94,25 @@ where
     if !resolved.is_dir() {
         return router;
     }
+    let csp = tradocraft_core::http_security::web_ui_csp_for_dir(&resolved);
     let service = ServeDir::new(&resolved).fallback(ServeFile::new(resolved.join("index.html")));
+    let web_ui = Router::new()
+        .fallback_service(service)
+        .layer(axum::middleware::map_response(move |mut res: Response| {
+            let csp = csp.clone();
+            async move {
+                res.headers_mut()
+                    .entry(axum::http::header::CONTENT_SECURITY_POLICY)
+                    .or_insert(csp);
+                res
+            }
+        }));
     router
         .route(
             "/app",
             axum::routing::get(|| async { Redirect::permanent("/app/") }),
         )
-        .nest_service("/app/", service)
+        .nest_service("/app/", web_ui)
 }
 
 /// Serve it with `into_make_service_with_connect_info::<SocketAddr>()`: the limits are per client
@@ -146,8 +158,9 @@ async fn protect(State(guard): State<Arc<Guard>>, request: Request, next: Next) 
     let ip = client_ip(peer, &forwarded, &guard.trusted_proxies);
     let now = Instant::now();
 
+    let path = request.uri().path().to_string();
     let mut refused = guard.all.check(ip, now).err();
-    if refused.is_none() && is_login(request.method(), request.uri().path()) {
+    if refused.is_none() && is_login(request.method(), &path) {
         refused = guard.login.check(ip, now).err();
     }
     let mut response = match refused {
@@ -165,13 +178,7 @@ async fn protect(State(guard): State<Arc<Guard>>, request: Request, next: Next) 
             ),
         },
     };
-    let headers = response.headers_mut();
-    headers
-        .entry(HeaderName::from_static("x-content-type-options"))
-        .or_insert(HeaderValue::from_static("nosniff"));
-    headers
-        .entry(HeaderName::from_static("referrer-policy"))
-        .or_insert(HeaderValue::from_static("no-referrer"));
+    tradocraft_core::http_security::apply_security_headers(response.headers_mut(), &path);
     response
 }
 

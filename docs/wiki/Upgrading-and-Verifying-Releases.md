@@ -71,10 +71,12 @@ Notes from the release document: Windows binaries are not Authenticode-signed, s
 
    ```bash
    docker compose ps                                         # db, api and portal-api healthy
+   docker compose images api portal-api worker web           # confirm every service runs the new version tag
    curl --fail http://127.0.0.1:8080/health                  # prints: ok
-   curl http://127.0.0.1:8080/api/v1/meta/environment        # the version field shows the new version
    docker compose logs api | tail                            # no migration error
    ```
+
+   On `test` and `tutorial` environments, `GET /api/v1/meta/environment` also returns the `version` and `db_name` fields; on `live` installations those two fields are intentionally returned empty so the unauthenticated endpoint does not disclose them.
 
    In the app sign in, open a recent quotation and an attachment, and check that an administrator sees no worker warning. Then take a new backup.
 

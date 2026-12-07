@@ -1,10 +1,17 @@
 mod auth;
 mod orders;
 
-use std::{net::SocketAddr, sync::Arc};
+use std::{net::SocketAddr, sync::Arc, time::Duration};
 
 use anyhow::{ensure, Context};
-use axum::{extract::State, middleware, routing::get, Json, Router};
+use axum::{
+    extract::{Request, State},
+    http::StatusCode,
+    middleware::{self, Next},
+    response::{IntoResponse, Response},
+    routing::get,
+    Json, Router,
+};
 use rmcp::transport::streamable_http_server::{
     session::local::LocalSessionManager, StreamableHttpServerConfig, StreamableHttpService,
 };
@@ -18,6 +25,7 @@ use orders::OrderTools;
 
 const SCOPE: &str = "orders:read";
 const METADATA: &str = "/.well-known/oauth-protected-resource/mcp";
+const DEFAULT_REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -41,7 +49,10 @@ async fn main() -> anyhow::Result<()> {
             && url.as_str() == resource,
         "MCP_RESOURCE_URL must be a canonical HTTPS URL ending in /mcp"
     );
-    let issuer = std::env::var("MCP_ISSUER").context("MCP_ISSUER is required")?;
+    let issuer = std::env::var("MCP_ISSUER")
+        .context("MCP_ISSUER is required")?
+        .trim()
+        .to_string();
     let settings = IdpSettings {
         mfa: tradocraft_core::auth::MfaPolicy::from_env()?,
         ..IdpSettings::default()
@@ -83,6 +94,14 @@ async fn main() -> anyhow::Result<()> {
 }
 
 fn router(oauth: Arc<OAuth>, config: StreamableHttpServerConfig) -> Router {
+    router_with_timeout(oauth, config, DEFAULT_REQUEST_TIMEOUT)
+}
+
+fn router_with_timeout(
+    oauth: Arc<OAuth>,
+    config: StreamableHttpServerConfig,
+    timeout: Duration,
+) -> Router {
     let db = oauth.db.clone();
     let mcp = StreamableHttpService::new(
         move || Ok(OrderTools::new(db.clone())),
@@ -93,7 +112,24 @@ fn router(oauth: Arc<OAuth>, config: StreamableHttpServerConfig) -> Router {
         .route_service("/mcp", mcp)
         .route_layer(middleware::from_fn_with_state(oauth.clone(), authorize))
         .route(METADATA, get(protected_resource))
+        .layer(middleware::from_fn_with_state(timeout, protect_mcp))
         .with_state(oauth)
+}
+
+async fn protect_mcp(State(timeout): State<Duration>, request: Request, next: Next) -> Response {
+    let path = request.uri().path().to_string();
+    let mut response = if timeout.is_zero() {
+        next.run(request).await
+    } else {
+        match tokio::time::timeout(timeout, next.run(request)).await {
+            Ok(response) => response,
+            Err(_) => {
+                (StatusCode::SERVICE_UNAVAILABLE, "the request took too long").into_response()
+            }
+        }
+    };
+    tradocraft_core::http_security::apply_security_headers(response.headers_mut(), &path);
+    response
 }
 
 async fn protected_resource(State(oauth): State<Arc<OAuth>>) -> Json<serde_json::Value> {

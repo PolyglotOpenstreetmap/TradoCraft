@@ -11,20 +11,16 @@ use tradocraft_core::environment::EnvironmentConfig;
 use tradocraft_core::{AppState, DocumentConfig};
 
 #[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
-async fn defaults_to_live_and_the_database_name(db: PgPool) {
-    let expected_db: String = sqlx::query_scalar("SELECT current_database()")
-        .fetch_one(&db)
-        .await
-        .unwrap();
+async fn live_mode_omits_database_name_and_version(db: PgPool) {
     let app = setup(db).await;
     // No sign-in needed: the login screen shows the environment too.
     let (status, body) =
         call_portal(&app, None, Method::GET, "/api/v1/meta/environment", None).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body["kind"], "live");
-    assert_eq!(body["name"], expected_db.as_str());
-    assert_eq!(body["db_name"], expected_db.as_str());
-    assert_eq!(body["version"], env!("CARGO_PKG_VERSION"));
+    assert_eq!(body["name"], "live");
+    assert_eq!(body["db_name"], "");
+    assert_eq!(body["version"], "");
     assert!(body["instance_id"].as_str().is_some_and(|s| !s.is_empty()));
     // Nothing but these five fields: no host, user or password.
     assert_eq!(body.as_object().unwrap().len(), 5);
@@ -32,6 +28,10 @@ async fn defaults_to_live_and_the_database_name(db: PgPool) {
 
 #[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
 async fn reports_the_configured_name_and_kind(db: PgPool) {
+    let expected_db: String = sqlx::query_scalar("SELECT current_database()")
+        .fetch_one(&db)
+        .await
+        .unwrap();
     let app = tradocraft_api::app_with_environment(
         AppState {
             db,
@@ -58,6 +58,8 @@ async fn reports_the_configured_name_and_kind(db: PgPool) {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body["name"], "Tutorial A");
     assert_eq!(body["kind"], "tutorial");
+    assert_eq!(body["db_name"], expected_db.as_str());
+    assert_eq!(body["version"], env!("CARGO_PKG_VERSION"));
 }
 
 #[test]

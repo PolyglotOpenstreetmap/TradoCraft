@@ -38,13 +38,13 @@ The first start migrates the database and loads the demo data (the seed runs onc
 | `api` | `ghcr.io/tradocraft/tradocraft-backend:<version>` | port 8080; migrates the database; volume `filestorage` |
 | `portal-api` | same image, command `tradocraft-portal-api` | port 8090; starts after the API is healthy; never migrates |
 | `worker` | same image, command `tradocraft-worker` | mail, imports, reports; writes mail to the `outbox` volume as `.eml` files; no health check (no HTTP port) |
-| `web` | `ghcr.io/tradocraft/tradocraft-web:<version>` | nginx on port 80 inside, published as 8088; serves the Flutter web build and proxies `/api/` to the API (upload limit 64 MB) |
+| `web` | `ghcr.io/tradocraft/tradocraft-web:<version>` | unprivileged nginx on port 8080 inside, published as 8088; serves the Flutter web build and proxies `/api/` to the API (upload limit 64 MB) |
 
 Host ports (all `127.0.0.1`): 8080 API, 8090 portal server, 8088 web. The Leptos web UI is served by the API at `http://localhost:8080/app/`; API documentation is at `http://localhost:8080/docs`.
 
 ## Pin the version
 
-The image tag is `${TRADOCRAFT_VERSION:-<release>}`: the Compose file of a release has that release as its default. To run another release, set the variable in `.env`:
+The image tag is `${TRADOCRAFT_VERSION:-<release>}`: the Compose file of a release has that release as its default. To run another release, download that release's matching `docker-compose.yml` (container settings such as the unprivileged `web` listener port `8080` vs. older releases' port `80` must match the image) or set the variable in `.env` when switching between compatible patch releases:
 
 ```bash
 echo "TRADOCRAFT_VERSION=0.6.0" >> .env

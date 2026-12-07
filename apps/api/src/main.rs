@@ -1,17 +1,31 @@
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
 use anyhow::Context;
 use sqlx::postgres::PgPoolOptions;
 use tracing_subscriber::EnvFilter;
+use tradocraft_api::ApiGuardConfig;
 use tradocraft_core::auth::AuthConfig;
 use tradocraft_core::cors::CorsConfig;
+use tradocraft_core::environment::EnvKind;
 use tradocraft_core::identity::{IdentityProviders, IdpSettings, ProviderConfig};
+use tradocraft_core::rate_limit::parse_trusted_proxies;
 use tradocraft_core::{AppState, DocumentConfig};
 
 fn env(name: &str) -> Option<String> {
     std::env::var(name).ok().filter(|v| !v.trim().is_empty())
+}
+
+fn env_number<T: std::str::FromStr>(name: &str, default: T) -> anyhow::Result<T> {
+    match env(name) {
+        Some(v) => v
+            .trim()
+            .parse()
+            .map_err(|_| anyhow::anyhow!("{name} must be a whole number, got {v}")),
+        None => Ok(default),
+    }
 }
 
 #[tokio::main]
@@ -226,19 +240,34 @@ async fn main() -> anyhow::Result<()> {
             .persist(path)
             .context("publishing launcher address")?;
     }
-    tracing::info!("listening on http://{bound_addr} (API docs at /docs)");
+    let trusted_proxies = parse_trusted_proxies(&env("API_TRUSTED_PROXIES").unwrap_or_default())
+        .map_err(|e| anyhow::anyhow!("API_TRUSTED_PROXIES: {e}"))?;
+    let api_guard = ApiGuardConfig {
+        public_per_minute: env_number("API_PUBLIC_RATE_PER_MINUTE", 300)?,
+        auth_per_minute: env_number("API_AUTH_RATE_PER_MINUTE", 10)?,
+        trusted_proxies,
+        request_timeout: Duration::from_secs(env_number("API_REQUEST_TIMEOUT_SECONDS", 60)?),
+        enable_docs: env("API_ENABLE_DOCS").as_deref() == Some("true"),
+    };
+    if environment.kind != EnvKind::Live || api_guard.enable_docs {
+        tracing::info!("listening on http://{bound_addr} (API docs at /docs)");
+    } else {
+        tracing::info!("listening on http://{bound_addr}");
+    }
     // The VIES lookup is an outbound call: live environments only (ADR 0048, ADR 0058).
     let vies = tradocraft_core::vies::ViesConfig::for_environment(&environment);
     axum::serve(
         listener,
-        tradocraft_api::app_with_vies(
+        tradocraft_api::app_with_guard(
             state,
             environment,
             tradocraft_core::companies::BootstrapConfig::from_env(),
             &cors,
             idp_settings,
             vies,
-        ),
+            api_guard,
+        )
+        .into_make_service_with_connect_info::<SocketAddr>(),
     )
     .with_graceful_shutdown(tradocraft_core::environment::shutdown_signal())
     .await?;

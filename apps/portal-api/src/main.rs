@@ -8,6 +8,7 @@ use sqlx::postgres::PgPoolOptions;
 use tracing_subscriber::EnvFilter;
 use tradocraft_core::auth::AuthConfig;
 use tradocraft_core::cors::{origin_of, CorsConfig};
+use tradocraft_core::environment::{EnvKind, EnvironmentConfig};
 use tradocraft_core::{AppState, DocumentConfig};
 use tradocraft_portal_api::limit::IpNet;
 use tradocraft_portal_api::PortalConfig;
@@ -34,11 +35,22 @@ async fn main() -> anyhow::Result<()> {
         )
         .init();
 
+    let environment = EnvironmentConfig::from_env().map_err(|e| anyhow::anyhow!(e))?;
+
     // Its own connection string, so this server can use a database role with fewer rights than
     // the staff API; and its own small pool, so a flood here cannot take the office's connections.
-    let database_url = env("PORTAL_DATABASE_URL")
-        .or_else(|| env("DATABASE_URL"))
-        .context("PORTAL_DATABASE_URL or DATABASE_URL is required")?;
+    let database_url = match env("PORTAL_DATABASE_URL") {
+        Some(url) => url,
+        None => {
+            let url =
+                env("DATABASE_URL").context("PORTAL_DATABASE_URL or DATABASE_URL is required")?;
+            tracing::warn!(
+                "PORTAL_DATABASE_URL is not set; falling back to DATABASE_URL \
+                 (configure a least-privilege portal database role in production, ADR 0050)"
+            );
+            url
+        }
+    };
     let db = PgPoolOptions::new()
         .max_connections(env_number("PORTAL_DB_MAX_CONNECTIONS", 5)?)
         .acquire_timeout(Duration::from_secs(5))
@@ -78,7 +90,14 @@ async fn main() -> anyhow::Result<()> {
         }
     };
     match &cors {
-        CorsConfig::Any => tracing::warn!("CORS: any browser origin is answered"),
+        CorsConfig::Any if environment.kind == EnvKind::Live => anyhow::bail!(
+            "PORTAL_ALLOWED_ORIGINS=* is refused in a live environment; \
+             list the portal origin(s) explicitly"
+        ),
+        CorsConfig::Any => tracing::warn!(
+            "CORS: any browser origin is answered (PORTAL_ALLOWED_ORIGINS=*); \
+             for test and tutorial environments only"
+        ),
         // Only the staff API's development default; the portal builds its list from origins.
         CorsConfig::Loopback => tracing::info!("CORS: browser pages of this machine are answered"),
         CorsConfig::Origins(o) if o.is_empty() => anyhow::bail!(

@@ -64,7 +64,19 @@ impl From<sqlx::Error> for AppError {
                     return AppError::Validation("a referenced record does not exist".into())
                 }
                 Some("23514") => {
-                    return AppError::Validation(format!("value rejected: {}", db.message()))
+                    if let Some(constraint) = db.constraint() {
+                        tracing::warn!(
+                            constraint,
+                            detail = db.message(),
+                            "database check constraint violated"
+                        );
+                        return AppError::Validation(
+                            "a value violates a validation constraint".into(),
+                        );
+                    }
+                    // Deliberate PL/pgSQL trigger `RAISE EXCEPTION ... USING ERRCODE = '23514'`
+                    // carries no constraint name and provides user-facing business-rule guidance.
+                    return AppError::Validation(db.message().to_string());
                 }
                 _ => {}
             }
