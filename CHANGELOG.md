@@ -16,6 +16,15 @@ changes, not every commit. Items in the roadmap are linked to their ADRs in [doc
 - Calendar tab in the web app's supplier drawer: choose the weekdays on which orders are placed with a
   supplier and add or remove supplier closure periods (ADR 0105).
 
+### Changed
+- **Breaking:** the worker no longer starts with `IMAP_TLS=false`, or with `SMTP_SECURITY=none` and a
+  login, unless the mail server is on the same machine.
+- Base and database images are pinned by digest; the web image has a health check.
+
+### Fixed
+- A failed report PDF no longer returns the renderer's output to the user.
+- Incoming mail is matched to a customer by the sender's exact domain.
+
 ## [0.6.0] - 2026-12-06
 
 ### Added

@@ -68,7 +68,7 @@ async fn match_customer(
         return Ok(None);
     }
     let by_domain: Vec<CustomerMatch> = sqlx::query_as(
-        "SELECT id, language::text AS language FROM crm.customers WHERE lower(email) LIKE '%@' || $1 AND active LIMIT 2",
+        "SELECT id, language::text AS language FROM crm.customers WHERE right(lower(email), length($1) + 1) = '@' || $1 AND active LIMIT 2",
     )
     .bind(&domain)
     .fetch_all(&mut *conn)

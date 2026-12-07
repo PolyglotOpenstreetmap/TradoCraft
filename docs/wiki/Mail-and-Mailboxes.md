@@ -24,10 +24,10 @@ Prerequisites: an SMTP account. Steps:
    SMTP_PORT=587
    SMTP_USER=...
    SMTP_PASSWORD=...
-   SMTP_SECURITY=starttls     # starttls | tls | none (none only for a local test server)
+   SMTP_SECURITY=starttls     # starttls | tls | none (none with a login: only localhost)
    ```
 
-2. Optional, incoming mail from one mailbox: `IMAP_HOST`, `IMAP_PORT` (993), `IMAP_USER`, `IMAP_PASSWORD`, `IMAP_MAILBOX` (`INBOX`), `IMAP_TLS` (`false` only for a local test server). Set `HELPDESK_COMPANY_ID` if the database does not hold exactly one company.
+2. Optional, incoming mail from one mailbox: `IMAP_HOST`, `IMAP_PORT` (993), `IMAP_USER`, `IMAP_PASSWORD`, `IMAP_MAILBOX` (`INBOX`), `IMAP_TLS` (`false` only for localhost). Set `HELPDESK_COMPANY_ID` if the database does not hold exactly one company.
 3. Restart the worker.
 
 `MAIL_TRANSPORT` defaults to `files`: mail is written as `.eml` files to `MAIL_FILES_DIR` (default `outbox`) and nothing is sent. Any other value than `smtp` or `files` stops the worker.

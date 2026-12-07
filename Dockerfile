@@ -1,11 +1,11 @@
 # API image: Rust binaries (staff API, worker, customer portal server) + Typst for PDF rendering
 # + templates.
 
-FROM rust:1.100.0-trixie AS typst
+FROM rust:1.100.0-trixie@sha256:e84068000361bf3d4a5ba2b7647f62893528b1eb9f847d7a23b493f5ce8ea254 AS typst
 ARG TYPST_VERSION=0.15.1
 RUN cargo install typst-cli --locked --version ${TYPST_VERSION}
 
-FROM rust:1.100.0-trixie AS build
+FROM rust:1.100.0-trixie@sha256:e84068000361bf3d4a5ba2b7647f62893528b1eb9f847d7a23b493f5ce8ea254 AS build
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY apps apps
@@ -14,7 +14,7 @@ COPY migrations migrations
 COPY seed seed
 RUN cargo build --locked --release -p tradocraft-api -p tradocraft-worker -p tradocraft-portal-api
 
-FROM rust:1.100.0-trixie AS web-ui
+FROM rust:1.100.0-trixie@sha256:e84068000361bf3d4a5ba2b7647f62893528b1eb9f847d7a23b493f5ce8ea254 AS web-ui
 WORKDIR /src
 RUN rustup target add wasm32-unknown-unknown \
     && cargo install --locked trunk
@@ -23,7 +23,7 @@ COPY apps apps
 COPY crates crates
 RUN cd crates/web-ui && trunk build --release
 
-FROM debian:trixie-20261123-slim
+FROM debian:trixie-20261123-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --system --home /app tradocraft \

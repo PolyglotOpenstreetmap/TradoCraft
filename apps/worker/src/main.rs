@@ -33,6 +33,7 @@ use tracing_subscriber::EnvFilter;
 use tradocraft_helpdesk::graph::GraphClient;
 use tradocraft_helpdesk::imap::{poll, ImapConfig};
 use tradocraft_helpdesk::mailboxes;
+use tradocraft_helpdesk::mailboxes::check_cleartext_password;
 use tradocraft_helpdesk::mailer::{
     process_outbox_with, process_system_mail_with, Mailer, SmtpSecurity, Transports,
 };
@@ -44,21 +45,28 @@ fn env(name: &str) -> Option<String> {
 
 fn mailer(transport: &str) -> anyhow::Result<Mailer> {
     match transport {
-        "smtp" => Mailer::smtp(
-            &env("SMTP_HOST").context("SMTP_HOST is required for MAIL_TRANSPORT=smtp")?,
-            env("SMTP_PORT")
+        "smtp" => {
+            let host = env("SMTP_HOST").context("SMTP_HOST is required for MAIL_TRANSPORT=smtp")?;
+            let port = env("SMTP_PORT")
                 .map(|p| p.parse())
                 .transpose()?
-                .unwrap_or(587),
-            env("SMTP_USER"),
-            env("SMTP_PASSWORD"),
-            match env("SMTP_SECURITY").as_deref().unwrap_or("starttls") {
+                .unwrap_or(587);
+            let (user, password) = (env("SMTP_USER"), env("SMTP_PASSWORD"));
+            let security = match env("SMTP_SECURITY").as_deref().unwrap_or("starttls") {
                 "starttls" => SmtpSecurity::StartTls,
                 "tls" => SmtpSecurity::Tls,
-                "none" => SmtpSecurity::None,
+                "none" => {
+                    // A relay without a login has no password to protect.
+                    if user.is_some() && password.is_some() {
+                        check_cleartext_password("SMTP_SECURITY=none", &host)
+                            .map_err(anyhow::Error::msg)?;
+                    }
+                    SmtpSecurity::None
+                }
                 other => anyhow::bail!("unknown SMTP_SECURITY {other} (starttls, tls or none)"),
-            },
-        ),
+            };
+            Mailer::smtp(&host, port, user, password, security)
+        }
         "files" => {
             let dir = PathBuf::from(env("MAIL_FILES_DIR").unwrap_or_else(|| "outbox".into()));
             tracing::warn!(dir = %dir.display(), "MAIL_TRANSPORT=files: e-mails are written to disk, not sent");
@@ -150,19 +158,25 @@ async fn main() -> anyhow::Result<()> {
             );
             None
         }
-        Some(host) => Some(ImapConfig {
-            host,
-            port: env("IMAP_PORT")
-                .map(|p| p.parse())
-                .transpose()?
-                .unwrap_or(993),
-            user: env("IMAP_USER").context("IMAP_USER is required")?,
-            password: env("IMAP_PASSWORD").context("IMAP_PASSWORD is required")?,
-            mailbox: env("IMAP_MAILBOX").unwrap_or_else(|| "INBOX".into()),
-            tls: env("IMAP_TLS").as_deref() != Some("false"),
-            company_id: company_id(&db).await?,
-            source: None,
-        }),
+        Some(host) => {
+            let tls = env("IMAP_TLS").as_deref() != Some("false");
+            if !tls {
+                check_cleartext_password("IMAP_TLS=false", &host).map_err(anyhow::Error::msg)?;
+            }
+            Some(ImapConfig {
+                host,
+                port: env("IMAP_PORT")
+                    .map(|p| p.parse())
+                    .transpose()?
+                    .unwrap_or(993),
+                user: env("IMAP_USER").context("IMAP_USER is required")?,
+                password: env("IMAP_PASSWORD").context("IMAP_PASSWORD is required")?,
+                mailbox: env("IMAP_MAILBOX").unwrap_or_else(|| "INBOX".into()),
+                tls,
+                company_id: company_id(&db).await?,
+                source: None,
+            })
+        }
         None => {
             tracing::warn!("IMAP_HOST not set: incoming e-mail is not fetched");
             None
