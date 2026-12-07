@@ -251,6 +251,33 @@ async fn cross_module_client_id_cannot_adopt_existing_files(db: PgPool) {
     );
 
     // 6. Field job signature upload cannot adopt the ticket attachment (even with identical length).
+    // Start the job first so signature requests pass `ensure_signable` and reach the `client_id`
+    // ownership check.
+    let (s, started) = post(
+        &app,
+        ADMIN,
+        &format!("/api/v1/field/jobs/{job_id}/start"),
+        json!({}),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{started}");
+
+    let own_sig_id = Uuid::now_v7();
+    let (s, _, b) = raw(
+        &app,
+        Who::Staff(ADMIN),
+        Method::POST,
+        &format!("/api/v1/field/jobs/{job_id}/signature?signer_name=Alice&client_id={own_sig_id}"),
+        Some(("image/png", decoy_png.clone())),
+    )
+    .await;
+    assert_eq!(
+        s,
+        StatusCode::CREATED,
+        "Fresh signature upload should succeed: {}",
+        String::from_utf8_lossy(&b)
+    );
+
     let (s, _, b) = raw(
         &app,
         Who::Staff(ADMIN),
@@ -261,11 +288,15 @@ async fn cross_module_client_id_cannot_adopt_existing_files(db: PgPool) {
         Some(("image/png", decoy_png.clone())),
     )
     .await;
+    let sig_err = String::from_utf8_lossy(&b);
     assert_eq!(
         s,
         StatusCode::CONFLICT,
-        "Field job signature upload must reject cross-module client_id: {}",
-        String::from_utf8_lossy(&b)
+        "Field job signature upload must reject cross-module client_id: {sig_err}"
+    );
+    assert!(
+        sig_err.contains("belongs to another record"),
+        "Expected client_id ownership conflict, got: {sig_err}"
     );
 
     // 7. Reverse direction: a KB entry image cannot be adopted by a helpdesk ticket attachment.
