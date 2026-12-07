@@ -1,109 +1,17 @@
 //! The customer-facing server: what it serves, what it does not, and how it protects itself.
 
-use std::net::SocketAddr;
+mod common;
 
-use axum::body::Body;
-use axum::extract::ConnectInfo;
-use axum::http::{HeaderMap, Method, Request, StatusCode};
-use http_body_util::BodyExt;
+use axum::http::{Method, StatusCode};
+use common::{config, setup, Call, PORTAL_ORIGIN};
 use serde_json::{json, Value};
 use sqlx::PgPool;
-use std::path::PathBuf;
-use std::sync::Arc;
-use tower::ServiceExt;
-use tradocraft_core::auth::AuthConfig;
-use tradocraft_core::cors::CorsConfig;
-use tradocraft_core::{AppState, DocumentConfig};
 use tradocraft_portal_api::limit::IpNet;
 use tradocraft_portal_api::PortalConfig;
 
-const DEV_SEED_SQL: &str = include_str!("../../../seed/dev_seed.sql");
 const COMPANY: &str = "00000000-0000-7000-8000-000000000001";
 const JAN: &str = "jan.peeters@alpha.example";
 const SOFIE: &str = "sofie.maes@alpha.example";
-const PORTAL_ORIGIN: &str = "http://localhost:8081";
-
-async fn setup(db: PgPool, config: PortalConfig) -> axum::Router {
-    sqlx::raw_sql(DEV_SEED_SQL).execute(&db).await.unwrap();
-    tradocraft_portal_api::app(
-        AppState {
-            db,
-            auth: Arc::new(AuthConfig::Disabled),
-            documents: Arc::new(DocumentConfig {
-                typst_bin: PathBuf::from("typst"),
-                template_dir: PathBuf::from("templates"),
-            }),
-            live_events: tradocraft_core::live_events::LiveEvents::new(),
-            blobs: Arc::new(tradocraft_core::BlobStore::temp_for_tests()),
-        },
-        config,
-    )
-}
-
-fn config() -> PortalConfig {
-    PortalConfig {
-        cors: CorsConfig::Origins(vec![PORTAL_ORIGIN.into()]),
-        ..PortalConfig::default()
-    }
-}
-
-struct Call<'a> {
-    method: Method,
-    uri: &'a str,
-    /// The other end of the connection.
-    peer: &'a str,
-    headers: Vec<(&'a str, &'a str)>,
-    body: Option<Value>,
-}
-
-impl<'a> Call<'a> {
-    fn new(method: Method, uri: &'a str) -> Self {
-        Call {
-            method,
-            uri,
-            peer: "203.0.113.7",
-            headers: Vec::new(),
-            body: None,
-        }
-    }
-    fn peer(mut self, peer: &'a str) -> Self {
-        self.peer = peer;
-        self
-    }
-    fn header(mut self, name: &'a str, value: &'a str) -> Self {
-        self.headers.push((name, value));
-        self
-    }
-    fn json(mut self, body: Value) -> Self {
-        self.body = Some(body);
-        self
-    }
-    async fn send(self, app: &axum::Router) -> (StatusCode, HeaderMap, Value) {
-        let mut req = Request::builder().method(self.method).uri(self.uri);
-        for (n, v) in &self.headers {
-            req = req.header(*n, *v);
-        }
-        let body = match self.body {
-            Some(b) => {
-                req = req.header("content-type", "application/json");
-                Body::from(b.to_string())
-            }
-            None => Body::empty(),
-        };
-        let mut req = req.body(body).unwrap();
-        let peer: SocketAddr = format!("{}:40000", self.peer).parse().unwrap();
-        req.extensions_mut().insert(ConnectInfo(peer));
-        let res = app.clone().oneshot(req).await.unwrap();
-        let status = res.status();
-        let headers = res.headers().clone();
-        let bytes = res.into_body().collect().await.unwrap().to_bytes();
-        (
-            status,
-            headers,
-            serde_json::from_slice(&bytes).unwrap_or(Value::Null),
-        )
-    }
-}
 
 fn login_link(email: &str) -> Value {
     json!({ "company_id": COMPANY, "email": email })
@@ -481,58 +389,4 @@ async fn a_mailing_recipient_unsubscribes_without_signing_in(db: PgPool) {
         .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert!(!body.to_string().contains("alpha.example"), "{body}");
-}
-
-/// Log output collected in memory.
-#[derive(Clone, Default)]
-struct Captured(Arc<std::sync::Mutex<Vec<u8>>>);
-
-impl std::io::Write for Captured {
-    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-        self.0.lock().unwrap().extend_from_slice(buf);
-        Ok(buf.len())
-    }
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
-    }
-}
-
-/// The token in an unsubscribe link is a credential: request spans record the route template.
-#[sqlx::test(migrations = "../../migrations")]
-async fn request_logs_do_not_record_link_tokens(db: PgPool) {
-    let app = setup(db, config()).await;
-    let logs = Captured::default();
-    let writer = logs.clone();
-    let subscriber = tracing_subscriber::fmt()
-        .with_max_level(tracing::Level::DEBUG)
-        .with_ansi(false)
-        .with_span_events(tracing_subscriber::fmt::format::FmtSpan::NEW)
-        .with_writer(move || writer.clone())
-        .finish();
-    use tracing::instrument::WithSubscriber;
-
-    let secret = "tcu_secret-in-the-path";
-    async {
-        let (status, _, _) = Call::new(
-            Method::GET,
-            &format!("/api/v1/mailing-unsubscribe/{secret}?x={secret}"),
-        )
-        .send(&app)
-        .await;
-        assert_eq!(status, StatusCode::NOT_FOUND);
-        let (status, _, _) = Call::new(Method::GET, &format!("/api/v1/no-such-route/{secret}"))
-            .send(&app)
-            .await;
-        assert_eq!(status, StatusCode::NOT_FOUND);
-    }
-    .with_subscriber(subscriber)
-    .await;
-
-    let text = String::from_utf8(logs.0.lock().unwrap().clone()).unwrap();
-    assert!(
-        text.contains("route=/api/v1/mailing-unsubscribe/{token}") && text.contains("method=GET"),
-        "{text}"
-    );
-    assert!(text.contains("route=/api/<unmatched>"), "{text}");
-    assert!(!text.contains(secret), "{text}");
 }
