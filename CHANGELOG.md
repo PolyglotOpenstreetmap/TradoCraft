@@ -19,7 +19,7 @@ changes, not every commit. Items in the roadmap are linked to their ADRs in [doc
   MFA evidence for selected staff roles in the API and the delegated MCP service
   ([setup guide](docs/runbooks/identity-provider-setup.md#staff-multi-factor-authentication)).
 - Material requirements planning: lead times from routing operations and work-centre calendars
-  (ADR 0104), supplier order days and closures (ADR 0105; order days are edited in the Leptos supplier form, closures are API-only for now), a delivery date per quotation and order
+  (ADR 0104), supplier order days and closures (ADR 0105; order days and closures are API-only for now), a delivery date per quotation and order
   line (ADR 0107), and reschedule proposals that pull an open purchase or production order in or push
   it out, applied with a status and due-date check (ADR 0106).
 - Concurrent-edit protection (D3) on suppliers, products, contacts and opportunities, and accent-insensitive search (D5) on the remaining lists.

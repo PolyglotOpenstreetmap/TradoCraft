@@ -5,55 +5,26 @@ and open-source ERPs (helpdesk, knowledge base, field service, planning, MRP) fo
 service company. Statutory accounting stays in the accounting package ([ADR 0008](adr/0008-accounting-stays-external.md)).
 Module overview: [ARCHITECTURE.md](ARCHITECTURE.md).
 
-## Next work as of 2026-12-06 (toward v0.6.0)
+## Next work as of 2026-12-06 (after v0.6.0)
 
-v0.5.1 was released on 2026-12-01. `main` has since gained about 30 pull requests (#217 to #239);
-none is in a tagged release yet. They make up v0.6.0, listed in the changelog under *Unreleased*.
+v0.6.0 was released on 2026-12-06 (tag `v0.6.0`, release and Android workflows green). Its contents are
+in the [changelog](../CHANGELOG.md#060---2026-12-06). `main` has no unreleased changes yet.
 
-**Merged since v0.5.1**
-- Platform: the Rust workspace moved to edition 2024 (#217). Staff multi-factor authentication
-  enforced through the identity provider, per role (D9, #227, [setup guide](runbooks/identity-provider-setup.md#staff-multi-factor-authentication)).
-- Helpdesk: incoming-call page for phone systems with return-to-after-login (#219); SLA notices from
-  templates (A6b, #226); incoming mail refreshes open tickets live (A8, #231); bundle badge and
-  filter, localized bundle replies, closing selected children from the parent and automation rules
-  on ticket links (A9, #233, #235, #237, #238); board filters for team, tag and SLA (U1, #239);
-  ticket report source (#222).
-- Data import (D10): contacts and suppliers (#220); stock opening balances, untracked, lot- and
-  serial-tracked (#223 to #225); open sales orders, open quotations and open Helpdesk tickets at
-  cutover (#228 to #230). Parquet stays deferred until an integration needs it.
-- Reports: product and current-stock sources (#221).
-- MRP (C2): routing and work-centre calendars in lead times, supplier order days and closures,
-  per-line delivery dates on quotations and orders (#234, [ADR 0104](adr/0104-mrp-routing-lead-times.md),
-  [0105](adr/0105-mrp-supplier-calendars.md), [0107](adr/0107-sales-order-line-delivery-dates.md));
-  reschedule proposals that pull open orders in or push them out (#236, [ADR 0106](adr/0106-mrp-reschedule-proposals.md)).
-- P2 site baseline: upgrade and linked-quotation regression tests (#232).
-- Dependency bumps (PostgreSQL 19.0 in the compose file, `calamine` 0.39, `rust_xlsxwriter` 0.105 and others).
+**Partly delivered in v0.6.0**
+- ADR 0105 and 0107: supplier order days and closures have API endpoints but no screen in
+  either client (the Leptos supplier form sends no order days). Line delivery dates are edited in the
+  Leptos quotation and order pages; the Flutter app has none of these three.
+- [ADR 0108](adr/0108-mrp-net-change-and-worker-schedule.md) and
+  [0109](adr/0109-mrp-demand-forecasts.md) are not implemented and stay Proposed.
+- Development compose file moved to PostgreSQL 19.0; the packaged release Compose file stays on 16.
 
-**Also merged**
-- D3 concurrent-edit protection on suppliers, products, contacts and opportunities, and D5
-  accent-insensitive search on the remaining lists (#240, migration `20270314000004`).
+**Still open from the first releases**
+- A run of the main release workflow on a fork tag.
+- Real-app runs of price-list save and share, and a Windows run.
+- Verify the signed Android AAB as described in [SIGNING.md](../app/android/SIGNING.md#4-verify-that-a-build-is-not-debug-signed).
 
-**Before tagging v0.6.0** (see [RELEASING.md](RELEASING.md))
-1. Decide whether the PostgreSQL 19.0 bump of the development compose file stays in;
-   the packaged release Compose file still pins PostgreSQL 16, so the release is not affected.
-2. Review the new migrations (`20270312000003` to `20270314000004`) on
-   a copy of a database that already has companies.
-3. [ADR 0104](adr/0104-mrp-routing-lead-times.md) to [0107](adr/0107-sales-order-line-delivery-dates.md)
-   are now Accepted. [ADR 0108](adr/0108-mrp-net-change-and-worker-schedule.md)
-   and [0109](adr/0109-mrp-demand-forecasts.md) are not implemented and stay Proposed.
-4. Run the verification block from "Per-item checklist" on `main`, including the Flutter suite and the
-   Leptos Playwright specs. Checked in the code on 2026-12-06: supplier order days are edited in the Leptos
-   supplier form and line delivery dates in the Leptos quotation and order pages; supplier closures have
-   API endpoints but no screen in either client, and the Flutter app has none of these three. The MRP
-   database tests use order days only as fixtures. Treat ADR 0105 and 0107 as partly delivered.
-5. Version bump, client regeneration and changelog dating are in the release pull request #248, stacked on this one.
-6. Android signing is set up (2026-12-06): the owner created the release keystore and the four `ANDROID_*`
-   secrets, and `android-release.yml` built a signed AAB and APK on `release/v0.6.0`. Its check confirmed the
-   APK is not debug-signed; verify the AAB separately as described in [SIGNING.md](../app/android/SIGNING.md#4-verify-that-a-build-is-not-debug-signed).
-   Still open from the first release: a run of the main release workflow on a
-   fork tag, and the real-app runs of price-list save and share and a Windows run.
-
-**Candidates after v0.6.0**
+**Candidates for v0.7.0**
+- Supplier closure screen and the MRP supplier and delivery-date fields in the Flutter app.
 - MRP: net-change runs and a worker job ([ADR 0108](adr/0108-mrp-net-change-and-worker-schedule.md)),
   demand forecasts ([ADR 0109](adr/0109-mrp-demand-forecasts.md)).
 - U1: the ticket record screen on the generic form view, a one2many line editor beyond invoices,
