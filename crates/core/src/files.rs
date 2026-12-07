@@ -508,6 +508,13 @@ async fn store(
         )));
     }
     let content_type = sniff(bytes).ok_or_else(|| AppError::Validation(refusal.into()))?;
+    // Avoid writing and syncing a duplicate blob on sequential idempotent retries; concurrent
+    // races and cross-company collisions are still handled atomically by `record_staged_media`.
+    if let Some(client_id) = id
+        && let Some(existing) = get_info(conn, company_id, client_id).await?
+    {
+        return Ok((existing, false));
+    }
     let storage_key = blobs.put(bytes).await?;
     record_staged_media(
         conn,
