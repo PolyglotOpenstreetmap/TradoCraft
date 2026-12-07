@@ -105,10 +105,15 @@ async fn main() -> anyhow::Result<()> {
 
     // Plain-http and internal identity provider URLs are for local development and tests only.
     let allow_insecure_idp = env("ALLOW_INSECURE_IDP_URLS").as_deref() == Some("true");
-    if allow_insecure_idp && auth_mode != "dev" && !addr.ip().is_loopback() {
-        anyhow::bail!(
-            "ALLOW_INSECURE_IDP_URLS=true is only honoured with AUTH_MODE=dev or a loopback BIND_ADDR"
-        );
+    if let Some(warning) = tradocraft_core::identity::insecure_idp_urls_startup(
+        allow_insecure_idp,
+        &auth_mode,
+        addr,
+        environment.kind,
+    )
+    .map_err(|e| anyhow::anyhow!(e))?
+    {
+        tracing::warn!("{warning}");
     }
     let mfa = tradocraft_core::auth::MfaPolicy::from_env()?;
     let idp_settings = IdpSettings {
