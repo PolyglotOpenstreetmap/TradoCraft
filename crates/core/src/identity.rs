@@ -465,14 +465,64 @@ pub struct KeyInfo {
     pub alg: Option<String>,
 }
 
+/// A parsed JWKS signing key together with any algorithm declared on the JWK itself.
+#[derive(Clone)]
+pub struct SigningKey {
+    /// Key material usable for JWT signature verification.
+    pub key: DecodingKey,
+    /// Algorithm declared by the JWK's `alg` member, if present.
+    pub alg: Option<Algorithm>,
+}
+
+impl SigningKey {
+    /// Whether this JWK may verify a token carrying `expected_alg` in its header.
+    pub fn matches_alg(&self, expected_alg: Algorithm) -> bool {
+        self.alg.is_none_or(|a| a == expected_alg)
+    }
+}
+
+/// Parses a single JWKS entry into a usable signing key.
+///
+/// Rejects keys with a non-signature `use` (e.g. `enc`), `key_ops` that exclude `verify`, or a
+/// declared `alg` that is not an accepted asymmetric signing algorithm. Keys that omit `use` or
+/// `alg` (common with Entra ID) remain accepted.
+fn parse_signing_jwk(k: &Value) -> Option<(String, SigningKey)> {
+    use jsonwebtoken::jwk::{Jwk, KeyOperations, PublicKeyUse};
+    use std::str::FromStr;
+
+    let kid = k.get("kid").and_then(Value::as_str)?.to_string();
+    let alg = match k.get("alg") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(s)) => {
+            let parsed = Algorithm::from_str(s).ok()?;
+            algorithm_name(parsed)?;
+            Some(parsed)
+        }
+        Some(_) => return None,
+    };
+    let jwk = serde_json::from_value::<Jwk>(k.clone()).ok()?;
+    if let Some(use_) = &jwk.common.public_key_use
+        && *use_ != PublicKeyUse::Signature
+    {
+        return None;
+    }
+    if let Some(ops) = &jwk.common.key_operations
+        && !ops.contains(&KeyOperations::Verify)
+    {
+        return None;
+    }
+    let key = DecodingKey::from_jwk(&jwk).ok()?;
+    Some((kid, SigningKey { key, alg }))
+}
+
 /// What a fetch of a provider's discovery document and keys produced.
 pub struct Fetched {
     /// Whether the discovery issuer equals the configured issuer.
     pub issuer_match: bool,
     /// The issuer the discovery document claims.
     pub discovery_issuer: String,
-    /// Usable keys by key id.
-    pub keys: HashMap<String, DecodingKey>,
+    /// Usable signing keys by key id.
+    pub keys: HashMap<String, SigningKey>,
     /// Every key of the JWKS.
     pub key_infos: Vec<KeyInfo>,
     /// `claims_supported` of the discovery document, if advertised.
@@ -549,12 +599,8 @@ async fn fetch_provider_inner(settings: &IdpSettings, issuer: &str) -> Result<Fe
                 .to_string(),
             alg: k.get("alg").and_then(Value::as_str).map(str::to_string),
         });
-        if let (Some(kid), Ok(jwk)) = (
-            kid,
-            serde_json::from_value::<jsonwebtoken::jwk::Jwk>(k.clone()),
-        ) && let Ok(key) = DecodingKey::from_jwk(&jwk)
-        {
-            fetched.keys.insert(kid, key);
+        if let Some((kid, signing_key)) = parse_signing_jwk(k) {
+            fetched.keys.insert(kid, signing_key);
         }
     }
     Ok(fetched)
@@ -761,14 +807,17 @@ pub fn now_secs() -> i64 {
 
 #[derive(Default)]
 struct KeyCache {
-    keys: HashMap<String, DecodingKey>,
+    keys: HashMap<String, SigningKey>,
     fetched_at: Option<Instant>,
     last_attempt: Option<Instant>,
 }
 
 struct Runtime {
     cfg: Arc<ProviderConfig>,
-    cache: tokio::sync::Mutex<KeyCache>,
+    /// Fast read-mostly cache; never held across network I/O so cached keys stay non-blocking.
+    cache: RwLock<KeyCache>,
+    /// Serialises outbound discovery/JWKS refreshes for this provider.
+    refresh_lock: tokio::sync::Mutex<()>,
 }
 
 /// A verified token and the provider that vouched for it.
@@ -837,6 +886,7 @@ impl IdentityProviders {
                         Arc::new(Runtime {
                             cfg: Arc::new(cfg),
                             cache: Default::default(),
+                            refresh_lock: tokio::sync::Mutex::new(()),
                         })
                     })
             })
@@ -855,19 +905,61 @@ impl IdentityProviders {
         Ok(())
     }
 
-    async fn key_for(&self, rt: &Runtime, kid: &str) -> Result<Option<DecodingKey>, AppError> {
-        let mut c = rt.cache.lock().await;
+    async fn key_for(
+        &self,
+        rt: &Runtime,
+        kid: &str,
+        expected_alg: Algorithm,
+    ) -> Result<Option<DecodingKey>, AppError> {
         let now = Instant::now();
-        let expired = c
-            .fetched_at
-            .is_none_or(|t| now.duration_since(t) >= self.settings.jwks_ttl);
-        let unknown = !c.keys.contains_key(kid);
-        let may = c
-            .last_attempt
-            .is_none_or(|t| now.duration_since(t) >= self.settings.refresh_throttle);
-        if (expired || unknown) && may {
-            c.last_attempt = Some(now);
-            match fetch_provider(&self.settings, &rt.cfg.issuer).await {
+        {
+            let c = rt.cache.read().unwrap_or_else(|e| e.into_inner());
+            let fresh = c
+                .fetched_at
+                .is_some_and(|t| now.duration_since(t) < self.settings.jwks_ttl);
+            if fresh {
+                if let Some(entry) = c.keys.get(kid) {
+                    return Ok(entry.matches_alg(expected_alg).then(|| entry.key.clone()));
+                }
+                let may_refresh = c
+                    .last_attempt
+                    .is_none_or(|t| now.duration_since(t) >= self.settings.refresh_throttle);
+                if !may_refresh {
+                    return Ok(None);
+                }
+            }
+        }
+
+        let _refresh = rt.refresh_lock.lock().await;
+        let now = Instant::now();
+        let should_fetch = {
+            let mut c = rt.cache.write().unwrap_or_else(|e| e.into_inner());
+            let expired = c
+                .fetched_at
+                .is_none_or(|t| now.duration_since(t) >= self.settings.jwks_ttl);
+            let unknown = !c.keys.contains_key(kid);
+            let may = c
+                .last_attempt
+                .is_none_or(|t| now.duration_since(t) >= self.settings.refresh_throttle);
+            if (expired || unknown) && may {
+                c.last_attempt = Some(now);
+                true
+            } else {
+                return Ok(c
+                    .keys
+                    .get(kid)
+                    .filter(|e| e.matches_alg(expected_alg))
+                    .map(|e| e.key.clone()));
+            }
+        };
+
+        if should_fetch {
+            let result = fetch_provider(&self.settings, &rt.cfg.issuer).await;
+            let mut c = rt.cache.write().unwrap_or_else(|e| e.into_inner());
+            let expired = c
+                .fetched_at
+                .is_none_or(|t| Instant::now().duration_since(t) >= self.settings.jwks_ttl);
+            match result {
                 Ok(f) if f.issuer_match => {
                     c.keys = f.keys;
                     c.fetched_at = Some(Instant::now());
@@ -887,8 +979,13 @@ impl IdentityProviders {
                     }
                 }
             }
+            return Ok(c
+                .keys
+                .get(kid)
+                .filter(|e| e.matches_alg(expected_alg))
+                .map(|e| e.key.clone()));
         }
-        Ok(c.keys.get(kid).cloned())
+        Ok(None)
     }
 
     /// Verifies an access token: picks the provider by the unverified `iss`, requires an
@@ -907,7 +1004,7 @@ impl IdentityProviders {
         let (alg, kid) = accepted_algorithm(&rt.cfg, token).ok_or(AppError::Unauthorized)?;
         let kid = kid.ok_or(AppError::Unauthorized)?;
         let key = self
-            .key_for(&rt, &kid)
+            .key_for(&rt, &kid, alg)
             .await?
             .ok_or(AppError::Unauthorized)?;
         let check = check_token(&rt.cfg, &key, alg, token, now_secs());
@@ -1157,5 +1254,123 @@ mod tests {
                 .expect("expected startup warning");
             assert!(warn.contains("ALLOW_INSECURE_IDP_URLS=true"), "{warn}");
         }
+    }
+
+    /// Valid RFC 7517 P-256 public JWK coordinates for unit tests.
+    fn sample_ec_jwk(extra: Value) -> Value {
+        let mut base = serde_json::json!({
+            "kty": "EC",
+            "crv": "P-256",
+            "kid": "k1",
+            "x": "f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU",
+            "y": "x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0"
+        });
+        if let (Some(dst), Some(src)) = (base.as_object_mut(), extra.as_object()) {
+            for (k, v) in src {
+                dst.insert(k.clone(), v.clone());
+            }
+        }
+        base
+    }
+
+    #[test]
+    fn jwk_filtering_skips_non_sig_and_enforces_declared_alg() {
+        // use: "enc" is skipped.
+        assert!(parse_signing_jwk(&sample_ec_jwk(serde_json::json!({ "use": "enc" }))).is_none());
+
+        // key_ops without "verify" (including empty array) is skipped; key_ops with "verify" is accepted.
+        assert!(parse_signing_jwk(&sample_ec_jwk(serde_json::json!({ "key_ops": [] }))).is_none());
+        assert!(parse_signing_jwk(&sample_ec_jwk(
+            serde_json::json!({ "key_ops": ["encrypt"] })
+        ))
+        .is_none());
+        assert!(
+            parse_signing_jwk(&sample_ec_jwk(serde_json::json!({ "key_ops": ["verify"] })))
+                .is_some()
+        );
+
+        // Disallowed or encryption alg on JWK is skipped.
+        assert!(parse_signing_jwk(&sample_ec_jwk(serde_json::json!({ "alg": "HS256" }))).is_none());
+        assert!(
+            parse_signing_jwk(&sample_ec_jwk(serde_json::json!({ "alg": "RSA-OAEP" }))).is_none()
+        );
+
+        // Declared signing alg is enforced on matches_alg.
+        let (kid, sk) = parse_signing_jwk(&sample_ec_jwk(
+            serde_json::json!({ "use": "sig", "alg": "ES256" }),
+        ))
+        .expect("sig ES256 JWK must parse");
+        assert_eq!(kid, "k1");
+        assert_eq!(sk.alg, Some(Algorithm::ES256));
+        assert!(sk.matches_alg(Algorithm::ES256));
+        assert!(!sk.matches_alg(Algorithm::ES384));
+
+        // Omitted use and alg (Entra ID style) remain accepted for any allowed algorithm.
+        let (_, sk_any) =
+            parse_signing_jwk(&sample_ec_jwk(serde_json::json!({}))).expect("bare JWK must parse");
+        assert_eq!(sk_any.alg, None);
+        assert!(sk_any.matches_alg(Algorithm::ES256));
+        assert!(sk_any.matches_alg(Algorithm::RS256));
+    }
+
+    #[tokio::test]
+    async fn cached_key_is_not_blocked_by_stalled_unknown_kid_refresh() {
+        let (issuer, hits) = stalled_idp().await;
+        let s = IdpSettings {
+            allow_insecure_urls: true,
+            fetch_timeout: Duration::from_secs(2),
+            jwks_ttl: Duration::from_secs(60),
+            refresh_throttle: Duration::from_millis(50),
+            ..IdpSettings::default()
+        };
+        let reg = Arc::new(IdentityProviders::new(
+            s,
+            Some(ProviderConfig::from_env(&issuer, "aud")),
+        ));
+        let rt = reg
+            .runtimes
+            .read()
+            .unwrap()
+            .first()
+            .cloned()
+            .expect("env runtime");
+        let (_, signing_key) = parse_signing_jwk(&sample_ec_jwk(
+            serde_json::json!({ "use": "sig", "alg": "ES256" }),
+        ))
+        .unwrap();
+        {
+            let mut c = rt.cache.write().unwrap();
+            c.keys.insert("k1".into(), signing_key);
+            c.fetched_at = Some(Instant::now());
+        }
+
+        // Kick off a slow refresh via an unknown kid.
+        let reg_bg = reg.clone();
+        let rt_bg = rt.clone();
+        let bg =
+            tokio::spawn(async move { reg_bg.key_for(&rt_bg, "unknown", Algorithm::ES256).await });
+
+        // Wait briefly until the stalled IdP has actually accepted the refresh connection.
+        let deadline = Instant::now() + Duration::from_millis(500);
+        while hits.load(std::sync::atomic::Ordering::SeqCst) == 0 && Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), 1);
+
+        // Cached valid kid must resolve immediately without waiting on the 2s refresh.
+        let started = Instant::now();
+        let found = reg.key_for(&rt, "k1", Algorithm::ES256).await.unwrap();
+        assert!(found.is_some());
+        assert!(
+            started.elapsed() < Duration::from_millis(200),
+            "cached key read blocked for {:?}",
+            started.elapsed()
+        );
+
+        // Algorithm mismatch against the cached key is rejected immediately.
+        let wrong_alg = reg.key_for(&rt, "k1", Algorithm::ES384).await.unwrap();
+        assert!(wrong_alg.is_none());
+
+        bg.abort();
     }
 }

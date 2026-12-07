@@ -761,9 +761,14 @@ async fn test_provider(
             }
             Some((_, None)) => t.reason = Some("the token has no kid".into()),
             Some((alg, Some(kid))) => match fetched.keys.get(&kid) {
-                None => t.reason = Some(format!("the provider publishes no key {kid:?}")),
-                Some(key) => {
-                    let c = check_token(&cfg, key, alg, token, now_secs());
+                None => t.reason = Some(format!("the provider publishes no signing key {kid:?}")),
+                Some(signing_key) if !signing_key.matches_alg(alg) => {
+                    t.reason = Some(format!(
+                        "key {kid:?} is restricted to a different algorithm"
+                    ));
+                }
+                Some(signing_key) => {
+                    let c = check_token(&cfg, &signing_key.key, alg, token, now_secs());
                     t.valid = c.is_valid();
                     t.signature_ok = c.signature_ok;
                     t.issuer_ok = c.issuer_ok;
