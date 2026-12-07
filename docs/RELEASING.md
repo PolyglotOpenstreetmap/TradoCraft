@@ -127,5 +127,9 @@ is first started. The checksum signature above is the integrity check. The Andro
 owned and held by the repository owner (see `app/android/SIGNING.md`); no production key is stored in the
 repository or in the workflows.
 
-Not yet verified in practice: the signing steps have not run on a real tag. Run a first release as a
-dry run on a test tag in a fork, or check the workflow log of the first tag, before relying on them.
+Checked on 2026-12-07 with cosign 2.5.2: the commands above verified `SHA256SUMS` and both images of the
+published v0.6.0 release, and of a test tag in a fork (with the fork's owner as `OWNER`).
+
+To rehearse a release, push a `vX.Y.Z` tag that is not a real version (for example `v0.0.1`) to a fork.
+The fork publishes public images and a release, and the signatures go into the public Rekor log. The
+Android workflow also starts on the tag and fails unless the fork has its own signing secrets.

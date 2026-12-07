@@ -11,9 +11,16 @@ v0.6.0 was released on 2026-12-06. Its contents are in the [changelog](../CHANGE
 Pull requests #254 to #268 have merged since and are not in a tagged release.
 
 **Before the next release**
-- Start the whole release stack with images built from `main`. The web image changed in #268 and has not
-  been run in the stack, because the published 0.6.0 web image listens on the old port.
 - A restore with the Docker Compose commands of the backup runbook has not been tried on PostgreSQL 19.
+
+**Release rehearsal, 2026-12-07**
+- The release workflow ran on a test tag in a fork, on `main` at `2db8eea9`. It built both images, the
+  Windows app and the Windows demo, and the packaged Compose stack passed the smoke test on an empty
+  database. The checksums and the signatures of `SHA256SUMS` and both images verified. The signatures of
+  the published v0.6.0 release verified too.
+- The demo ZIP of that test release was then downloaded and run on a real Windows PC without problems.
+- Not covered: an upgrade of existing data, and the demo's setup EXE. The Android workflow
+  stopped at its signing check, because the fork has no signing secrets.
 
 **Merged since v0.6.0**
 - Supplier order days and closures on a Calendar tab in the web app (ADR 0105, #258).
@@ -31,8 +38,7 @@ Pull requests #254 to #268 have merged since and are not in a tagged release.
   [0109](adr/0109-mrp-demand-forecasts.md) are not implemented and stay Proposed.
 
 **Still open from the first releases**
-- A run of the main release workflow on a fork tag.
-- Real-app runs of price-list save and share, and a Windows run.
+- Real-app runs of price-list save, open and share.
 - Verify the signed Android AAB as described in [SIGNING.md](../app/android/SIGNING.md#4-verify-that-a-build-is-not-debug-signed).
 
 **Candidates for v0.7.0**
@@ -77,8 +83,8 @@ this release gate.
   `/health`, `/app/` and its wasm asset, tutorial environment, dev `/me`, Typst, writable files and outbox
   directories, non-root user, `HEALTHCHECK` healthy). That build used a copy of the `Dockerfile` that fetches apt
   and the trunk `wasm-bindgen` download over HTTPS with the sandbox CA, because the sandbox proxy refuses plain
-  HTTP. Not covered: the packaged release `docker-compose.yml` (nginx on 8088, portal on 8090, worker), which
-  needs the published images; rehearse it with the release workflow on a fork tag (see Release mechanics below).
+  HTTP. The packaged release `docker-compose.yml` (nginx on 8088, portal on 8090, worker) was not covered by that
+  build; the release rehearsal of 2026-12-07 smoke-tested it (see the top of this file).
 
 The existing [Leptos Helpdesk](../crates/web-ui/src/pages/helpdesk.rs) and
 [Flutter To-do](../app/lib/features/todo/todo_page.dart) are the starting points. See also the
@@ -183,8 +189,8 @@ roadmap, against the current code.
   `.env*` in `.dockerignore`, a Docker `HEALTHCHECK` on `/health`, pinned base image tags (they exist on Docker Hub; not
   digests), no default database password (`POSTGRES_PASSWORD` is required, a breaking deployment change), a
   versioning policy and release procedure ([RELEASING.md](RELEASING.md), `scripts/bump-version.sh`), a CHANGELOG, cosign
-  keyless signing of the images and of `SHA256SUMS`, and an accurate README status line. **Not run:** the image build,
-  the `HEALTHCHECK` in a container, the cosign steps and the release workflow; try them on a test tag in a fork first.
+  keyless signing of the images and of `SHA256SUMS`, and an accurate README status line. The image build, the
+  health checks, the cosign steps and the release workflow ran on a test tag in a fork on 2026-12-07.
   **Owner action, done 2026-12-06:** the Android release keystore and the four `ANDROID_*` secrets exist; the
   production keys are never created or held by the tooling. Keep the keystore and its passwords backed up.
 - P2 (site baseline) was **deferred from the first release.** The feature uses the existing Customers,
@@ -195,8 +201,8 @@ roadmap, against the current code.
     state busy) correctly, now pinned as tests. A quotation PDF with 18 long lines and a price-list PDF in nl, fr and
     en were rendered through the API with Typst 0.15.1; layout is fine. File names in the price-list export are
     sanitised for Windows (reserved names, byte limits, collisions), with tests.
-  - Open: price-list save, open and share in the Flutter app; a real Windows run (only the `windows-demo.yml` job
-    covers it).
+  - Done (2026-12-07): the Windows demo ZIP ran on a real Windows PC.
+  - Open: price-list save, open and share in the Flutter app.
   - Done on the merged code (2026-11-26): `cargo test --workspace` (1,709 tests, none failing), `cargo clippy --workspace --all-targets -D warnings`, `cargo fmt --check`, the OpenAPI document, the API-client contract and the wasm32 check; the Flutter suite (1,703 tests). One earlier full Flutter run had a single timing-dependent failure in `configurator_test` under load; it passes alone and on rerun.
 - Translations: the nl, de, fr and es strings of price lists and site baseline were reviewed and 23 fixed
   ([translation-review-2026-11.md](translation-review-2026-11.md)). A native speaker should confirm the open questions in that file.

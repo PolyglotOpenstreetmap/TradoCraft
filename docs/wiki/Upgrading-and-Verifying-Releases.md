@@ -39,7 +39,7 @@ sha256sum --check --ignore-missing SHA256SUMS    # on Windows: Get-FileHash -Alg
 
 Both `cosign` commands must succeed and print a verified result, and `sha256sum` must say `OK` for every file you downloaded. The repository owner in the identity is written as in the GitHub URL (`TradoCraft`); the image path in the registry is lower case.
 
-Notes from the release document: Windows binaries are not Authenticode-signed, so SmartScreen may warn when the demo or the app starts; the checksum signature is the integrity check. Not yet verified in practice: the signing steps had not run on a real tag when the document was written. Check them on your first release and tell the project if a command fails.
+Notes from the release document: Windows binaries are not Authenticode-signed, so SmartScreen may warn when the demo or the app starts; the checksum signature is the integrity check. The commands above verified the v0.6.0 release with cosign 2.5.2. Tell the project if one of them fails.
 
 ## Upgrade procedure
 
