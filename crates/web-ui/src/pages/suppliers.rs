@@ -39,6 +39,8 @@ const WEEKDAY_LABELS: [&str; 7] = [
 struct SupplierTab {
     instance_id: u64,
     edit_generation: u64,
+    /// `edit_generation` at the last edit of anything but the order days.
+    details_edit_generation: u64,
     /// The only unsaved edit is the order-day selection, so saving the order days leaves the tab clean.
     only_order_days_dirty: bool,
     tab_id: String,
@@ -100,6 +102,7 @@ impl SupplierTab {
         Self {
             instance_id,
             edit_generation: 0,
+            details_edit_generation: 0,
             only_order_days_dirty: false,
             tab_id: "new".to_string(),
             supplier_id: None,
@@ -165,6 +168,7 @@ impl SupplierTab {
         Self {
             instance_id,
             edit_generation: 0,
+            details_edit_generation: 0,
             only_order_days_dirty: false,
             tab_id: format!("edit:{}", s.id),
             supplier_id: Some(s.id),
@@ -225,6 +229,13 @@ impl SupplierTab {
         self.dirty = true;
         self.only_order_days_dirty = false;
         self.edit_generation += 1;
+        self.details_edit_generation = self.edit_generation;
+    }
+
+    /// After a details save submitted at `submitted_generation` that left later edits unsaved:
+    /// notes whether those are order days only.
+    fn reclassify_after_details_save(&mut self, submitted_generation: u64) {
+        self.only_order_days_dirty = self.details_edit_generation <= submitted_generation;
     }
 
     /// Takes the answer to an order-day save submitted at `submitted_generation`. A selection
@@ -301,7 +312,9 @@ impl SupplierTab {
             self.order_weekdays.sort_unstable();
         }
         let only_days = !self.dirty || self.only_order_days_dirty;
+        let details_generation = self.details_edit_generation;
         self.mark_dirty();
+        self.details_edit_generation = details_generation;
         self.only_order_days_dirty = only_days;
         self.calendar_notice = None;
     }
@@ -1041,6 +1054,7 @@ pub fn SuppliersPage() -> impl IntoView {
                                                         &saved,
                                                         Some("Saved".to_string()),
                                                     );
+                                                    tab.reclassify_after_details_save(snapshot_edit_gen);
                                                 }
                                                 updated_matching_tab = true;
                                             }
@@ -2251,6 +2265,14 @@ mod tests {
         assert!(tab.dirty);
         assert_eq!(tab.version, Some(7));
 
+        tab.apply_order_days_saved(&saved, tab.edit_generation);
+        assert!(!tab.dirty);
+
+        // Days changed while a details save was pending are all that is left to save.
+        tab.mark_dirty();
+        let details_submitted = tab.edit_generation;
+        tab.set_order_weekday(5, true);
+        tab.reclassify_after_details_save(details_submitted);
         tab.apply_order_days_saved(&saved, tab.edit_generation);
         assert!(!tab.dirty);
 
