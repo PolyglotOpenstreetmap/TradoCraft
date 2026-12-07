@@ -39,6 +39,8 @@ const WEEKDAY_LABELS: [&str; 7] = [
 struct SupplierTab {
     instance_id: u64,
     edit_generation: u64,
+    /// The only unsaved edit is the order-day selection, so saving the order days leaves the tab clean.
+    only_order_days_dirty: bool,
     tab_id: String,
     supplier_id: Option<Uuid>,
     version: Option<i64>,
@@ -98,6 +100,7 @@ impl SupplierTab {
         Self {
             instance_id,
             edit_generation: 0,
+            only_order_days_dirty: false,
             tab_id: "new".to_string(),
             supplier_id: None,
             version: None,
@@ -162,6 +165,7 @@ impl SupplierTab {
         Self {
             instance_id,
             edit_generation: 0,
+            only_order_days_dirty: false,
             tab_id: format!("edit:{}", s.id),
             supplier_id: Some(s.id),
             version: Some(s.version),
@@ -219,7 +223,22 @@ impl SupplierTab {
 
     fn mark_dirty(&mut self) {
         self.dirty = true;
+        self.only_order_days_dirty = false;
         self.edit_generation += 1;
+    }
+
+    /// Takes the answer to an order-day save submitted at `submitted_generation`. A selection
+    /// changed since then is kept as an unsaved edit.
+    fn apply_order_days_saved(&mut self, saved: &Supplier, submitted_generation: u64) {
+        self.version = Some(saved.version);
+        if self.edit_generation != submitted_generation {
+            return;
+        }
+        self.order_weekdays = saved.order_weekdays.clone();
+        if self.only_order_days_dirty {
+            self.dirty = false;
+            self.only_order_days_dirty = false;
+        }
     }
 
     fn apply_saved(&mut self, saved: &Supplier, notice: Option<String>) {
@@ -281,6 +300,9 @@ impl SupplierTab {
             self.order_weekdays.push(day);
             self.order_weekdays.sort_unstable();
         }
+        let only_days = !self.dirty || self.only_order_days_dirty;
+        self.mark_dirty();
+        self.only_order_days_dirty = only_days;
         self.calendar_notice = None;
     }
 
@@ -681,6 +703,8 @@ pub fn SuppliersPage() -> impl IntoView {
                             tab.closures_error = None;
                         }
                         Err(err) => {
+                            // Let the next visit to the Calendar tab try again.
+                            tab.closures_loaded = false;
                             tab.closures_error = Some(err.user_message());
                         }
                     }
@@ -1085,8 +1109,7 @@ pub fn SuppliersPage() -> impl IntoView {
                                     t.calendar_saving = false;
                                     match res {
                                         Ok(saved) => {
-                                            t.version = Some(saved.version);
-                                            t.order_weekdays = saved.order_weekdays.clone();
+                                            t.apply_order_days_saved(&saved, snapshot.edit_generation);
                                             t.calendar_notice = Some("Order days saved.".to_string());
                                         }
                                         Err(err) => {
@@ -1140,9 +1163,15 @@ pub fn SuppliersPage() -> impl IntoView {
                                     t.closures_busy = false;
                                     match res {
                                         Ok(_) => {
-                                            t.closure_from.clear();
-                                            t.closure_to.clear();
-                                            t.closure_reason.clear();
+                                            // Keep a next closure typed while this one was saving.
+                                            if t.closure_from == snapshot.closure_from
+                                                && t.closure_to == snapshot.closure_to
+                                                && t.closure_reason == snapshot.closure_reason
+                                            {
+                                                t.closure_from.clear();
+                                                t.closure_to.clear();
+                                                t.closure_reason.clear();
+                                            }
                                             t.calendar_notice = Some("Closure added.".to_string());
                                         }
                                         Err(err) => {
@@ -2199,6 +2228,37 @@ mod tests {
         tab.version = Some(3);
         tab.order_weekdays = days.to_vec();
         tab
+    }
+
+    #[test]
+    fn order_day_edits_count_as_unsaved_until_saved() {
+        let mut tab = SupplierTab::new_draft(1);
+        tab.set_order_weekday(2, true);
+        assert!(tab.dirty);
+        let submitted = tab.edit_generation;
+        let saved: Supplier = serde_json::from_value(serde_json::json!({
+            "id": Uuid::nil(), "company_id": Uuid::nil(), "code": "S1", "name": "Supplier", "country": "BE", "currency": "EUR",
+            "email": "", "phone": "", "contact_person": "", "payment_terms_days": 30, "tax_id": "",
+            "active": true, "notes": "", "order_weekdays": [2], "version": 7,
+            "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z"
+        }))
+        .unwrap();
+
+        // A day picked while the save was pending stays selected and unsaved.
+        tab.set_order_weekday(4, true);
+        tab.apply_order_days_saved(&saved, submitted);
+        assert_eq!(tab.order_weekdays, vec![2, 4]);
+        assert!(tab.dirty);
+        assert_eq!(tab.version, Some(7));
+
+        tab.apply_order_days_saved(&saved, tab.edit_generation);
+        assert!(!tab.dirty);
+
+        // An unsaved details edit keeps the tab dirty.
+        tab.mark_dirty();
+        tab.set_order_weekday(2, true);
+        tab.apply_order_days_saved(&saved, tab.edit_generation);
+        assert!(tab.dirty);
     }
 
     #[test]
