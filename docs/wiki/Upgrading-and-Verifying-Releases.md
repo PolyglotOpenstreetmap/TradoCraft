@@ -8,7 +8,7 @@ TradoCraft uses semantic versioning: a release is the git tag `vX.Y.Z`. One vers
 
 - Before 1.0.0 a **minor** release (0.x.0) may contain breaking changes to the HTTP API, the database schema, configuration variables and the deployment files. They are marked **Breaking** in the changelog, with manual steps where needed.
 - A **patch** release (0.x.y) contains only backwards-compatible bug and security fixes. It adds no features, changes no configuration and needs no migration that cannot run unattended.
-- Images are tagged `X.Y.Z` and `X.Y`. Pin `0.6` (for example `tradocraft-backend:0.6`) to receive patch releases only; pin `0.5.1` to stay exactly there. There is no `latest` tag: always name a version.
+- Images are tagged `X.Y.Z` and `X.Y`. Pin `0.7` (for example `tradocraft-backend:0.7`) to receive patch releases only; pin `0.7.0` to stay exactly there. There is no `latest` tag: always name a version.
 - Compose reads the tag from `TRADOCRAFT_VERSION` (default: the release the Compose file belongs to). Set it in `.env`.
 - For a deployment you can pin the image digest that verification printed (`image: ghcr.io/tradocraft/tradocraft-backend@sha256:...`).
 

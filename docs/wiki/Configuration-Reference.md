@@ -40,6 +40,11 @@ See [[Sign-in-and-MFA]] and [[First-Run-and-Bootstrap]].
 | Variable | Meaning | Default | Used by | Required |
 |---|---|---|---|---|
 | `BIND_ADDR` | Listen address of the API | `127.0.0.1:8080` (the backend image sets `0.0.0.0:8080`) | API | no |
+| `API_PUBLIC_RATE_PER_MINUTE` | Requests per minute per client address on the public, portal, satisfaction-survey and unsubscribe routes; `0`: no limit | `300` | API | no |
+| `API_AUTH_RATE_PER_MINUTE` | The same for requesting a portal sign-in link, opening a portal session and the first-company setup; `0`: no limit | `10` | API | no |
+| `API_TRUSTED_PROXIES` | Addresses or networks of reverse proxies whose `X-Forwarded-For` is believed, comma-separated | unset (the packaged Compose file sets its `web` container) | API | behind a proxy |
+| `API_REQUEST_TIMEOUT_SECONDS` | Longest a request may take, streams excepted; `0`: no limit | `60` | API | no |
+| `API_ENABLE_DOCS` | `true` serves the API documentation in a `live` environment; elsewhere it is always on | unset | API | no |
 | `APP_ENV_KIND` | `live`, `test` or `tutorial`; any other value stops start-up. Outside `live`, mail is forced to files and IMAP is not polled; the VAT lookup is off. | `live` | API, worker | no |
 | `APP_ENV_NAME` | Display name shown in the app's banner | the database name | API, worker | no |
 | `SEED_DEV_DATA` | `true` loads the demo company and well-known users on an empty database; requires `AUTH_MODE=dev` | unset | API | no |
