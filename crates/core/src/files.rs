@@ -87,8 +87,10 @@ pub fn clean_filename(name: &str, content_type: &str) -> String {
 }
 
 /// Stores an image. `id` lets a client choose the id (a retried upload from a phone that was
-/// offline must not create a second copy); the existing file is returned if it is already there
-/// for this company.
+/// offline must not create a second copy). Returns `(file, created)` where `created` is `true`
+/// only when this call inserted the `core.files` row. Callers MUST verify ownership in their own
+/// module join table when `created` is `false` so a `client_id` cannot adopt a file from another
+/// module or record.
 #[allow(clippy::too_many_arguments)]
 pub async fn store_image(
     conn: &mut PgConnection,
@@ -99,7 +101,7 @@ pub async fn store_image(
     bytes: &[u8],
     uploaded_by: Option<Uuid>,
     uploader_name: &str,
-) -> AppResult<FileInfo> {
+) -> AppResult<(FileInfo, bool)> {
     store(
         conn,
         blobs,
@@ -128,7 +130,7 @@ pub async fn store_document(
     bytes: &[u8],
     uploaded_by: Option<Uuid>,
     uploader_name: &str,
-) -> AppResult<FileInfo> {
+) -> AppResult<(FileInfo, bool)> {
     store(
         conn,
         blobs,
@@ -495,7 +497,7 @@ async fn store(
     sniff: fn(&[u8]) -> Option<&'static str>,
     refusal: &str,
     max_bytes: usize,
-) -> AppResult<FileInfo> {
+) -> AppResult<(FileInfo, bool)> {
     if bytes.is_empty() {
         return Err(AppError::Validation("the file is empty".into()));
     }
@@ -506,33 +508,22 @@ async fn store(
         )));
     }
     let content_type = sniff(bytes).ok_or_else(|| AppError::Validation(refusal.into()))?;
-    let id = id.unwrap_or_else(new_id);
-    if let Some(existing) = get_info(conn, company_id, id).await? {
-        return Ok(existing);
-    }
     let storage_key = blobs.put(bytes).await?;
-    let res = sqlx::query_as::<_, FileInfo>(
-        "INSERT INTO core.files (id, company_id, filename, content_type, size_bytes, uploaded_by, uploader_name, storage_key)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-         RETURNING id, filename, content_type, size_bytes, uploader_name, created_at",
+    record_staged_media(
+        conn,
+        blobs,
+        company_id,
+        id,
+        filename,
+        StagedMedia {
+            storage_key,
+            content_type,
+            size_bytes: bytes.len() as i32,
+        },
+        uploaded_by,
+        uploader_name,
     )
-    .bind(id)
-    .bind(company_id)
-    .bind(clean_filename(filename, content_type))
-    .bind(content_type)
-    .bind(bytes.len() as i32)
-    .bind(uploaded_by)
-    .bind(uploader_name)
-    .bind(&storage_key)
-    .fetch_one(conn)
-    .await;
-    match res {
-        Ok(info) => Ok(info),
-        Err(e) => {
-            let _ = blobs.delete(&storage_key).await;
-            Err(e.into())
-        }
-    }
+    .await
 }
 
 pub async fn get_info(

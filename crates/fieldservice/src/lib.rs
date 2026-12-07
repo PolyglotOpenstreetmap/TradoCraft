@@ -1124,7 +1124,7 @@ async fn upload_photo(
     if load_job(&mut tx, &user, id).await?.status == "cancelled" {
         return Err(AppError::Conflict("the job is cancelled".into()));
     }
-    let file = files::store_image(
+    let (file, created) = files::store_image(
         &mut tx,
         &state.blobs,
         user.company_id,
@@ -1135,16 +1135,7 @@ async fn upload_photo(
         &user.display_name,
     )
     .await?;
-    if file.size_bytes as usize != body.len() {
-        return Err(AppError::Conflict(
-            "this photo id belongs to another picture".into(),
-        ));
-    }
-    let inserted = sqlx::query("INSERT INTO field.job_photos (id, job_id, file_id, caption) VALUES ($1, $2, $3, $4) ON CONFLICT (file_id) DO NOTHING")
-        .bind(new_id()).bind(id).bind(file.id).bind(p.caption.as_deref().unwrap_or("").trim())
-        .execute(&mut *tx)
-        .await?;
-    if inserted.rows_affected() == 0 {
+    if !created {
         let same: bool = sqlx::query_scalar(
             "SELECT EXISTS (SELECT 1 FROM field.job_photos WHERE file_id = $1 AND job_id = $2)",
         )
@@ -1157,6 +1148,21 @@ async fn upload_photo(
                 "this photo id belongs to another record".into(),
             ));
         }
+        if file.size_bytes as usize != body.len() {
+            return Err(AppError::Conflict(
+                "this photo id belongs to another picture".into(),
+            ));
+        }
+    } else {
+        sqlx::query(
+            "INSERT INTO field.job_photos (id, job_id, file_id, caption) VALUES ($1, $2, $3, $4)",
+        )
+        .bind(new_id())
+        .bind(id)
+        .bind(file.id)
+        .bind(p.caption.as_deref().unwrap_or("").trim())
+        .execute(&mut *tx)
+        .await?;
     }
     let d = load_detail(&mut tx, &user, id).await?;
     tx.commit().await?;

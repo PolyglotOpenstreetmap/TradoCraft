@@ -219,7 +219,7 @@ async fn upload(
             return Ok(StatusCode::NO_CONTENT);
         }
     }
-    let file = store_document(
+    let (file, _) = store_document(
         &mut tx,
         &state.blobs,
         user.company_id,

@@ -466,12 +466,7 @@ async fn sign_job(
     }
     let mut tx = state.db.begin().await?;
     ensure_signable(&mut tx, &user, id).await?;
-    let old: Option<Option<Uuid>> =
-        sqlx::query_scalar("SELECT file_id FROM field.job_signatures WHERE job_id = $1")
-            .bind(id)
-            .fetch_optional(&mut *tx)
-            .await?;
-    let file = files::store_document(
+    let (file, created) = files::store_document(
         &mut tx,
         &state.blobs,
         user.company_id,
@@ -482,22 +477,24 @@ async fn sign_job(
         &user.display_name,
     )
     .await?;
-    if file.size_bytes as usize != body.len() {
-        return Err(AppError::Conflict(
-            "this id belongs to another signature".into(),
-        ));
-    }
-    let linked_elsewhere: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM field.job_signatures WHERE file_id = $1 AND job_id <> $2)",
-    )
-    .bind(file.id)
-    .bind(id)
-    .fetch_one(&mut *tx)
-    .await?;
-    if linked_elsewhere {
-        return Err(AppError::Conflict(
-            "this id belongs to another record".into(),
-        ));
+    // Read current signature ownership after storage completes so a concurrent retry with the
+    // same `client_id` sees the committed row from the winning request.
+    let old: Option<Option<Uuid>> =
+        sqlx::query_scalar("SELECT file_id FROM field.job_signatures WHERE job_id = $1")
+            .bind(id)
+            .fetch_optional(&mut *tx)
+            .await?;
+    if !created {
+        if old != Some(Some(file.id)) {
+            return Err(AppError::Conflict(
+                "this id belongs to another record".into(),
+            ));
+        }
+        if file.size_bytes as usize != body.len() {
+            return Err(AppError::Conflict(
+                "this id belongs to another signature".into(),
+            ));
+        }
     }
     sqlx::query(
         "INSERT INTO field.job_signatures (job_id, file_id, signer_name, declined, decline_reason, captured_by, signed_at)
@@ -515,8 +512,9 @@ async fn sign_job(
     if let Some(Some(old_file)) = old
         && old_file != file.id
     {
-        sqlx::query("DELETE FROM core.files WHERE id = $1")
+        sqlx::query("DELETE FROM core.files WHERE id = $1 AND company_id = $2")
             .bind(old_file)
+            .bind(user.company_id)
             .execute(&mut *tx)
             .await?;
     }
@@ -595,8 +593,9 @@ async fn decline_signature(
     .execute(&mut *tx)
     .await?;
     if let Some(Some(old_file)) = old {
-        sqlx::query("DELETE FROM core.files WHERE id = $1")
+        sqlx::query("DELETE FROM core.files WHERE id = $1 AND company_id = $2")
             .bind(old_file)
+            .bind(user.company_id)
             .execute(&mut *tx)
             .await?;
     }

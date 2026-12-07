@@ -963,7 +963,7 @@ async fn upload_image(
             "at most {MAX_IMAGES} images per entry"
         )));
     }
-    let f = files::store_image(
+    let (f, created) = files::store_image(
         &mut tx,
         &state.blobs,
         user.company_id,
@@ -974,29 +974,35 @@ async fn upload_image(
         &user.display_name,
     )
     .await?;
-    sqlx::query("INSERT INTO kb.entry_images (file_id, entry_id) VALUES ($1, $2) ON CONFLICT (file_id) DO NOTHING")
+    if created {
+        sqlx::query("INSERT INTO kb.entry_images (file_id, entry_id) VALUES ($1, $2)")
+            .bind(f.id)
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+        audit::record(
+            &mut tx,
+            &user,
+            "kb_entry",
+            id,
+            "image_added",
+            serde_json::json!({ "file_id": f.id }),
+        )
+        .await?;
+    } else {
+        let same: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM kb.entry_images WHERE file_id = $1 AND entry_id = $2)",
+        )
         .bind(f.id)
         .bind(id)
-        .execute(&mut *tx)
-        .await?;
-    let owner: Uuid = sqlx::query_scalar("SELECT entry_id FROM kb.entry_images WHERE file_id = $1")
-        .bind(f.id)
         .fetch_one(&mut *tx)
         .await?;
-    if owner != id {
-        return Err(AppError::Conflict(
-            "that file belongs to another entry".into(),
-        ));
+        if !same {
+            return Err(AppError::Conflict(
+                "that file belongs to another entry".into(),
+            ));
+        }
     }
-    audit::record(
-        &mut tx,
-        &user,
-        "kb_entry",
-        id,
-        "image_added",
-        serde_json::json!({ "file_id": f.id }),
-    )
-    .await?;
     tx.commit().await?;
     Ok((StatusCode::CREATED, Json(f)))
 }

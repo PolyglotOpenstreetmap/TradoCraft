@@ -82,7 +82,7 @@ pub async fn upload(
     bytes: &[u8],
     by: Uploader<'_>,
 ) -> AppResult<FileInfo> {
-    let file = files::store_document(
+    let (file, created) = files::store_document(
         conn,
         blobs,
         company_id,
@@ -93,28 +93,32 @@ pub async fn upload(
         by.name,
     )
     .await?;
-    sqlx::query(
-        "INSERT INTO helpdesk.ticket_attachments (file_id, ticket_id, contact_id) VALUES ($1, $2, $3)
-         ON CONFLICT (file_id) DO NOTHING",
-    )
-    .bind(file.id)
-    .bind(ticket_id)
-    .bind(by.contact_id)
-    .execute(&mut *conn)
-    .await?;
-    let same: bool = sqlx::query_scalar(
-        "SELECT ticket_id = $2 AND contact_id IS NOT DISTINCT FROM $3
-         FROM helpdesk.ticket_attachments WHERE file_id = $1",
-    )
-    .bind(file.id)
-    .bind(ticket_id)
-    .bind(by.contact_id)
-    .fetch_one(conn)
-    .await?;
-    if !same {
-        return Err(AppError::Conflict(
-            "this file id belongs to another record".into(),
-        ));
+    if created {
+        sqlx::query(
+            "INSERT INTO helpdesk.ticket_attachments (file_id, ticket_id, contact_id) VALUES ($1, $2, $3)",
+        )
+        .bind(file.id)
+        .bind(ticket_id)
+        .bind(by.contact_id)
+        .execute(&mut *conn)
+        .await?;
+    } else {
+        let same: bool = sqlx::query_scalar(
+            "SELECT EXISTS (
+                 SELECT 1 FROM helpdesk.ticket_attachments
+                 WHERE file_id = $1 AND ticket_id = $2 AND contact_id IS NOT DISTINCT FROM $3
+             )",
+        )
+        .bind(file.id)
+        .bind(ticket_id)
+        .bind(by.contact_id)
+        .fetch_one(conn)
+        .await?;
+        if !same {
+            return Err(AppError::Conflict(
+                "this file id belongs to another record".into(),
+            ));
+        }
     }
     Ok(file)
 }

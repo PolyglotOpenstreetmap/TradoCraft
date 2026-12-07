@@ -714,7 +714,7 @@ async fn upload_file(
             }
         }
     }
-    let file = files::store_document(
+    let (file, created) = files::store_document(
         &mut tx,
         &state.blobs,
         user.company_id,
@@ -725,32 +725,39 @@ async fn upload_file(
         &user.display_name,
     )
     .await?;
-    sqlx::query(
-        "INSERT INTO chatter.message_files (file_id, company_id, record_kind, record_id, uploaded_by)
-         VALUES ($1, $2, $3, $4, $5) ON CONFLICT (file_id) DO NOTHING",
-    )
-    .bind(file.id)
-    .bind(user.company_id)
-    .bind(kind.as_str())
-    .bind(id)
-    .bind(user.user_id)
-    .execute(&mut *tx)
-    .await?;
-    // A retried upload with the same id must be the same upload; any other file id is taken.
-    let same: bool = sqlx::query_scalar(
-        "SELECT record_kind = $2 AND record_id = $3 AND uploaded_by = $4
-         FROM chatter.message_files WHERE file_id = $1",
-    )
-    .bind(file.id)
-    .bind(kind.as_str())
-    .bind(id)
-    .bind(user.user_id)
-    .fetch_one(&mut *tx)
-    .await?;
-    if !same {
-        return Err(AppError::Conflict(
-            "this file id belongs to another record".into(),
-        ));
+    if created {
+        sqlx::query(
+            "INSERT INTO chatter.message_files (file_id, company_id, record_kind, record_id, uploaded_by)
+             VALUES ($1, $2, $3, $4, $5)",
+        )
+        .bind(file.id)
+        .bind(user.company_id)
+        .bind(kind.as_str())
+        .bind(id)
+        .bind(user.user_id)
+        .execute(&mut *tx)
+        .await?;
+    } else {
+        // A retried upload with the same id must already belong to this record and uploader;
+        // a file created by another module or record is never adopted.
+        let same: bool = sqlx::query_scalar(
+            "SELECT EXISTS (
+                 SELECT 1 FROM chatter.message_files
+                 WHERE file_id = $1 AND company_id = $2 AND record_kind = $3 AND record_id = $4 AND uploaded_by = $5
+             )",
+        )
+        .bind(file.id)
+        .bind(user.company_id)
+        .bind(kind.as_str())
+        .bind(id)
+        .bind(user.user_id)
+        .fetch_one(&mut *tx)
+        .await?;
+        if !same {
+            return Err(AppError::Conflict(
+                "this file id belongs to another record".into(),
+            ));
+        }
     }
     tx.commit().await?;
     Ok((StatusCode::CREATED, Json(file)))

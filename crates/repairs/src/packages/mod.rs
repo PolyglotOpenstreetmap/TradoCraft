@@ -566,7 +566,7 @@ async fn upload_photo(
     user.require(Permission::PackagesWrite)?;
     let mut tx = state.db.begin().await?;
     load_package(&mut tx, user.company_id, id, true).await?;
-    let file = files::store_image(
+    let (file, created) = files::store_image(
         &mut tx,
         &state.blobs,
         user.company_id,
@@ -578,7 +578,7 @@ async fn upload_photo(
     )
     .await?;
     let caption = p.caption.as_deref().unwrap_or("").trim();
-    if attach_photo(&mut tx, id, &file, caption).await? {
+    if attach_photo(&mut tx, id, &file, created, caption).await? {
         add_event(
             &mut tx,
             id,
@@ -603,15 +603,33 @@ async fn upload_photo(
 }
 
 /// Links an uploaded image to a parcel (idempotent on the file id). True when it was new.
+/// When `created` is `false`, the file must already belong to this parcel; a file owned by
+/// another module or record is never adopted.
 async fn attach_photo(
     conn: &mut PgConnection,
     package_id: Uuid,
     file: &FileInfo,
+    created: bool,
     caption: &str,
 ) -> AppResult<bool> {
-    let inserted = sqlx::query(
-        "INSERT INTO repairs.package_photos (id, package_id, file_id, caption) VALUES ($1, $2, $3, $4)
-         ON CONFLICT (file_id) DO NOTHING",
+    if !created {
+        let same: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM repairs.package_photos WHERE file_id = $1 AND package_id = $2)",
+        )
+        .bind(file.id)
+        .bind(package_id)
+        .fetch_one(conn)
+        .await?;
+        return if same {
+            Ok(false)
+        } else {
+            Err(AppError::Conflict(
+                "this photo id belongs to another record".into(),
+            ))
+        };
+    }
+    sqlx::query(
+        "INSERT INTO repairs.package_photos (id, package_id, file_id, caption) VALUES ($1, $2, $3, $4)",
     )
     .bind(new_id())
     .bind(package_id)
@@ -619,23 +637,7 @@ async fn attach_photo(
     .bind(caption)
     .execute(&mut *conn)
     .await?;
-    if inserted.rows_affected() > 0 {
-        return Ok(true);
-    }
-    let same: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM repairs.package_photos WHERE file_id = $1 AND package_id = $2)",
-    )
-    .bind(file.id)
-    .bind(package_id)
-    .fetch_one(conn)
-    .await?;
-    if same {
-        Ok(false)
-    } else {
-        Err(AppError::Conflict(
-            "this photo id belongs to another record".into(),
-        ))
-    }
+    Ok(true)
 }
 
 /// The image itself.
