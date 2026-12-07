@@ -225,6 +225,11 @@ impl SupplierTab {
         }
     }
 
+    /// Details and order days both update the supplier with its version, so one waits for the other.
+    fn supplier_update_pending(&self) -> bool {
+        self.saving || self.calendar_saving
+    }
+
     fn mark_dirty(&mut self) {
         self.dirty = true;
         self.only_order_days_dirty = false;
@@ -319,17 +324,17 @@ impl SupplierTab {
         self.calendar_notice = None;
     }
 
-    /// Order days sent with the details form; an empty selection keeps the stored value.
-    fn order_weekdays_payload(&self) -> Option<Vec<i32>> {
-        (!self.order_weekdays.is_empty()).then(|| self.order_weekdays.clone())
-    }
-
-    fn to_order_days_request(&self) -> Result<UpdateSupplierInput, String> {
+    /// The selected order days; both save paths refuse an empty selection.
+    fn selected_order_weekdays(&self) -> Result<Vec<i32>, String> {
         if self.order_weekdays.is_empty() {
             return Err("Select at least one order day.".to_string());
         }
+        Ok(self.order_weekdays.clone())
+    }
+
+    fn to_order_days_request(&self) -> Result<UpdateSupplierInput, String> {
         Ok(UpdateSupplierInput {
-            order_weekdays: Some(self.order_weekdays.clone()),
+            order_weekdays: Some(self.selected_order_weekdays()?),
             expected_version: self.version,
             ..UpdateSupplierInput::default()
         })
@@ -439,7 +444,7 @@ impl SupplierTab {
             tax_id: Some(self.tax_id.trim().to_string()),
             active: Some(self.active),
             notes: Some(self.notes.trim().to_string()),
-            order_weekdays: self.order_weekdays_payload(),
+            order_weekdays: Some(self.selected_order_weekdays()?),
             expected_version: self.version,
         })
     }
@@ -993,7 +998,7 @@ pub fn SuppliersPage() -> impl IntoView {
                             let Some(snapshot) = read_supplier_tab(&open_tabs, &current_id, Clone::clone) else {
                                 return;
                             };
-                            if snapshot.saving {
+                            if snapshot.supplier_update_pending() {
                                 return;
                             }
 
@@ -1094,7 +1099,7 @@ pub fn SuppliersPage() -> impl IntoView {
                             let Some(supplier_id) = snapshot.supplier_id else {
                                 return;
                             };
-                            if snapshot.calendar_saving {
+                            if snapshot.supplier_update_pending() {
                                 return;
                             }
                             let req = match snapshot.to_order_days_request() {
@@ -1674,7 +1679,7 @@ pub fn SuppliersPage() -> impl IntoView {
                                                         class="tc-btn tc-btn-primary"
                                                         disabled=move || {
                                                             tab_id_sv
-                                                                .with_value(|tid| read_supplier_tab(&open_tabs, tid, |t| t.saving))
+                                                                .with_value(|tid| read_supplier_tab(&open_tabs, tid, |t| t.supplier_update_pending()))
                                                                 .unwrap_or(false)
                                                         }
                                                     >
@@ -1763,7 +1768,7 @@ pub fn SuppliersPage() -> impl IntoView {
                                                                     class="tc-btn tc-btn-sm tc-btn-primary"
                                                                     disabled=move || {
                                                                         tab_id_sv
-                                                                            .with_value(|tid| read_supplier_tab(&open_tabs, tid, |t| t.calendar_saving))
+                                                                            .with_value(|tid| read_supplier_tab(&open_tabs, tid, |t| t.supplier_update_pending()))
                                                                             .unwrap_or(false)
                                                                     }
                                                                 >
@@ -2306,10 +2311,20 @@ mod tests {
     fn details_requests_send_selected_days_or_keep_current() {
         let update = tab_with_days(&[2, 4]).to_update_request().unwrap();
         assert_eq!(update.order_weekdays, Some(vec![2, 4]));
-        let untouched = tab_with_days(&[]).to_update_request().unwrap();
-        assert_eq!(untouched.order_weekdays, None);
+        assert!(tab_with_days(&[]).to_update_request().is_err());
         let create = tab_with_days(&[2, 4]).to_create_request().unwrap();
         assert_eq!(create.order_weekdays, None);
+    }
+
+    #[test]
+    fn one_supplier_update_at_a_time() {
+        let mut tab = tab_with_days(&[1]);
+        assert!(!tab.supplier_update_pending());
+        tab.saving = true;
+        assert!(tab.supplier_update_pending());
+        tab.saving = false;
+        tab.calendar_saving = true;
+        assert!(tab.supplier_update_pending());
     }
 
     #[test]
