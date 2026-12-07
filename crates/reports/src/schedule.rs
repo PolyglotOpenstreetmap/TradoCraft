@@ -287,6 +287,24 @@ struct Built {
     data: Vec<u8>,
 }
 
+/// Generic user-facing message when a report PDF cannot be rendered.
+pub(crate) const GENERIC_PDF_ERROR: &str = "the PDF could not be made";
+
+/// Classifies a PDF renderer failure into a sanitized category for scheduled run outcomes and
+/// audit records without exposing server paths or raw renderer stderr.
+fn pdf_failure_category(err: &anyhow::Error) -> &'static str {
+    let chain = format!("{err:#}");
+    if chain.contains("typst timed out") {
+        "the PDF could not be made (renderer timed out)"
+    } else if chain.contains("reading template") {
+        "the PDF could not be made (template unavailable)"
+    } else if chain.contains("typst failed:") {
+        "the PDF could not be made (renderer error)"
+    } else {
+        GENERIC_PDF_ERROR
+    }
+}
+
 /// Builds the report file for a schedule as of `now`, with the owner's permissions.
 async fn build_file(
     conn: &mut PgConnection,
@@ -302,14 +320,16 @@ async fn build_file(
     let labels = &labels;
     let pdf_file = |name: &str| format!("{}-{today}.pdf", crate::routes::slug(name));
     let csv_file = |name: &str| format!("{}-{today}.csv", crate::routes::slug(name));
+    let schedule_id = s.id;
     let render = |data| async move {
         tradocraft_documents::render_pdf(docs, "report", &data, labels)
             .await
             .map_err(|e| {
                 // The renderer's output can name server paths: log it, do not return it. It stays a
-                // validation error so the worker records the failed run and moves on.
-                tracing::error!(error = %e, "report PDF rendering failed");
-                AppError::Validation("the PDF could not be made".into())
+                // validation error with a sanitized category so the worker records the failed run
+                // and moves on.
+                tracing::error!(schedule_id = %schedule_id, error = %e, "report PDF rendering failed");
+                AppError::Validation(pdf_failure_category(&e).into())
             })
     };
     if s.source == "custom" {
@@ -700,5 +720,30 @@ mod tests {
         assert!(mail_text("nl", "x", day, "daily")
             .0
             .starts_with("Gepland rapport"));
+    }
+
+    #[test]
+    fn pdf_failure_category_distinguishes_causes_without_leaking_paths() {
+        let missing =
+            anyhow::anyhow!("reading template /srv/tradocraft/templates/report.typ: No such file");
+        let cat = pdf_failure_category(&missing);
+        assert_eq!(cat, "the PDF could not be made (template unavailable)");
+        assert!(!cat.contains("/srv/"));
+
+        let timeout = anyhow::anyhow!("typst timed out");
+        assert_eq!(
+            pdf_failure_category(&timeout),
+            "the PDF could not be made (renderer timed out)"
+        );
+
+        let failed = anyhow::anyhow!("typst failed: error at /tmp/work/main.typ:12");
+        let cat = pdf_failure_category(&failed);
+        assert_eq!(cat, "the PDF could not be made (renderer error)");
+        assert!(!cat.contains("/tmp/"));
+
+        let other = anyhow::anyhow!("running /usr/bin/typst: permission denied");
+        let cat = pdf_failure_category(&other);
+        assert_eq!(cat, GENERIC_PDF_ERROR);
+        assert!(!cat.contains("/usr/"));
     }
 }

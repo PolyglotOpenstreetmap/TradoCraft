@@ -149,7 +149,7 @@ pub fn check_cleartext_password(setting: &str, host: &str) -> Result<(), String>
 fn is_loopback(host: &str) -> bool {
     host.eq_ignore_ascii_case("localhost")
         || host
-            .parse::<std::net::Ipv4Addr>()
+            .parse::<std::net::IpAddr>()
             .is_ok_and(|ip| ip.is_loopback())
 }
 
@@ -870,10 +870,16 @@ pub fn transports(
 mod tests {
     #[test]
     fn cleartext_passwords_stay_on_this_machine() {
-        for host in ["localhost", "127.0.0.1"] {
+        for host in ["localhost", "127.0.0.1", "::1"] {
             assert!(super::check_cleartext_password("IMAP_TLS=false", host).is_ok());
         }
-        for host in ["mail.example.com", "192.168.1.10", "127.0.0.1.example.com"] {
+        for host in [
+            "mail.example.com",
+            "192.168.1.10",
+            "127.0.0.1.example.com",
+            "2001:db8::1",
+            "::2",
+        ] {
             assert!(super::check_cleartext_password("IMAP_TLS=false", host).is_err());
         }
     }
@@ -907,7 +913,10 @@ mod tests {
     fn plain_imap_is_for_this_machine_only() {
         assert!(is_loopback("localhost"));
         assert!(is_loopback("127.0.0.1"));
+        assert!(is_loopback("::1"));
         assert!(!is_loopback("mail.example.com"));
         assert!(!is_loopback("10.0.0.5"));
+        assert!(!is_loopback("2001:db8::1"));
+        assert!(!is_loopback("::2"));
     }
 }
