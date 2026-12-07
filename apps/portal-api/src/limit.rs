@@ -8,6 +8,8 @@ use std::time::{Duration, Instant};
 
 /// Above this many tracked addresses, idle ones are dropped.
 const PRUNE_ABOVE: usize = 10_000;
+/// Hard ceiling on tracked addresses so a distributed IP flood cannot exhaust memory.
+const MAX_BUCKETS: usize = 100_000;
 /// At most one scan of the map per this long, however many requests arrive: during a flood from
 /// many addresses a scan frees little, and it runs while every other request waits.
 const PRUNE_EVERY: Duration = Duration::from_secs(10);
@@ -17,6 +19,7 @@ const IDLE_AFTER: Duration = Duration::from_secs(60);
 /// At most `per_minute` requests a minute per address, with bursts up to that number.
 pub struct Limiter {
     per_minute: u32,
+    max_buckets: usize,
     state: Mutex<State>,
 }
 
@@ -32,6 +35,10 @@ impl State {
         if self.buckets.len() <= PRUNE_ABOVE {
             return;
         }
+        self.prune_if_due(now);
+    }
+
+    fn prune_if_due(&mut self, now: Instant) {
         let due = self
             .pruned
             .is_none_or(|at| now.saturating_duration_since(at) >= PRUNE_EVERY);
@@ -51,8 +58,13 @@ struct Bucket {
 impl Limiter {
     /// `per_minute` 0 switches the limit off.
     pub fn new(per_minute: u32) -> Self {
+        Self::with_max_buckets(per_minute, MAX_BUCKETS)
+    }
+
+    fn with_max_buckets(per_minute: u32, max_buckets: usize) -> Self {
         Limiter {
             per_minute,
+            max_buckets: max_buckets.max(1),
             state: Mutex::new(State::default()),
         }
     }
@@ -64,9 +76,18 @@ impl Limiter {
         }
         let capacity = f64::from(self.per_minute);
         let per_second = capacity / 60.0;
+        let key = rate_key(ip);
         let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
         state.prune(now);
-        let bucket = state.buckets.entry(rate_key(ip)).or_insert(Bucket {
+        if !state.buckets.contains_key(&key) && state.buckets.len() >= self.max_buckets {
+            state.prune_if_due(now);
+            if state.buckets.len() >= self.max_buckets {
+                // Fail closed for untracked addresses while at the hard bucket ceiling so a
+                // distributed flood cannot exhaust memory or evict/reset throttled addresses.
+                return Err(Duration::from_secs(1));
+            }
+        }
+        let bucket = state.buckets.entry(key).or_insert(Bucket {
             tokens: capacity,
             seen: now,
         });
@@ -293,5 +314,48 @@ mod tests {
             client_ip(ip("10.0.0.2"), &["1.2.3.4, unknown"], &trusted),
             ip("10.0.0.2")
         );
+    }
+
+    #[test]
+    fn hard_cap_fails_closed_without_resetting_throttled_addresses() {
+        let max_buckets = 20;
+        let limiter = Limiter::with_max_buckets(1, max_buckets);
+        let tracked = || limiter.state.lock().unwrap().buckets.len();
+        let start = Instant::now();
+
+        // First address exhausts its 1/min allowance.
+        let throttled = IpAddr::V4(std::net::Ipv4Addr::from(0x0b00_0000));
+        assert!(limiter.check(throttled, start).is_ok());
+        assert!(limiter.check(throttled, start).is_err());
+
+        // Fill remaining buckets with distinct active addresses.
+        for n in 1..max_buckets as u32 {
+            let addr = IpAddr::V4(std::net::Ipv4Addr::from(0x0b00_0000 + n));
+            assert!(limiter
+                .check(addr, start + Duration::from_millis(u64::from(n)))
+                .is_ok());
+        }
+        assert_eq!(tracked(), max_buckets);
+
+        // Additional untracked addresses during the flood are rejected fail-closed and never grow
+        // the map past `max_buckets`.
+        for n in max_buckets as u32..100 {
+            let addr = IpAddr::V4(std::net::Ipv4Addr::from(0x0b00_0000 + n));
+            assert!(limiter
+                .check(addr, start + Duration::from_millis(u64::from(n)))
+                .is_err());
+            assert_eq!(tracked(), max_buckets);
+        }
+
+        // The previously throttled address was NOT evicted and remains blocked.
+        assert!(limiter
+            .check(throttled, start + Duration::from_millis(200))
+            .is_err());
+
+        // Once idle entries age out, pruning frees room and new addresses are accepted again.
+        let after_idle = start + IDLE_AFTER + PRUNE_EVERY;
+        let fresh = IpAddr::V4(std::net::Ipv4Addr::from(0x0b00_1000));
+        assert!(limiter.check(fresh, after_idle).is_ok());
+        assert_eq!(tracked(), 1);
     }
 }

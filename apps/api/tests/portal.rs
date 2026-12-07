@@ -685,3 +685,40 @@ async fn the_portal_serves_installed_interface_languages(db: PgPool) {
     .await;
     assert_eq!(s, StatusCode::UNAUTHORIZED);
 }
+
+#[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
+async fn concurrent_login_link_requests_only_queue_one_mail(db: PgPool) {
+    let app = setup(db.clone()).await;
+    let body = json!({ "company_id": COMPANY, "email": SOFIE });
+
+    let mut tasks = Vec::new();
+    for _ in 0..8 {
+        let app = app.clone();
+        let body = body.clone();
+        tasks.push(tokio::spawn(async move {
+            call_portal(
+                &app,
+                None,
+                Method::POST,
+                "/api/v1/portal/login-links",
+                Some(body),
+            )
+            .await
+            .0
+        }));
+    }
+    for t in tasks {
+        assert_eq!(t.await.unwrap(), StatusCode::ACCEPTED);
+    }
+
+    let links: i64 = sqlx::query_scalar("SELECT count(*) FROM portal.login_links")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    let mails: i64 = sqlx::query_scalar("SELECT count(*) FROM core.mail_outbox")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert_eq!(links, 1, "concurrent requests must not bypass 60s throttle");
+    assert_eq!(mails, 1, "only one login mail should be queued");
+}
