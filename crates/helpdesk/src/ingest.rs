@@ -431,7 +431,7 @@ async fn store_attachments(
         )
         .await
         {
-            Ok(file) => {
+            Ok((file, _)) => {
                 sqlx::query(
                     "INSERT INTO helpdesk.ticket_attachments (file_id, ticket_id, article_id) VALUES ($1, $2, $3)",
                 )

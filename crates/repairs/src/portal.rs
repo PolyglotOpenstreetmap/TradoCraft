@@ -223,7 +223,7 @@ pub async fn add_photo(
         ));
     }
     let contact = tradocraft_crm::contacts::get_contact(conn, v.contact_id).await?;
-    let file = files::store_image(
+    let (file, created) = files::store_image(
         conn,
         blobs,
         v.company_id,
@@ -234,7 +234,7 @@ pub async fn add_photo(
         &contact.full_name,
     )
     .await?;
-    attach_photo(conn, v.company_id, id, &file, caption).await?;
+    attach_photo(conn, v.company_id, id, &file, created, caption).await?;
     add_event(
         conn,
         id,

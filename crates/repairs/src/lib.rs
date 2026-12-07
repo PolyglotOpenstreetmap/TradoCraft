@@ -911,23 +911,17 @@ pub struct UploadParams {
 }
 
 /// Links an uploaded image to a repair (idempotent on the file id). Shared with the portal.
+/// When `created` is `false`, the file must already belong to this repair; a file owned by
+/// another module or record is never adopted.
 pub(crate) async fn attach_photo(
     conn: &mut PgConnection,
     company_id: Uuid,
     repair_id: Uuid,
     file: &FileInfo,
+    created: bool,
     caption: &str,
 ) -> AppResult<()> {
-    let inserted = sqlx::query(
-        "INSERT INTO repairs.photos (id, repair_id, file_id, caption) VALUES ($1, $2, $3, $4) ON CONFLICT (file_id) DO NOTHING",
-    )
-    .bind(new_id())
-    .bind(repair_id)
-    .bind(file.id)
-    .bind(caption.trim())
-    .execute(&mut *conn)
-    .await?;
-    if inserted.rows_affected() == 0 {
+    if !created {
         let same: bool = sqlx::query_scalar(
             "SELECT EXISTS (SELECT 1 FROM repairs.photos WHERE file_id = $1 AND repair_id = $2)",
         )
@@ -940,15 +934,22 @@ pub(crate) async fn attach_photo(
                 "this photo id belongs to another record".into(),
             ));
         }
-    } else {
-        sqlx::query(
-            "UPDATE repairs.repairs SET updated_at = now() WHERE id = $1 AND company_id = $2",
-        )
+        return Ok(());
+    }
+    sqlx::query(
+        "INSERT INTO repairs.photos (id, repair_id, file_id, caption) VALUES ($1, $2, $3, $4)",
+    )
+    .bind(new_id())
+    .bind(repair_id)
+    .bind(file.id)
+    .bind(caption.trim())
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query("UPDATE repairs.repairs SET updated_at = now() WHERE id = $1 AND company_id = $2")
         .bind(repair_id)
         .bind(company_id)
         .execute(conn)
         .await?;
-    }
     Ok(())
 }
 
@@ -967,7 +968,7 @@ async fn upload_photo(
     let mut tx = state.db.begin().await?;
     load_repair(&mut tx, user.company_id, id).await?;
     ensure_can_work(&mut tx, &user, id).await?;
-    let file = files::store_image(
+    let (file, created) = files::store_image(
         &mut tx,
         &state.blobs,
         user.company_id,
@@ -983,6 +984,7 @@ async fn upload_photo(
         user.company_id,
         id,
         &file,
+        created,
         p.caption.as_deref().unwrap_or(""),
     )
     .await?;
