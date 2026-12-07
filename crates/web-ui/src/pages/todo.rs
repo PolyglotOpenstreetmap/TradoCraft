@@ -144,6 +144,22 @@ fn error_code(err: &ApiError) -> Option<&str> {
     }
 }
 
+/// Adds the end of the user id to names that occur more than once, so that two colleagues with the
+/// same name can be told apart. The end is used because the start of a v7 id is a timestamp.
+fn distinct_labels(options: Vec<(Uuid, String)>) -> Vec<(Uuid, String)> {
+    let names: Vec<String> = options.iter().map(|(_, name)| name.clone()).collect();
+    options
+        .into_iter()
+        .map(|(id, name)| {
+            if names.iter().filter(|other| **other == name).count() < 2 {
+                return (id, name);
+            }
+            let hex = id.simple().to_string();
+            (id, format!("{name} ({})", &hex[hex.len() - 6..]))
+        })
+        .collect()
+}
+
 /// The signals and actions every row shares. All fields are `Copy`.
 #[derive(Clone, Copy)]
 struct TodoUi {
@@ -815,7 +831,7 @@ fn ItemRow(
                                         && !options.iter().any(|(user_id, _)| *user_id == id) {
                                             options.push((id, assignee_label.get_value()));
                                         }
-                                    options.into_iter().map(|(id, name)| {
+                                    distinct_labels(options).into_iter().map(|(id, name)| {
                                         let value = id.to_string();
                                         let selected = value.clone();
                                         view! {
@@ -977,6 +993,17 @@ mod tests {
         assert_eq!(TodoFilter::Open.done_param(), Some(false));
         assert_eq!(TodoFilter::Done.done_param(), Some(true));
         assert_eq!(TodoFilter::All.done_param(), None);
+    }
+
+    #[test]
+    fn tells_apart_assignees_who_share_a_name() {
+        let options = distinct_labels(vec![
+            (Uuid::from_u128(0xa1b2c3), "Sam".into()),
+            (Uuid::from_u128(0xd4e5f6), "Sam".into()),
+            (Uuid::from_u128(7), "Kim".into()),
+        ]);
+        let labels: Vec<_> = options.iter().map(|(_, label)| label.as_str()).collect();
+        assert_eq!(labels, ["Sam (a1b2c3)", "Sam (d4e5f6)", "Kim"]);
     }
 
     #[test]
