@@ -435,6 +435,11 @@ async fn svg_pictures_are_accepted_when_safe_and_rejected_when_unsafe(db: PgPool
     .await;
     assert_eq!(s, StatusCode::OK);
     assert_eq!(headers["content-type"], "image/svg+xml");
+    assert_eq!(headers["x-content-type-options"], "nosniff");
+    assert_eq!(
+        headers["content-security-policy"],
+        "default-src 'none'; style-src 'unsafe-inline'; sandbox"
+    );
     assert_eq!(body.as_slice(), svg);
 
     let unsafe_svg = b"<svg xmlns=\"http://www.w3.org/2000/svg\"><script>alert(1)</script></svg>";
