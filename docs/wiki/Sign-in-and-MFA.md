@@ -14,7 +14,7 @@ Technical background: [ADR 0055](https://github.com/TradoCraft/TradoCraft/blob/m
 
 - `AUTH_MODE=oidc` on the API ([[Configuration-Reference]]). `AUTH_MODE=dev` has no real sign-in.
 - The company exists and its first administrator was created with an e-mail address that exists at the identity provider ([[First-Run-and-Bootstrap]]).
-- The API's issuer URL is https and public. Plain http and internal addresses are only for development (`ALLOW_INSECURE_IDP_URLS=true`, refused unless `AUTH_MODE=dev` or a loopback `BIND_ADDR`).
+- The API's issuer URL is https and public. Plain http and internal addresses are only for non-live development (`ALLOW_INSECURE_IDP_URLS=true`, refused when `APP_ENV_KIND=live`, and otherwise refused unless `AUTH_MODE=dev` or a loopback `BIND_ADDR`).
 
 ## Concepts
 

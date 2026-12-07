@@ -35,7 +35,8 @@ pub struct IdpSettings {
     /// Role-based MFA requirements for authenticated requests.
     pub mfa: crate::auth::MfaPolicy,
     /// Allow `http` URLs and private, loopback or link-local addresses (`ALLOW_INSECURE_IDP_URLS`).
-    /// For local development and tests only; the API refuses it on a reachable server.
+    /// For non-live local development and tests only; the API refuses it in live environments and
+    /// on non-loopback OIDC listeners.
     pub allow_insecure_urls: bool,
     /// How long fetched signing keys are used before they are fetched again.
     pub jwks_ttl: Duration,
@@ -57,6 +58,42 @@ impl Default for IdpSettings {
             fetch_timeout: Duration::from_secs(15),
         }
     }
+}
+
+/// Validates `ALLOW_INSECURE_IDP_URLS=true` at API start-up and returns a warning to log when
+/// permitted.
+///
+/// Plain-http and internal identity provider URLs are for local development and tests only:
+/// - Always refused in a live environment (`EnvKind::Live`), even on loopback `BIND_ADDR`
+///   (which is the standard deployment behind a reverse proxy).
+/// - Outside live environments, still refused unless `AUTH_MODE=dev` or `BIND_ADDR` is loopback.
+pub fn insecure_idp_urls_startup(
+    allow_insecure: bool,
+    auth_mode: &str,
+    bind: std::net::SocketAddr,
+    env_kind: crate::environment::EnvKind,
+) -> Result<Option<String>, String> {
+    if !allow_insecure {
+        return Ok(None);
+    }
+    if env_kind == crate::environment::EnvKind::Live {
+        return Err(
+            "ALLOW_INSECURE_IDP_URLS=true is not allowed when APP_ENV_KIND=live \
+             (disables HTTPS and SSRF checks on identity provider URLs)"
+                .into(),
+        );
+    }
+    if auth_mode != "dev" && !bind.ip().is_loopback() {
+        return Err(
+            "ALLOW_INSECURE_IDP_URLS=true is only honoured with AUTH_MODE=dev or a loopback BIND_ADDR"
+                .into(),
+        );
+    }
+    Ok(Some(format!(
+        "ALLOW_INSECURE_IDP_URLS=true: HTTPS and private/loopback IP checks are disabled for \
+         identity provider URLs (APP_ENV_KIND={}, BIND_ADDR={bind})",
+        env_kind.as_str()
+    )))
 }
 
 /// Longest a host name lookup of an identity provider URL may take.
@@ -1074,5 +1111,51 @@ mod tests {
         tokio::time::sleep(Duration::from_millis(900)).await;
         assert!(reg.verify(&token_for(&issuer, "late")).await.is_err());
         assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), 2);
+    }
+
+    #[test]
+    fn allow_insecure_idp_urls_is_refused_in_live_even_on_loopback() {
+        use crate::environment::EnvKind;
+        let loopback: std::net::SocketAddr = "127.0.0.1:8080".parse().unwrap();
+        let loopback_v6: std::net::SocketAddr = "[::1]:8080".parse().unwrap();
+        let any: std::net::SocketAddr = "0.0.0.0:8080".parse().unwrap();
+
+        // Disabled is always allowed with no warning.
+        assert_eq!(
+            insecure_idp_urls_startup(false, "oidc", loopback, EnvKind::Live),
+            Ok(None)
+        );
+        assert_eq!(
+            insecure_idp_urls_startup(false, "oidc", any, EnvKind::Live),
+            Ok(None)
+        );
+
+        // Live environment always refuses ALLOW_INSECURE_IDP_URLS=true (including loopback/dev).
+        for (mode, addr) in [
+            ("oidc", loopback),
+            ("oidc", loopback_v6),
+            ("oidc", any),
+            ("dev", loopback),
+        ] {
+            let err = insecure_idp_urls_startup(true, mode, addr, EnvKind::Live).unwrap_err();
+            assert!(err.contains("APP_ENV_KIND=live"), "{mode} {addr}: {err}");
+        }
+
+        // Non-live environments still refuse non-loopback OIDC.
+        assert!(insecure_idp_urls_startup(true, "oidc", any, EnvKind::Test).is_err());
+        assert!(insecure_idp_urls_startup(true, "oidc", any, EnvKind::Tutorial).is_err());
+
+        // Non-live environments allow loopback OIDC or dev auth with a visible warning.
+        for (mode, addr, kind) in [
+            ("oidc", loopback, EnvKind::Test),
+            ("oidc", loopback_v6, EnvKind::Tutorial),
+            ("dev", any, EnvKind::Test),
+            ("dev", loopback, EnvKind::Tutorial),
+        ] {
+            let warn = insecure_idp_urls_startup(true, mode, addr, kind)
+                .unwrap()
+                .expect("expected startup warning");
+            assert!(warn.contains("ALLOW_INSECURE_IDP_URLS=true"), "{warn}");
+        }
     }
 }

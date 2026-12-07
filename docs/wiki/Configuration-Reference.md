@@ -28,7 +28,7 @@ Services: **API** = `tradocraft-api`, **portal** = `tradocraft-portal-api`, **wo
 | `OIDC_SCOPES` | Scopes of the fallback provider | `openid profile email` | API | no |
 | `OIDC_MFA_ROLES` | Staff roles that must sign in with MFA, comma-separated, or `*` for all staff; blank leaves it to the provider | blank | API (and the MCP service) | no |
 | `OIDC_MFA_ACR` | Exact authentication-context value that proves MFA, instead of `amr` containing `mfa`. Needs `OIDC_MFA_ROLES`. | unset | API (and the MCP service) | no |
-| `ALLOW_INSECURE_IDP_URLS` | `true` allows http and internal identity provider URLs; refused unless `AUTH_MODE=dev` or `BIND_ADDR` is loopback | unset | API | no |
+| `ALLOW_INSECURE_IDP_URLS` | `true` allows http and internal identity provider URLs; refused when `APP_ENV_KIND=live`, and otherwise refused unless `AUTH_MODE=dev` or `BIND_ADDR` is loopback | unset | API | no |
 | `BOOTSTRAP_TOKEN` | Secret for the first-run setup wizard. Required outside dev mode, else the endpoint answers 404. Unset it after setup. | unset | API | for the first run |
 | `CORS_ALLOWED_ORIGINS` | Browser origins that may call the API, comma-separated. Unset: localhost on any port with dev mode, none with `oidc`. `*` is refused with dev mode or `APP_ENV_KIND=live`. | unset | API | for web builds on another origin |
 | `PORTAL_ALLOWED_ORIGINS` | Browser origins the portal server answers | the origin of every company's `portal_url` | portal | no |
