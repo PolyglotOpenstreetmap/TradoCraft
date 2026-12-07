@@ -84,7 +84,7 @@ Future<FakeHttp> _pump(
     },
     'PUT $_base/follow': (_) => {'items': <Object?>[], 'following': true},
     'GET /api/v1/users': (_) => [
-      {'id': 'u1', 'email': 'me@x', 'display_name': 'Me', 'roles': <Object?>[]},
+      {'id': 'u1', 'display_name': 'Me', 'technician': false},
     ],
     ...extra,
   });

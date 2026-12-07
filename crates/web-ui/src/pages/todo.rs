@@ -809,7 +809,7 @@ fn ItemRow(
                                     let users = ui.colleagues.get().unwrap_or_default();
                                     let mut options: Vec<_> = users.into_iter()
                                         .filter(|user| user.id != owner_id)
-                                        .map(|user| (user.id, format!("{} ({})", user.display_name, user.email)))
+                                        .map(|user| (user.id, user.display_name))
                                         .collect();
                                     if let Some(id) = previous_assignee
                                         && !options.iter().any(|(user_id, _)| *user_id == id) {

@@ -40855,29 +40855,23 @@
       },
       "CompanyUser": {
         "type": "object",
-        "description": "A colleague in the active company (for assigning tickets, owners, ...).",
+        "description": "A colleague in the active company (for assigning tickets, owners, ...). Every member can read\nthis list, so it names people and no more; e-mail addresses and roles are under `/admin/users`.",
         "required": [
           "id",
           "display_name",
-          "email",
-          "roles"
+          "technician"
         ],
         "properties": {
           "display_name": {
-            "type": "string"
-          },
-          "email": {
             "type": "string"
           },
           "id": {
             "type": "string",
             "format": "uuid"
           },
-          "roles": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
+          "technician": {
+            "type": "boolean",
+            "description": "Has the technician role, so can be chosen for field service work."
           }
         }
       },

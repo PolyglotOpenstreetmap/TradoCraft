@@ -130,7 +130,7 @@ class _JobFormState extends ConsumerState<JobForm> {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final users = (ref.watch(usersProvider).value ?? const <CompanyUser>[])
-        .where((u) => u.roles.contains('technician'))
+        .where((u) => u.technician)
         .toList();
     const gap = SizedBox(height: 12, width: 12);
     Widget when(String label, DateTime? v, ValueChanged<DateTime> set) =>

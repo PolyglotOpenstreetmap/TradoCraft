@@ -75,7 +75,7 @@ test('Helpdesk ticket checklist progress and linked To-do handover', async ({ pa
 
   await task(page).getByRole('button', { name: 'Edit', exact: true }).click();
   const assignee = () => task(page).getByRole('combobox', { name: 'Assignee' });
-  await assignee().selectOption({ label: 'Sales User (sales@example.com)' });
+  await assignee().selectOption({ label: 'Sales User' });
   await task(page).getByRole('button', { name: 'Save', exact: true }).click();
   await expect(task(page)).toHaveCount(0);
   await page.getByRole('combobox', { name: 'Task list' }).selectOption('assigned');
