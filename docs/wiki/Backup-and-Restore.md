@@ -15,8 +15,6 @@
 | `postgresql.conf` and `pg_hba.conf` of a packaged PostgreSQL (in `/etc`) | **no** - back them up with the host |
 | The mail outbox folder of non-live environments | no (not needed) |
 
-The runbook still says that attachments are stored in the database. The script is the reference: it archives the file directory, and a restore needs `--files-target` for it.
-
 The default rule:
 
 | | Default |
@@ -49,23 +47,33 @@ The database in `DATABASE_URL` is the application database: its latest migration
 
 ### Docker Compose
 
-`BACKUP_EXEC` runs `pg_basebackup` and `psql` inside the database container over its local socket, so no replication port or `pg_hba.conf` change is needed. Only the user and database name are taken from `DATABASE_URL`:
+`BACKUP_EXEC` runs `pg_basebackup` and `psql` inside the database container over its local socket, so no replication port or `pg_hba.conf` change is needed. Only the user and database name are taken from `DATABASE_URL`.
+
+The Compose files keep uploaded files in the `filestorage` volume, which `backupctl` cannot read from the
+host. Copy them out and back up while the API, portal server and worker are stopped, so that no file is
+added between the copy and the database backup. Save this as a script, for example
+`/srv/tradocraft/backup.sh`, and run it every night; the services are down while it runs, and the `trap`
+starts them again also when a step fails:
 
 ```bash
+#!/usr/bin/env bash
+set -euo pipefail
 cd /srv/tradocraft          # the directory with docker-compose.yml
-BACKUP_DIR=/srv/tradocraft-backups BACKUP_EXEC="docker compose exec -T db" \
-  FILE_STORAGE_DIR=/path/on/the/host/to/the/files \
+copy=/srv/tradocraft-files-copy
+trap 'rm -rf "$copy"; docker compose start api portal-api worker' EXIT
+docker compose stop api portal-api worker
+rm -rf "$copy"
+docker compose cp api:/var/lib/tradocraft/files "$copy"
+BACKUP_DIR=/srv/tradocraft-backups FILE_STORAGE_DIR="$copy" BACKUP_EXEC="docker compose exec -T db" \
   DATABASE_URL=postgresql://tradocraft@db/tradocraft scripts/backupctl backup
 ```
-
-`FILE_STORAGE_DIR` is read on the machine where `backupctl` runs. The Compose files keep the files in the named volume `filestorage`, mounted at `/var/lib/tradocraft/files` in the containers. Not documented yet: how to expose that volume to `backupctl` on the host. Options are to replace the named volume by a bind mount of a host folder in your Compose file, or to look up the volume's folder with `docker volume inspect`; test either with a verified restore before you rely on it.
 
 To verify or restore without installing PostgreSQL on the host, run `backupctl` in the same image as the server. Use your own non-root user id, the one that owns the backups:
 
 ```bash
 docker run --rm --user "$(id -u):$(id -g)" -e BACKUP_DIR=/backups -e BACKUPCTL_CONFIG=/dev/null \
   -v /srv/tradocraft-backups:/backups -v "$PWD/scripts:/scripts:ro" \
-  postgres:19 /scripts/backupctl verify latest
+  postgres:19.0-trixie /scripts/backupctl verify latest
 ```
 
 ## Daily backup and weekly verification
@@ -77,7 +85,7 @@ scripts/backupctl verify latest     # restore into a throwaway directory and che
 scripts/backupctl prune --dry-run   # what the retention rule would remove
 ```
 
-Cron, as the backup user. `MAILTO` mails the output of a failed run, so make sure the host can deliver mail:
+With Docker Compose, schedule the script above instead of `backupctl backup`. Cron, as the backup user. `MAILTO` mails the output of a failed run, so make sure the host can deliver mail:
 
 ```cron
 MAILTO=ops@example.com
@@ -132,19 +140,25 @@ Use this when the database is lost or damaged, or when you must go back to the s
 2. **Choose and verify the backup:** `scripts/backupctl list`, then `scripts/backupctl verify <ID>`. If it fails, take the next older one.
 3. **Stop PostgreSQL and keep the old data directory.** Do not delete it until the restore works.
    - Packaged server: `systemctl stop postgresql`, then `mv /var/lib/postgresql/16/main /var/lib/postgresql/16/main.broken`.
-   - Docker Compose: `docker compose stop db`, copy the volume out (`docker run --rm -v tradocraft_pgdata:/from -v /srv/pgdata-broken:/to debian cp -a /from/. /to/`), then `docker compose rm -f db && docker volume rm tradocraft_pgdata`. The volume name is `<project>_pgdata`; see `docker volume ls`.
-   - Move the old file storage directory aside as well.
+   - Docker Compose: `docker compose stop db`, copy both volumes out
+     (`docker run --rm -v tradocraft_pgdata:/from -v /srv/pgdata-broken:/to debian cp -a /from/. /to/`, and the
+     same with `tradocraft_filestorage` and `/srv/files-broken`), then remove the containers and the volumes
+     (`docker compose rm -sf db api portal-api worker && docker volume rm tradocraft_pgdata tradocraft_filestorage`).
+     The volume names are `<project>_pgdata` and `<project>_filestorage`; see `docker volume ls`.
+   - Packaged server: move the old file storage directory aside as well.
 4. **Restore into the empty locations**, database and files together:
    - Packaged server, as the postgres user: `sudo -u postgres BACKUP_DIR=/srv/tradocraft-backups scripts/backupctl restore <ID> /var/lib/postgresql/16/main --files-target /srv/tradocraft/files`. The configuration in `/etc/postgresql` stays as it was.
-   - Docker Compose: recreate the empty volume through the database service and restore into it as the image's postgres user (the runbook's command; the `--files-target` part and the extra mount are an addition that has not been tested, and the postgres user must be able to write to `/srv/restored-files`):
+   - Docker Compose: restore into both volumes as the image's postgres user (it has the same user id as the application, so the application can use the restored files):
 
      ```bash
+     docker compose run --rm --no-deps --entrypoint true api   # creates the empty file volume
      docker compose run --rm --no-deps --user postgres -e BACKUP_DIR=/backups -e BACKUPCTL_CONFIG=/dev/null \
-       -v /srv/tradocraft-backups:/backups -v "$PWD/scripts:/scripts:ro" -v /srv/restored-files:/files \
-       --entrypoint /scripts/backupctl db restore <ID> /var/lib/postgresql/19/docker --files-target /files/restored
+       -v /srv/tradocraft-backups:/backups -v "$PWD/scripts:/scripts:ro" \
+       -v tradocraft_filestorage:/var/lib/tradocraft/files --entrypoint /scripts/backupctl \
+       db restore <ID> /var/lib/postgresql/19/docker --files-target /var/lib/tradocraft/files
      ```
 
-     The postgres user must be able to read the backups (for example `chmod -R o+rX` for the duration, or `chown 999` on a copy). Then put the restored files where the `filestorage` volume or your bind mount expects them. Not documented yet: a tested way to fill the `filestorage` volume from `--files-target`; check the files by opening an attachment in step 6.
+     The postgres user must be able to read the backups (for example `chmod -R o+rX` for the duration, or `chown 999` on a copy).
 5. **Start PostgreSQL** (`systemctl start postgresql` or `docker compose up -d db`). It replays the backup's WAL; the log shows `database system is ready to accept connections`.
 6. **Start the API and the portal server, not the worker yet.** The API applies newer migrations at boot if the code is newer than the backup. Check recent records and that attachments open.
 7. **Decide about queued mail.** Mail that was waiting in the backup is sent again when the worker starts, even though live may already have sent it after the backup was taken. List it:

@@ -10,9 +10,6 @@ Module overview: [ARCHITECTURE.md](ARCHITECTURE.md).
 v0.6.0 was released on 2026-12-06. Its contents are in the [changelog](../CHANGELOG.md#060---2026-12-06).
 Pull requests #254 to #268 have merged since and are not in a tagged release.
 
-**Before the next release**
-- A restore with the Docker Compose commands of the backup runbook has not been tried on PostgreSQL 19.
-
 **Release rehearsal, 2026-12-07**
 - The release workflow ran on a test tag in a fork, on `main` at `2db8eea9`. It built both images, the
   Windows app and the Windows demo, and the packaged Compose stack passed the smoke test on an empty
@@ -21,6 +18,11 @@ Pull requests #254 to #268 have merged since and are not in a tagged release.
 - The demo ZIP of that test release was then downloaded and run on a real Windows PC without problems.
 - Not covered: an upgrade of existing data, and the demo's setup EXE. The Android workflow
   stopped at its signing check, because the fork has no signing secrets.
+- Backup, verification and restore of the packaged Compose stack were then run on PostgreSQL 19 with the
+  images of that test release; an uploaded file came back unchanged. The runbook's Docker commands did not
+  work and were corrected. Not tried: the packaged-server commands and the restore drill.
+- Open: with Docker, `backupctl` cannot read the `filestorage` volume, so the nightly backup stops the
+  API, portal server and worker while it runs.
 
 **Merged since v0.6.0**
 - Supplier order days and closures on a Calendar tab in the web app (ADR 0105, #258).
