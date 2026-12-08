@@ -166,9 +166,8 @@ pub fn InterfaceLanguagePicker() -> impl IntoView {
     .into_any()
 }
 
-mod names {
-    include!("../../core/src/languages/names_table.rs");
-}
+#[path = "../../core/src/languages/names_table.rs"]
+mod names;
 
 /// The language's own name, or the code when unknown.
 pub fn language_name(code: &str) -> String {

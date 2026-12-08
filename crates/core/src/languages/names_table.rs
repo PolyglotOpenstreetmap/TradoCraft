@@ -1,5 +1,5 @@
-// The ISO 639-1 language names, shared by the core crate and the web UI (which includes this file
-// with `include!`, ADR 0101). Keep it to this one constant.
+// The ISO 639-1 language names, shared by the core crate and the web UI (which loads this file
+// as a module through `#[path]`, ADR 0101). Keep it to this one constant.
 
 /// `(code, English name, endonym)` for every ISO 639-1 code, sorted by code.
 pub const LANGUAGE_NAMES: &[(&str, &str, &str)] = &[
