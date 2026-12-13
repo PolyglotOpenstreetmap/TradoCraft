@@ -1439,3 +1439,64 @@ async fn first_sign_in_never_binds_by_an_unverified_email(db: PgPool) {
     assert!(bind_oidc_user(&state, &env, &ok).await.is_ok());
     assert_eq!(subject_of(&db, em).await.as_deref(), Some("owner"));
 }
+
+#[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
+async fn an_expired_key_is_not_served_while_the_refresh_is_throttled(db: PgPool) {
+    let a = MockIdp::start("a", "k1", 0).await;
+    let s = IdpSettings {
+        jwks_ttl: Duration::from_secs(2),
+        refresh_throttle: Duration::from_secs(600),
+        ..settings()
+    };
+    let (app, state) = oidc_app(db.clone(), s, None).await;
+    insert_provider(&db, &a, "A", "aud-a").await;
+    reload(&state).await;
+    let t = a.token("k1", 0, &user_claims(&a, "aud-a", "s", "admin@example.com"));
+    assert_eq!(me(&app, &t).await.0, StatusCode::OK);
+    tokio::time::sleep(Duration::from_millis(2300)).await;
+    assert_eq!(me(&app, &t).await.0, StatusCode::UNAUTHORIZED);
+    assert_eq!(a.jwks_hits(), 1, "the throttle held");
+}
+
+#[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
+async fn an_oidc_subject_waits_for_a_provider_change_in_flight(db: PgPool) {
+    let env_idp = MockIdp::start("env", "ke", 2).await;
+    let env = ProviderConfig::from_env(&format!("{}/", env_idp.issuer), "aud-env");
+    let (app, _state) = oidc_app(db.clone(), settings(), Some(env)).await;
+    let t = env_idp.token(
+        "ke",
+        2,
+        &user_claims(&env_idp, "aud-env", "legacy-sub", "admin@example.com"),
+    );
+    let b = MockIdp::start("b", "kb", 1).await;
+    insert_provider(&db, &b, "B", "aud-b").await;
+    let sales: uuid::Uuid =
+        sqlx::query_scalar("SELECT id FROM core.users WHERE email = 'sales@example.com'")
+            .fetch_one(&db)
+            .await
+            .unwrap();
+    // A provider change in flight holds the provider lock and deletes the issuer.
+    let mut tx = db.begin().await.unwrap();
+    sqlx::query("SELECT pg_advisory_xact_lock($1)")
+        .bind(0x1D3_0052_i64)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    sqlx::query("DELETE FROM core.identity_providers WHERE issuer = $1")
+        .bind(&b.issuer)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    let uri = format!("/api/v1/admin/users/{sales}/oidc-subject");
+    let body = json!({"issuer": b.issuer, "subject": "s1"});
+    let request = bcall(&app, Some(&t), Method::PUT, &uri, Some(body));
+    tokio::pin!(request);
+    tokio::select! {
+        _ = &mut request => panic!("the request must wait for the provider lock"),
+        _ = tokio::time::sleep(Duration::from_millis(500)) => {}
+    }
+    tx.commit().await.unwrap();
+    let (st, _) = request.await;
+    assert_eq!(st, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(subject_of(&db, "sales@example.com").await, None);
+}

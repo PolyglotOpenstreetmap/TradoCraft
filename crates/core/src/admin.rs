@@ -571,16 +571,23 @@ async fn update_admin_user(
         &modules::validate_user_disabled(&company_disabled, &input.disabled_modules)
             .map_err(AppError::Validation)?,
     );
-    let locked: Option<Uuid> = sqlx::query_scalar(
-        "SELECT user_id FROM core.user_companies WHERE user_id = $1 AND company_id = $2 FOR UPDATE",
+    // Serialises membership changes of this company, so concurrent demotions see each other.
+    sqlx::query("SELECT 1 FROM core.companies WHERE id = $1 FOR NO KEY UPDATE")
+        .bind(user.company_id)
+        .execute(&mut *tx)
+        .await?;
+    let locked: Option<(Uuid, String)> = sqlx::query_as(
+        "SELECT uc.user_id, u.display_name FROM core.user_companies uc
+         JOIN core.users u ON u.id = uc.user_id
+         WHERE uc.user_id = $1 AND uc.company_id = $2 FOR UPDATE OF uc",
     )
     .bind(id)
     .bind(user.company_id)
     .fetch_optional(&mut *tx)
     .await?;
-    if locked.is_none() {
+    let Some((_, current_name)) = locked else {
         return Err(AppError::NotFound("user"));
-    }
+    };
     if id == user.user_id {
         if !input.active {
             return Err(AppError::Conflict("you cannot deactivate yourself".into()));
@@ -591,11 +598,26 @@ async fn update_admin_user(
             ));
         }
     }
-    sqlx::query("UPDATE core.users SET display_name = $2 WHERE id = $1")
+    if name != current_name {
+        // The name lives on the shared account, so only a person in this company alone may be renamed.
+        let elsewhere: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM core.user_companies WHERE user_id = $1 AND company_id <> $2)",
+        )
         .bind(id)
-        .bind(&name)
-        .execute(&mut *tx)
+        .bind(user.company_id)
+        .fetch_one(&mut *tx)
         .await?;
+        if elsewhere {
+            return Err(AppError::Conflict(
+                "the name is shared with other companies this person belongs to and cannot be changed here".into(),
+            ));
+        }
+        sqlx::query("UPDATE core.users SET display_name = $2 WHERE id = $1")
+            .bind(id)
+            .bind(&name)
+            .execute(&mut *tx)
+            .await?;
+    }
     sqlx::query(
         "UPDATE core.user_companies SET roles = $3, disabled_modules = $4, active = $5
          WHERE user_id = $1 AND company_id = $2",

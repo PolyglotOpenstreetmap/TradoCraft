@@ -788,6 +788,9 @@ async fn set_oidc_subject(
     Json(input): Json<OidcSubjectInput>,
 ) -> AppResult<StatusCode> {
     guard(&state, &user).await?;
+    let mut tx = state.db.begin().await?;
+    // Same lock as provider changes: the issuer cannot be deleted between the check and the write.
+    lock_providers(&mut tx).await?;
     let value = match input
         .subject
         .as_deref()
@@ -801,7 +804,7 @@ async fn set_oidc_subject(
                 "SELECT EXISTS (SELECT 1 FROM core.identity_providers WHERE issuer = $1)",
             )
             .bind(&issuer)
-            .fetch_one(&state.db)
+            .fetch_one(&mut *tx)
             .await?;
             if !known {
                 return Err(AppError::Validation(
@@ -811,7 +814,6 @@ async fn set_oidc_subject(
             Some(format!("{issuer}|{sub}"))
         }
     };
-    let mut tx = state.db.begin().await?;
     let done = sqlx::query("UPDATE core.users SET oidc_subject = $2 WHERE id = $1")
         .bind(id)
         .bind(&value)
