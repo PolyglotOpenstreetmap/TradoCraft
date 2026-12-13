@@ -591,29 +591,42 @@ pub async fn load_extra_seed(
     }
     files.sort();
     let _guard = seed_lock(db).await?;
+    // The marker and the records of the adopted files are written in one transaction, so an
+    // interrupted adoption leaves neither behind and the next start adopts again.
+    let mut adoption = db.begin().await?;
     let first = sqlx::query(
         "INSERT INTO core.extra_seed_adopted (adopted) VALUES (true) ON CONFLICT DO NOTHING",
     )
-    .execute(db)
+    .execute(&mut *adoption)
     .await?
     .rows_affected()
         == 1;
-    let adopt = first && existing;
+    if first && existing {
+        let names: Vec<String> = files
+            .iter()
+            .map(|f| {
+                f.file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default()
+            })
+            .collect();
+        sqlx::query(
+            "INSERT INTO core.extra_seed_files (file_name) SELECT unnest($1::text[]) \
+             ON CONFLICT DO NOTHING",
+        )
+        .bind(&names)
+        .execute(&mut *adoption)
+        .await?;
+        adoption.commit().await?;
+        return Ok(Vec::new());
+    }
+    adoption.commit().await?;
     let mut ran = Vec::new();
     for f in files {
         let name = f
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
-        if adopt {
-            sqlx::query(
-                "INSERT INTO core.extra_seed_files (file_name) VALUES ($1) ON CONFLICT DO NOTHING",
-            )
-            .bind(&name)
-            .execute(db)
-            .await?;
-            continue;
-        }
         let done: bool = sqlx::query_scalar(
             "SELECT EXISTS (SELECT 1 FROM core.extra_seed_files WHERE file_name = $1)",
         )

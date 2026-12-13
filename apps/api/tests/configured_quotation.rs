@@ -557,6 +557,43 @@ async fn extra_seed_files_of_an_existing_database_are_adopted_not_rerun(db: PgPo
 }
 
 #[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
+async fn an_interrupted_adoption_leaves_no_marker_and_runs_nothing_later(db: PgPool) {
+    let _app = setup(db.clone()).await;
+    let dir = tempfile::tempdir().unwrap();
+    let insert = "INSERT INTO products.products (id, code, name, unit, product_type, vat_rate)
+         VALUES ('00000000-0000-7000-8000-0000000003f3', 'EXTRA-3', 'Extra', 'pcs', 'purchased', 21);";
+    sqlx::raw_sql(insert).execute(&db).await.unwrap();
+    std::fs::write(dir.path().join("10_product.sql"), insert).unwrap();
+    // The adoption stops while it records the files.
+    sqlx::raw_sql(
+        "CREATE FUNCTION public.stop_adoption() RETURNS trigger LANGUAGE plpgsql AS $$
+         BEGIN RAISE EXCEPTION 'stopped'; END $$;
+         CREATE TRIGGER stop_adoption BEFORE INSERT ON core.extra_seed_files
+             FOR EACH ROW EXECUTE FUNCTION public.stop_adoption();",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    assert!(tradocraft_api::load_extra_seed(&db, dir.path(), true)
+        .await
+        .is_err());
+    let marked: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM core.extra_seed_adopted)")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert!(!marked, "the marker is rolled back with the file records");
+    // The next start adopts again instead of running the file a second time.
+    sqlx::raw_sql("DROP TRIGGER stop_adoption ON core.extra_seed_files")
+        .execute(&db)
+        .await
+        .unwrap();
+    assert!(tradocraft_api::load_extra_seed(&db, dir.path(), true)
+        .await
+        .unwrap()
+        .is_empty());
+}
+
+#[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
 async fn reimport_publishes_the_final_committed_version(db: PgPool) {
     use axum::body::Body;
     use axum::http::Request;
