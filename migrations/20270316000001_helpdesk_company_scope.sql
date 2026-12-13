@@ -10,9 +10,9 @@
 -- The new keys are added NOT VALID, so the big tables are not scanned under a heavy lock; the next
 -- migration validates them. New and changed rows are checked from here on.
 
--- Targets of the composite keys.
-ALTER TABLE helpdesk.teams   ADD CONSTRAINT teams_id_company_key   UNIQUE (id, company_id);
-ALTER TABLE helpdesk.tickets ADD CONSTRAINT tickets_id_company_key UNIQUE (id, company_id);
+-- Targets of the composite keys; their indexes were built without blocking by 20270314900006-7.
+ALTER TABLE helpdesk.teams   ADD CONSTRAINT teams_id_company_key UNIQUE USING INDEX teams_id_company_key;
+ALTER TABLE helpdesk.tickets ADD CONSTRAINT tickets_id_company_key UNIQUE USING INDEX tickets_id_company_key;
 
 -- Teams: the company default, the team of a ticket and the routing team of a mailbox.
 UPDATE helpdesk.settings s SET default_team_id = NULL

@@ -2,9 +2,10 @@
 -- the stock setup guard, and reservations that are consumed in full.
 
 -- Targets of the composite (company_id, id) keys below. id is already unique, so these cannot fail.
-ALTER TABLE inventory.warehouses ADD CONSTRAINT warehouses_company_id_id_key UNIQUE (company_id, id);
-ALTER TABLE inventory.locations  ADD CONSTRAINT locations_company_id_id_key  UNIQUE (company_id, id);
-ALTER TABLE inventory.lots       ADD CONSTRAINT lots_company_id_id_key       UNIQUE (company_id, id);
+-- Their indexes were built without blocking writes by 20270314900001-3; this only adopts them.
+ALTER TABLE inventory.warehouses ADD CONSTRAINT warehouses_company_id_id_key UNIQUE USING INDEX warehouses_company_id_id_key;
+ALTER TABLE inventory.locations  ADD CONSTRAINT locations_company_id_id_key UNIQUE USING INDEX locations_company_id_id_key;
+ALTER TABLE inventory.lots       ADD CONSTRAINT lots_company_id_id_key UNIQUE USING INDEX lots_company_id_id_key;
 
 -- The composite keys are added NOT VALID so that new and changed rows are checked at once without
 -- failing the upgrade of an installation that already holds a mixed row. They are validated by

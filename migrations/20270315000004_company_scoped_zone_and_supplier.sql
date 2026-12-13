@@ -4,8 +4,9 @@
 -- 20270315000005; one that finds old bad rows stays NOT VALID with a warning, to be validated after the rows
 -- are corrected. The single-column keys stay; the ON DELETE action is repeated where it is not
 -- the default so that both keys agree.
-ALTER TABLE pricing.price_zones ADD CONSTRAINT price_zones_company_id_id_key UNIQUE (company_id, id);
-ALTER TABLE purchasing.suppliers ADD CONSTRAINT suppliers_company_id_id_key UNIQUE (company_id, id);
+-- The unique indexes were built without blocking writes by 20270314900004-5; this only adopts them.
+ALTER TABLE pricing.price_zones ADD CONSTRAINT price_zones_company_id_id_key UNIQUE USING INDEX price_zones_company_id_id_key;
+ALTER TABLE purchasing.suppliers ADD CONSTRAINT suppliers_company_id_id_key UNIQUE USING INDEX suppliers_company_id_id_key;
 
 ALTER TABLE pricing.zone_prices
     ADD CONSTRAINT zone_prices_company_zone_fkey

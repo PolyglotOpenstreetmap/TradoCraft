@@ -8,7 +8,8 @@
 
 -- Import jobs: the uploaded file is of the job's company. A job keeps its history without the
 -- file, so a foreign file is cleared, not the job.
-ALTER TABLE core.import_files ADD CONSTRAINT import_files_id_company_key UNIQUE (id, company_id);
+-- (The unique indexes adopted here were built without blocking by 20270314900008-9.)
+ALTER TABLE core.import_files ADD CONSTRAINT import_files_id_company_key UNIQUE USING INDEX import_files_id_company_key;
 UPDATE core.import_jobs j SET file_id = NULL
  WHERE file_id IS NOT NULL
    AND NOT EXISTS (SELECT 1 FROM core.import_files f WHERE f.id = j.file_id AND f.company_id = j.company_id);
@@ -23,7 +24,7 @@ ALTER TABLE core.import_jobs VALIDATE CONSTRAINT import_jobs_file_company_fkey;
 -- linked to a note of another record goes back to "uploaded, not posted" (message_id empty), where
 -- the clean-up job removes it; deleting the note then no longer takes it along.
 ALTER TABLE chatter.messages
-    ADD CONSTRAINT messages_id_record_key UNIQUE (id, company_id, record_kind, record_id);
+    ADD CONSTRAINT messages_id_record_key UNIQUE USING INDEX messages_id_record_key;
 UPDATE chatter.message_files f SET message_id = NULL
  WHERE message_id IS NOT NULL
    AND NOT EXISTS (SELECT 1 FROM chatter.messages m
