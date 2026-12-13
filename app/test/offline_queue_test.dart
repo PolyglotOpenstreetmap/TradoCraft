@@ -429,12 +429,13 @@ void main() {
     () async {
       final base = ScopedKvStore(store, 'http://test|token:');
       late OfflineQueue unpinned;
-      var late = false;
+      Future<void>? late;
       // The old queue saves a change just as the new one removes what it moved.
       final before = _OnRemove(base, () async {
-        if (late) return;
-        late = true;
-        await add(unpinned, OpType.start, 'b', id: 'late');
+        late ??= add(unpinned, OpType.start, 'b', id: 'late');
+        for (var i = 0; i < 20; i++) {
+          await Future<void>.delayed(Duration.zero);
+        }
       });
       unpinned = open2(base, server, clock);
       await add(unpinned, OpType.start, 'a', id: 's1');
@@ -445,7 +446,8 @@ void main() {
         earlier: before,
       );
       await q.ready;
-      expect(late, isTrue);
+      expect(late, isNotNull);
+      await late;
       await q.process();
       expect(server.sent, ['POST $_a/start', 'POST $_b/start']);
       expect(q.count, 0);
@@ -453,6 +455,40 @@ void main() {
         store.data.keys.where((k) => k.startsWith('http://test|token::')),
         isEmpty,
       );
+      unpinned.dispose();
+      q.dispose();
+    },
+  );
+
+  test(
+    'a write saved after the move last reads the old list is not lost',
+    () async {
+      final base = ScopedKvStore(store, 'http://test|token:');
+      late OfflineQueue unpinned;
+      Future<void>? late;
+      var reads = 0;
+      // The old queue saves a change right after the move reads the old list for the last time.
+      final before = _OnIndexRead(base, () async {
+        if (++reads != 2) return;
+        late = add(unpinned, OpType.start, 'b', id: 'late');
+        for (var i = 0; i < 20; i++) {
+          await Future<void>.delayed(Duration.zero);
+        }
+      });
+      unpinned = open2(base, server, clock);
+      await add(unpinned, OpType.start, 'a', id: 's1');
+      final q = open2(
+        ScopedKvStore(store, 'http://test|token:co'),
+        server,
+        clock,
+        earlier: before,
+      );
+      await q.ready;
+      expect(late, isNotNull);
+      await late;
+      await q.process();
+      expect(server.sent, ['POST $_a/start', 'POST $_b/start']);
+      expect(q.count, 0);
       unpinned.dispose();
       q.dispose();
     },
@@ -563,4 +599,24 @@ class _OnRemove implements KvStore {
     await hook();
     await inner.remove(key);
   }
+}
+
+/// Runs [hook] each time the list of waiting operations is read from [inner].
+class _OnIndexRead implements KvStore {
+  _OnIndexRead(this.inner, this.hook);
+  final KvStore inner;
+  final Future<void> Function() hook;
+
+  @override
+  Future<String?> get(String key) async {
+    final value = await inner.get(key);
+    if (key == 'offline_queue_v1') await hook();
+    return value;
+  }
+
+  @override
+  Future<void> set(String key, String value) => inner.set(key, value);
+
+  @override
+  Future<void> remove(String key) => inner.remove(key);
 }

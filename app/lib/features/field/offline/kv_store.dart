@@ -64,6 +64,10 @@ class _Prefs implements KvStore {
   }
 }
 
+/// The device storage under [store]'s prefixes: two scoped stores of one device share it.
+KvStore rootStore(KvStore store) =>
+    store is ScopedKvStore ? rootStore(store._inner) : store;
+
 /// Prefixes every key, so that two people using the same device do not see (or send) each
 /// other's waiting changes and cached jobs.
 class ScopedKvStore implements KvStore {

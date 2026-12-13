@@ -215,7 +215,7 @@ class OfflineQueue extends ChangeNotifier {
   /// worst keeps a copy, which the server accepts twice. Only the moved ids leave [from]'s list:
   /// an operation the replaced queue saved there meanwhile stays listed, and the next load or
   /// run moves it.
-  Future<void> _adopt(KvStore from) async {
+  Future<void> _adopt(KvStore from) => _listed(() async {
     final ids = await _indexOf(from);
     if (ids.isEmpty) return;
     for (final id in ids) {
@@ -242,6 +242,20 @@ class OfflineQueue extends ChangeNotifier {
       await from.set(_indexKey, jsonEncode(left));
     }
     if (!_disposed) notifyListeners();
+  });
+
+  /// The end of the chain of list changes per device storage, shared by every queue on it: the
+  /// queue being replaced and the one taking over its writes must not change a list between the
+  /// other's read and write of it.
+  static final _listTails = Expando<Future<void>>();
+
+  /// Runs [body], which reads or writes a list of waiting operations, after every earlier one
+  /// on the same device storage.
+  Future<T> _listed<T>(Future<T> Function() body) {
+    final root = rootStore(store);
+    final run = (_listTails[root] ?? Future<void>.value()).then((_) => body());
+    _listTails[root] = run.then((_) {}, onError: (Object _) {});
+    return run;
   }
 
   static Future<List<String>> _indexOf(KvStore store) async {
@@ -294,10 +308,12 @@ class OfflineQueue extends ChangeNotifier {
       entityId: entityId,
       dataBytes: data?.length ?? 0,
     );
-    if (data != null) await store.set(_dataKey(id), base64Encode(data));
-    await _saveOp(op);
-    _ops.add(op);
-    await _saveIndex();
+    await _listed(() async {
+      if (data != null) await store.set(_dataKey(id!), base64Encode(data));
+      await _saveOp(op);
+      _ops.add(op);
+      await _saveIndex();
+    });
     notifyListeners();
     return op;
   }
@@ -421,12 +437,12 @@ class OfflineQueue extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> _remove(QueuedOp op) async {
+  Future<void> _remove(QueuedOp op) => _listed(() async {
     _ops.removeWhere((o) => o.id == op.id);
     await _saveIndex();
     await store.remove(_opKey(op.id));
     if (op.dataBytes > 0) await store.remove(_dataKey(op.id));
-  }
+  });
 
   Future<Map<String, Object?>?> _send(QueuedOp op) async {
     final base = '/api/v1/field/jobs/${op.jobId}';
