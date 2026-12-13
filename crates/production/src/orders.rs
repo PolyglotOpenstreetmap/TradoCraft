@@ -429,10 +429,12 @@ const BY_RANK: [&str; 5] = [
 async fn short_line(conn: &mut PgConnection, company_id: Uuid, order_id: Uuid) -> AppResult<bool> {
     let lines: Vec<(Uuid, Decimal)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT order_line_id, {COVERED} FROM production.production_orders
-         WHERE order_id = $1 AND order_line_id IS NOT NULL AND status <> 'cancelled'
+         WHERE order_id = $1 AND company_id = $2 AND order_line_id IS NOT NULL
+           AND status <> 'cancelled'
          GROUP BY order_line_id"
     )))
     .bind(order_id)
+    .bind(company_id)
     .fetch_all(&mut *conn)
     .await?;
     for (line_id, covered) in lines {
@@ -864,9 +866,10 @@ async fn release(
                 .ordered;
             let planned: Decimal = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
                 "SELECT {COVERED} FROM production.production_orders
-                     WHERE order_line_id = $1 AND status <> 'cancelled'"
+                     WHERE order_line_id = $1 AND company_id = $2 AND status <> 'cancelled'"
             )))
             .bind(line_id)
+            .bind(user.company_id)
             .fetch_one(&mut *tx)
             .await?;
             (product_id, Some(ordered - planned), Some(head.number))
@@ -1475,9 +1478,10 @@ async fn to_release(
                 .ordered;
             let planned: Decimal = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
                 "SELECT {COVERED} FROM production.production_orders
-                     WHERE order_line_id = $1 AND status <> 'cancelled'"
+                     WHERE order_line_id = $1 AND company_id = $2 AND status <> 'cancelled'"
             )))
             .bind(line.id)
+            .bind(user.company_id)
             .fetch_one(&mut *conn)
             .await?;
             if ordered > planned {
