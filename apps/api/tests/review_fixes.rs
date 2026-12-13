@@ -5,7 +5,7 @@
 mod common;
 
 use axum::http::{Method, StatusCode};
-use common::{call, dec, setup};
+use common::{call, dec, setup, wait_for_blocked};
 use serde_json::{json, Value};
 use sqlx::PgPool;
 
@@ -81,9 +81,12 @@ async fn replacements_of_one_product_serialize_and_other_products_are_independen
         .await
         .unwrap();
     let (a, u, b) = (app.clone(), uri.clone(), body.clone());
-    let mut first = tokio::spawn(async move { api(&a, ADMIN, Method::PUT, &u, Some(b)).await });
-    let early = tokio::time::timeout(std::time::Duration::from_millis(500), &mut first).await;
-    assert!(early.is_err(), "the replacement should wait for the lock");
+    let first = tokio::spawn(async move { api(&a, ADMIN, Method::PUT, &u, Some(b)).await });
+    wait_for_blocked(&pool, 1).await;
+    assert!(
+        !first.is_finished(),
+        "the replacement should wait for the lock"
+    );
     // Another product is not held up.
     let (status, _) = api(
         &app,

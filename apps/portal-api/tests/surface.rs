@@ -76,17 +76,23 @@ async fn no_staff_route_exists_on_the_portal_server(db: PgPool) {
             let Ok(method) = Method::from_bytes(method.to_uppercase().as_bytes()) else {
                 continue;
             };
-            let (status, _, _) = Call::new(method.clone(), &uri)
+            let (status, _, body) = Call::new(method.clone(), &uri)
                 .header("x-dev-user", "admin@example.com")
                 .header("authorization", "Bearer not-a-token")
                 .send(&app)
                 .await;
             if customer_facing(path) {
                 customer += 1;
+                // A mis-wired method answers 405; a removed route answers 404 with no body, where a
+                // handler's "no such record" 404 carries the JSON error.
                 assert_ne!(
                     status,
                     StatusCode::METHOD_NOT_ALLOWED,
                     "{method} {path} should be served here"
+                );
+                assert!(
+                    status != StatusCode::NOT_FOUND || !body.is_null(),
+                    "{method} {path} should be served here (no route: {status})"
                 );
             } else {
                 staff += 1;

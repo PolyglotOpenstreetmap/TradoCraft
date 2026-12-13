@@ -458,11 +458,7 @@ async fn configured_quotation_pdf_renders(db: PgPool) {
     .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
 
-    if std::process::Command::new(std::env::var("TYPST_BIN").unwrap_or_else(|_| "typst".into()))
-        .arg("--version")
-        .output()
-        .is_err()
-    {
+    if !common::typst_available() {
         eprintln!("typst not installed; skipping the PDF part");
         return;
     }
@@ -514,6 +510,22 @@ async fn extra_seed_files_run_in_name_order(db: PgPool) {
     assert!(tradocraft_api::load_extra_seed(&db, bad.path())
         .await
         .is_err());
+    // A finished file does not run again, a failed one is retried once it is corrected.
+    assert!(tradocraft_api::load_extra_seed(&db, dir.path())
+        .await
+        .unwrap()
+        .is_empty());
+    std::fs::write(
+        bad.path().join("bad.sql"),
+        "UPDATE products.products SET name = 'Fixed' WHERE code = 'EXTRA-1';",
+    )
+    .unwrap();
+    assert_eq!(
+        tradocraft_api::load_extra_seed(&db, bad.path())
+            .await
+            .unwrap(),
+        ["bad.sql"]
+    );
 }
 
 #[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]

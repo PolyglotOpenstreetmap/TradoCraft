@@ -4,7 +4,7 @@
 mod common;
 
 use axum::http::{Method, StatusCode};
-use common::{call, setup};
+use common::{call, setup, wait_for_blocked};
 use serde_json::{json, Value};
 use sqlx::PgPool;
 
@@ -1339,7 +1339,7 @@ async fn item_writes_wait_for_a_type_being_edited(db: PgPool) {
         )
         .await
     });
-    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    wait_for_blocked(&db, 2).await;
     assert!(!create.is_finished(), "create ignored the type lock");
     assert!(!update.is_finished(), "update ignored the type lock");
     // The edit that held the lock deactivates the type: the waiting create must see it.
@@ -1387,7 +1387,7 @@ async fn an_update_without_a_grid_keeps_the_grid_a_concurrent_update_just_set(db
         )
         .await
     });
-    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    wait_for_blocked(&db, 1).await;
     sqlx::query("UPDATE crm.opportunities SET power_grid_id = $2::uuid WHERE id = $1::uuid")
         .bind(&id)
         .bind(&be400)

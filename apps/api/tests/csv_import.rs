@@ -3,7 +3,7 @@
 mod common;
 
 use axum::http::{Method, StatusCode};
-use common::{raw, setup, Who};
+use common::{raw, setup, wait_for_blocked, Who};
 use serde_json::Value;
 use sqlx::PgPool;
 
@@ -807,7 +807,7 @@ async fn barcode_taken_during_the_import_is_a_row_error(db: PgPool) {
             .await
         })
     };
-    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    wait_for_blocked(&db, 1).await;
     other.commit().await.unwrap();
     let (status, r) = task.await.unwrap();
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{r}");
@@ -851,7 +851,7 @@ async fn customer_code_created_during_the_import_is_updated(db: PgPool) {
             .await
         })
     };
-    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    wait_for_blocked(&db, 1).await;
     other.commit().await.unwrap();
     let (status, r) = task.await.unwrap();
     assert_eq!(status, StatusCode::OK, "{r}");

@@ -516,7 +516,8 @@ async fn an_opt_out_committed_during_confirmation_refuses_the_mailing(db: PgPool
     // Wait until the confirmation is blocked on the lock, then let the opt-out commit.
     for attempt in 0.. {
         let waiting: i64 = sqlx::query_scalar(
-            "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted",
+            "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted
+               AND database = (SELECT oid FROM pg_database WHERE datname = current_database())",
         )
         .fetch_one(&db)
         .await

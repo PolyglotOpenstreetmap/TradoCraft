@@ -63,9 +63,19 @@ async fn related_products_are_compatible_and_fit_the_destination_grid(db: PgPool
     let selected = [UNIT_100, PUMP];
 
     // From either side the rule shows up in the related products of a selected product.
-    for (product, other) in [(UNIT_100, "PUMP-05"), (PUMP, "UNIT-100")] {
+    for (product, own, other) in [
+        (UNIT_100, "UNIT-100", "PUMP-05"),
+        (PUMP, "PUMP-05", "UNIT-100"),
+    ] {
         let (status, rel) = get(&app, &format!("/products/{product}/related")).await;
         assert_eq!(status, StatusCode::OK, "{rel}");
+        // Only rules of the requested product come back, not the whole catalogue.
+        for r in rel["rules"].as_array().unwrap() {
+            assert!(
+                r["a_product_code"] == own || r["b_product_code"] == own,
+                "{product}: a rule that does not involve {own}: {r}"
+            );
+        }
         let compatible: Vec<&str> = rel["rules"]
             .as_array()
             .unwrap()

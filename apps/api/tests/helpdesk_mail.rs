@@ -107,7 +107,19 @@ async fn the_mail_has_the_placeholders_filled_in_and_goes_through_the_outbox(db:
         .2
         .contains(&format!("ticket {number} about Pump leaks")));
     // The agent placeholder reads the owner the earlier action set.
-    assert!(!mails[0].2.contains("handled by ."), "{}", mails[0].2);
+    let agent: String =
+        sqlx::query_scalar("SELECT display_name FROM core.users WHERE id = $1::uuid")
+            .bind(SUPPORT_ID)
+            .fetch_one(&db)
+            .await
+            .unwrap();
+    assert!(!agent.is_empty());
+    assert!(
+        mails[0].2.ends_with(&format!("is handled by {agent}.")),
+        "{}",
+        mails[0].2
+    );
+    assert!(!mails[0].2.contains('{'), "{}", mails[0].2);
     // Audited without a user (it is the system).
     let n: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM audit.events WHERE entity_id = $1::uuid AND action = 'automation_mail_queued' AND user_id IS NULL",

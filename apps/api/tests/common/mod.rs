@@ -108,6 +108,41 @@ pub async fn call(
     )
 }
 
+/// Waits until `waiting` backends of this test's database are blocked on a lock (row, unique
+/// key or advisory), so a test knows its request has reached the lock it holds before it lets
+/// go. A fixed sleep proves nothing: a request that starts late never waits.
+pub async fn wait_for_blocked(db: &PgPool, waiting: i64) {
+    for _ in 0..1000 {
+        let n: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM pg_stat_activity
+             WHERE datname = current_database() AND wait_event_type = 'Lock'",
+        )
+        .fetch_one(db)
+        .await
+        .unwrap();
+        if n >= waiting {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    panic!("{waiting} request(s) never blocked on the lock");
+}
+
+/// Whether `typst` can run. A runner without it skips the PDF checks locally; in CI (`CI` set)
+/// a missing renderer is a failure, so those tests cannot pass without rendering.
+pub fn typst_available() -> bool {
+    let found =
+        std::process::Command::new(std::env::var("TYPST_BIN").unwrap_or_else(|_| "typst".into()))
+            .arg("--version")
+            .output()
+            .is_ok_and(|o| o.status.success());
+    assert!(
+        found || std::env::var_os("CI").is_none(),
+        "typst is not installed: set TYPST_BIN"
+    );
+    found
+}
+
 pub fn dec(v: &Value) -> Decimal {
     v.as_str().expect("decimal as string").parse().unwrap()
 }

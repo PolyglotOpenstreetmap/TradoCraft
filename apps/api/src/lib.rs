@@ -494,12 +494,35 @@ where
         .nest_service("/app/", web_ui)
 }
 
-/// Loads development seed data if the database has no company yet.
+/// Takes the development-seed advisory lock for the life of the returned transaction, so two
+/// servers starting against the same database seed one after the other.
+async fn seed_lock(
+    db: &sqlx::PgPool,
+) -> anyhow::Result<sqlx::Transaction<'static, sqlx::Postgres>> {
+    let mut guard = db.begin().await?;
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('tradocraft.dev_seed', 0))")
+        .execute(&mut *guard)
+        .await?;
+    Ok(guard)
+}
+
+/// Loads development seed data if the database has no company yet. Returns whether it created
+/// the company. When the company already exists the demo configurators are still topped up
+/// (idempotent), so a start that failed after the company was committed is repaired by the next.
 pub async fn seed_if_empty(db: &sqlx::PgPool) -> anyhow::Result<bool> {
+    let _guard = seed_lock(db).await?;
     let companies: i64 = sqlx::query_scalar("SELECT count(*) FROM core.companies")
         .fetch_one(db)
         .await?;
     if companies > 0 {
+        let dev: bool =
+            sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM core.companies WHERE id = $1::uuid)")
+                .bind(DEV_COMPANY_ID)
+                .fetch_one(db)
+                .await?;
+        if dev {
+            seed_configurators(db).await?;
+        }
         return Ok(false);
     }
     // One transaction: a failing baseline-defaults step must not leave a company behind that
@@ -529,22 +552,47 @@ pub async fn seed_configurators(db: &sqlx::PgPool) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Runs every `*.sql` file of `dir` in file-name order, each in its own transaction, after the
-/// development seed (`EXTRA_SEED_DIR`). Meant for demo data that is kept outside this repository.
-/// Returns the file names that ran; stops at the first failing file.
+/// Runs every `*.sql` file of `dir` that has not run yet, in file-name order, each in its own
+/// transaction together with its record in `core.extra_seed_files`, after the development seed
+/// (`EXTRA_SEED_DIR`). Meant for demo data that is kept outside this repository. Returns the
+/// file names that ran now; stops at the first failing file, which the next start retries.
 pub async fn load_extra_seed(
     db: &sqlx::PgPool,
     dir: &std::path::Path,
 ) -> anyhow::Result<Vec<String>> {
     use anyhow::Context;
-    let mut files: Vec<std::path::PathBuf> = std::fs::read_dir(dir)
+    let mut files: Vec<std::path::PathBuf> = Vec::new();
+    for entry in std::fs::read_dir(dir)
         .with_context(|| format!("reading EXTRA_SEED_DIR {}", dir.display()))?
-        .filter_map(|e| e.ok().map(|e| e.path()))
-        .filter(|p| p.is_file() && p.extension().is_some_and(|x| x == "sql"))
-        .collect();
+    {
+        let path = entry
+            .with_context(|| format!("listing EXTRA_SEED_DIR {}", dir.display()))?
+            .path();
+        if path.extension().is_some_and(|x| x == "sql")
+            && std::fs::metadata(&path)
+                .with_context(|| format!("inspecting {}", path.display()))?
+                .is_file()
+        {
+            files.push(path);
+        }
+    }
     files.sort();
+    let _guard = seed_lock(db).await?;
     let mut ran = Vec::new();
     for f in files {
+        let name = f
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let done: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM core.extra_seed_files WHERE file_name = $1)",
+        )
+        .bind(&name)
+        .fetch_one(db)
+        .await?;
+        if done {
+            continue;
+        }
         let sql =
             std::fs::read_to_string(&f).with_context(|| format!("reading {}", f.display()))?;
         let mut tx = db.begin().await?;
@@ -552,12 +600,12 @@ pub async fn load_extra_seed(
             .execute(&mut *tx)
             .await
             .with_context(|| format!("running {}", f.display()))?;
+        sqlx::query("INSERT INTO core.extra_seed_files (file_name) VALUES ($1)")
+            .bind(&name)
+            .execute(&mut *tx)
+            .await?;
         tx.commit().await?;
-        ran.push(
-            f.file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_default(),
-        );
+        ran.push(name);
     }
     Ok(ran)
 }
