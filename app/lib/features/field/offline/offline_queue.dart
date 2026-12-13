@@ -212,10 +212,11 @@ class OfflineQueue extends ChangeNotifier {
 
   /// Moves the operations waiting in [from] behind this queue's own, then forgets them there.
   /// Everything is written here before anything is removed there, so an interrupted move at
-  /// worst keeps a copy, which the server accepts twice.
+  /// worst keeps a copy, which the server accepts twice. Only the moved ids leave [from]'s list:
+  /// an operation the replaced queue saved there meanwhile stays listed, and the next load or
+  /// run moves it.
   Future<void> _adopt(KvStore from) async {
-    final index = jsonDecode(await from.get(_indexKey) ?? '[]');
-    final ids = [for (final id in index is List ? index : const []) '$id'];
+    final ids = await _indexOf(from);
     if (ids.isEmpty) return;
     for (final id in ids) {
       final raw = await from.get(_opKey(id));
@@ -231,7 +232,21 @@ class OfflineQueue extends ChangeNotifier {
       await from.remove(_opKey(id));
       await from.remove(_dataKey(id));
     }
-    await from.remove(_indexKey);
+    final left = [
+      for (final id in await _indexOf(from))
+        if (!ids.contains(id)) id,
+    ];
+    if (left.isEmpty) {
+      await from.remove(_indexKey);
+    } else {
+      await from.set(_indexKey, jsonEncode(left));
+    }
+    if (!_disposed) notifyListeners();
+  }
+
+  static Future<List<String>> _indexOf(KvStore store) async {
+    final index = jsonDecode(await store.get(_indexKey) ?? '[]');
+    return [for (final id in index is List ? index : const []) '$id'];
   }
 
   Future<void> _saveIndex() =>
@@ -291,6 +306,14 @@ class OfflineQueue extends ChangeNotifier {
   /// [force] ignores the waiting time after earlier failures (the "Sync now" button).
   Future<void> process({bool force = false}) async {
     await ready;
+    final from = earlier;
+    if (from != null && !_running && !_disposed) {
+      try {
+        await _adopt(from);
+      } catch (_) {
+        // Left where they were; a later run tries again.
+      }
+    }
     if (_running || _ops.isEmpty) return;
     final pause = _pausedUntil;
     if (!force && pause != null && pause.isAfter(_now())) return;

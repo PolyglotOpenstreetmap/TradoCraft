@@ -425,6 +425,40 @@ void main() {
   );
 
   test(
+    'a write the replaced queue saves during the move is sent, not lost',
+    () async {
+      final base = ScopedKvStore(store, 'http://test|token:');
+      late OfflineQueue unpinned;
+      var late = false;
+      // The old queue saves a change just as the new one removes what it moved.
+      final before = _OnRemove(base, () async {
+        if (late) return;
+        late = true;
+        await add(unpinned, OpType.start, 'b', id: 'late');
+      });
+      unpinned = open2(base, server, clock);
+      await add(unpinned, OpType.start, 'a', id: 's1');
+      final q = open2(
+        ScopedKvStore(store, 'http://test|token:co'),
+        server,
+        clock,
+        earlier: before,
+      );
+      await q.ready;
+      expect(late, isTrue);
+      await q.process();
+      expect(server.sent, ['POST $_a/start', 'POST $_b/start']);
+      expect(q.count, 0);
+      expect(
+        store.data.keys.where((k) => k.startsWith('http://test|token::')),
+        isEmpty,
+      );
+      unpinned.dispose();
+      q.dispose();
+    },
+  );
+
+  test(
     'the queue of a pinned token sign-in looks where the unpinned one saved',
     () async {
       const pinned = Session(
@@ -510,4 +544,23 @@ class _Delayed implements HttpClientAdapter {
 
   @override
   void close({bool force = false}) {}
+}
+
+/// Runs [hook] before the first removal from [inner].
+class _OnRemove implements KvStore {
+  _OnRemove(this.inner, this.hook);
+  final KvStore inner;
+  final Future<void> Function() hook;
+
+  @override
+  Future<String?> get(String key) => inner.get(key);
+
+  @override
+  Future<void> set(String key, String value) => inner.set(key, value);
+
+  @override
+  Future<void> remove(String key) async {
+    await hook();
+    await inner.remove(key);
+  }
 }
