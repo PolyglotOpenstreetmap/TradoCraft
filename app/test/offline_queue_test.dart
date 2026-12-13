@@ -1,8 +1,12 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tradocraft_app/app/api.dart';
+import 'package:tradocraft_app/app/session.dart';
 import 'package:tradocraft_app/features/field/offline/kv_store.dart';
 import 'package:tradocraft_app/features/field/offline/offline_queue.dart';
 
@@ -376,4 +380,134 @@ void main() {
       q.dispose();
     },
   );
+
+  test(
+    'pinning a token sign-in keeps the writes it saved before, data included',
+    () async {
+      final before = ScopedKvStore(store, 'http://test|token:');
+      final unpinned = OfflineQueue(
+        dio: Dio(BaseOptions(baseUrl: 'http://test'))
+          ..httpClientAdapter = server,
+        store: before,
+        now: () => clock,
+        maxBytesPerFile: 100,
+        maxBytesTotal: 150,
+      );
+      await add(unpinned, OpType.start, 'a', id: 's1');
+      await add(
+        unpinned,
+        OpType.photo,
+        'a',
+        id: 'p1',
+        data: Uint8List.fromList([1, 2, 3]),
+      );
+      unpinned.dispose();
+
+      final pinned = ScopedKvStore(store, 'http://test|token:co');
+      await add(open2(pinned, server, clock), OpType.start, 'b', id: 'b1');
+      final q = open2(pinned, server, clock, earlier: before);
+      await q.ready;
+      expect([for (final o in q.ops) o.id], ['b1', 's1', 'p1']);
+      expect(
+        store.data.keys.where((k) => k.startsWith('http://test|token::')),
+        isEmpty,
+        reason: 'nothing is left under the unpinned name',
+      );
+      await q.process();
+      expect(server.sent, [
+        'POST $_b/start',
+        'POST $_a/start',
+        'POST $_a/photos',
+      ]);
+      expect(q.count, 0);
+      q.dispose();
+    },
+  );
+
+  test(
+    'the queue of a pinned token sign-in looks where the unpinned one saved',
+    () async {
+      const pinned = Session(
+        serverUrl: 'http://test',
+        accessToken: 't',
+        companyId: 'co',
+      );
+      final c = ProviderContainer(
+        overrides: [
+          initialSessionProvider.overrideWithValue(pinned),
+          kvStoreProvider.overrideWithValue(store),
+          dioProvider.overrideWithValue(
+            Dio(BaseOptions(baseUrl: 'http://test'))
+              ..httpClientAdapter = server,
+          ),
+        ],
+      );
+      addTearDown(c.dispose);
+      final before = c.read(unpinnedKvStoreProvider);
+      expect(before, isNotNull);
+      final unpinned = open2(before!, server, clock);
+      await add(unpinned, OpType.start, 'a', id: 's1');
+      unpinned.dispose();
+      final q = c.read(offlineQueueProvider);
+      await q.ready;
+      expect([for (final o in q.ops) o.id], ['s1']);
+    },
+  );
+
+  test(
+    'a replaced queue does not touch the shared list when its request ends',
+    () async {
+      final answer = Completer<void>();
+      final slow = _Server()..answer = (_) => 200;
+      final dio = Dio(BaseOptions(baseUrl: 'http://test'))
+        ..httpClientAdapter = _Delayed(slow, answer.future);
+      final old = OfflineQueue(dio: dio, store: store, now: () => clock);
+      await add(old, OpType.start, 'a', id: 's1');
+      final run = old.process();
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      old.dispose();
+      // The queue that replaced it saves a newer change in the meantime.
+      final next = open();
+      await next.ready;
+      await add(next, OpType.start, 'b', id: 'b1');
+      answer.complete();
+      await run;
+      expect(jsonDecode(store.data['offline_queue_v1']!), ['s1', 'b1']);
+      next.dispose();
+    },
+  );
+}
+
+OfflineQueue open2(
+  KvStore store,
+  HttpClientAdapter server,
+  DateTime clock, {
+  KvStore? earlier,
+}) => OfflineQueue(
+  dio: Dio(BaseOptions(baseUrl: 'http://test'))..httpClientAdapter = server,
+  store: store,
+  earlier: earlier,
+  now: () => clock,
+  maxBytesPerFile: 100,
+  maxBytesTotal: 150,
+);
+
+/// Answers like [inner], but only once [gate] completes.
+class _Delayed implements HttpClientAdapter {
+  _Delayed(this.inner, this.gate);
+  final HttpClientAdapter inner;
+  final Future<void> gate;
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions o,
+    Stream<Uint8List>? body,
+    Future<void>? cancel,
+  ) async {
+    await gate;
+    return inner.fetch(o, body, cancel);
+  }
+
+  @override
+  void close({bool force = false}) {}
 }

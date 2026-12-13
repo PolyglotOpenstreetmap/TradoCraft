@@ -145,6 +145,7 @@ class OfflineQueue extends ChangeNotifier {
   OfflineQueue({
     required this.dio,
     required this.store,
+    this.earlier,
     DateTime Function()? now,
     this.maxBytesPerFile = 3 * 1024 * 1024,
     this.maxBytesTotal = 12 * 1024 * 1024,
@@ -158,6 +159,10 @@ class OfflineQueue extends ChangeNotifier {
 
   final Dio dio;
   final KvStore store;
+
+  /// Where this sign-in's writes were saved before its company was pinned, if anywhere else.
+  /// They are moved into [store] when the queue loads, so pinning never strands them.
+  final KvStore? earlier;
   final DateTime Function() _now;
   final int maxBytesPerFile;
   final int maxBytesTotal;
@@ -194,7 +199,39 @@ class OfflineQueue extends ChangeNotifier {
     } catch (_) {
       // Unreadable storage: start empty rather than blocking the app.
     }
+    final from = earlier;
+    if (from != null) {
+      try {
+        await _adopt(from);
+      } catch (_) {
+        // Left where they were; the next start tries again.
+      }
+    }
     if (!_disposed) notifyListeners();
+  }
+
+  /// Moves the operations waiting in [from] behind this queue's own, then forgets them there.
+  /// Everything is written here before anything is removed there, so an interrupted move at
+  /// worst keeps a copy, which the server accepts twice.
+  Future<void> _adopt(KvStore from) async {
+    final index = jsonDecode(await from.get(_indexKey) ?? '[]');
+    final ids = [for (final id in index is List ? index : const []) '$id'];
+    if (ids.isEmpty) return;
+    for (final id in ids) {
+      final raw = await from.get(_opKey(id));
+      final op = raw == null ? null : QueuedOp.fromJson(jsonDecode(raw));
+      if (op == null || _ops.any((o) => o.id == op.id)) continue;
+      final data = await from.get(_dataKey(id));
+      if (data != null) await store.set(_dataKey(id), data);
+      await _saveOp(op);
+      _ops.add(op);
+    }
+    await _saveIndex();
+    for (final id in ids) {
+      await from.remove(_opKey(id));
+      await from.remove(_dataKey(id));
+    }
+    await from.remove(_indexKey);
   }
 
   Future<void> _saveIndex() =>
@@ -283,6 +320,9 @@ class OfflineQueue extends ChangeNotifier {
           error = errorMessage(e);
           result = _classify(e);
         }
+        // Replaced while the request was out (the session changed): the new queue owns the
+        // shared index now and sends this operation again, which the server accepts.
+        if (_disposed) return;
         if (result == SendResult.done) {
           _pausedUntil = null;
           await _remove(op);
@@ -466,6 +506,7 @@ final offlineQueueProvider = Provider<OfflineQueue>((ref) {
   final queue = OfflineQueue(
     dio: ref.watch(dioProvider),
     store: ref.watch(userKvStoreProvider),
+    earlier: ref.watch(unpinnedKvStoreProvider),
   );
   ref.onDispose(queue.dispose);
   return queue;
