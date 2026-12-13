@@ -106,13 +106,15 @@ async fn main() -> anyhow::Result<()> {
         );
     }
     if env("SEED_DEV_DATA").as_deref() == Some("true") {
-        if tradocraft_api::seed_if_empty(&db).await? {
+        let created = tradocraft_api::seed_if_empty(&db).await?;
+        if created {
             tracing::info!("development seed data loaded");
         }
         // Extra demo data kept outside the repository; only together with the development seed.
         // Every start runs the files that have not run yet, so a failed one is retried.
         if let Some(dir) = env("EXTRA_SEED_DIR") {
-            let ran = tradocraft_api::load_extra_seed(&db, std::path::Path::new(&dir)).await?;
+            let ran =
+                tradocraft_api::load_extra_seed(&db, std::path::Path::new(&dir), !created).await?;
             tracing::info!(files = ?ran, "extra seed data loaded from {dir}");
         }
     }

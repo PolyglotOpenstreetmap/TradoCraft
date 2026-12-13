@@ -264,8 +264,20 @@ pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new().routes(routes!(get_environment))
 }
 
-/// Wait for Ctrl-C, or for the portable launcher to close its private stdin pipe.
+/// Wait for Ctrl-C, SIGTERM on Unix, or for the portable launcher to close its private stdin pipe.
 pub async fn shutdown_signal() {
+    #[cfg(unix)]
+    let terminate = async {
+        match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+            Ok(mut stream) => {
+                stream.recv().await;
+            }
+            Err(_) => std::future::pending::<()>().await,
+        }
+    };
+    #[cfg(not(unix))]
+    let terminate = std::future::pending::<()>();
+
     if std::env::var("TRADOCRAFT_SHUTDOWN_ON_STDIN").as_deref() == Ok("1") {
         let (done, closed) = tokio::sync::oneshot::channel();
         std::thread::spawn(move || {
@@ -275,9 +287,13 @@ pub async fn shutdown_signal() {
         tokio::select! {
             _ = closed => {}
             _ = tokio::signal::ctrl_c() => {}
+            _ = terminate => {}
         }
     } else {
-        let _ = tokio::signal::ctrl_c().await;
+        tokio::select! {
+            _ = tokio::signal::ctrl_c() => {}
+            _ = terminate => {}
+        }
     }
 }
 

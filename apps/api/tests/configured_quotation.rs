@@ -494,7 +494,7 @@ async fn extra_seed_files_run_in_name_order(db: PgPool) {
     )
     .unwrap();
     std::fs::write(dir.path().join("notes.txt"), "not SQL").unwrap();
-    let ran = tradocraft_api::load_extra_seed(&db, dir.path())
+    let ran = tradocraft_api::load_extra_seed(&db, dir.path(), false)
         .await
         .unwrap();
     assert_eq!(ran, ["10_product.sql", "20_rename.sql"]);
@@ -507,11 +507,11 @@ async fn extra_seed_files_run_in_name_order(db: PgPool) {
     // A failing file is reported as an error.
     let bad = tempfile::tempdir().unwrap();
     std::fs::write(bad.path().join("bad.sql"), "SELECT * FROM no_such_table;").unwrap();
-    assert!(tradocraft_api::load_extra_seed(&db, bad.path())
+    assert!(tradocraft_api::load_extra_seed(&db, bad.path(), false)
         .await
         .is_err());
     // A finished file does not run again, a failed one is retried once it is corrected.
-    assert!(tradocraft_api::load_extra_seed(&db, dir.path())
+    assert!(tradocraft_api::load_extra_seed(&db, dir.path(), false)
         .await
         .unwrap()
         .is_empty());
@@ -521,10 +521,38 @@ async fn extra_seed_files_run_in_name_order(db: PgPool) {
     )
     .unwrap();
     assert_eq!(
-        tradocraft_api::load_extra_seed(&db, bad.path())
+        tradocraft_api::load_extra_seed(&db, bad.path(), false)
             .await
             .unwrap(),
         ["bad.sql"]
+    );
+}
+
+#[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
+async fn extra_seed_files_of_an_existing_database_are_adopted_not_rerun(db: PgPool) {
+    let _app = setup(db.clone()).await;
+    let dir = tempfile::tempdir().unwrap();
+    // A fixed-id insert fails if it runs twice.
+    let insert = "INSERT INTO products.products (id, code, name, unit, product_type, vat_rate)
+         VALUES ('00000000-0000-7000-8000-0000000003f2', 'EXTRA-2', 'Extra', 'pcs', 'purchased', 21);";
+    sqlx::raw_sql(insert).execute(&db).await.unwrap();
+    std::fs::write(dir.path().join("10_product.sql"), insert).unwrap();
+    // The files already there were run before the ledger existed: recorded, not run.
+    assert!(tradocraft_api::load_extra_seed(&db, dir.path(), true)
+        .await
+        .unwrap()
+        .is_empty());
+    // A file added afterwards runs, even though the ledger was adopted.
+    std::fs::write(
+        dir.path().join("20_rename.sql"),
+        "UPDATE products.products SET name = 'Renamed' WHERE code = 'EXTRA-2';",
+    )
+    .unwrap();
+    assert_eq!(
+        tradocraft_api::load_extra_seed(&db, dir.path(), true)
+            .await
+            .unwrap(),
+        ["20_rename.sql"]
     );
 }
 

@@ -1493,7 +1493,7 @@ async fn an_oidc_subject_waits_for_a_provider_change_in_flight(db: PgPool) {
     tokio::pin!(request);
     tokio::select! {
         _ = &mut request => panic!("the request must wait for the provider lock"),
-        _ = tokio::time::sleep(Duration::from_millis(500)) => {}
+        _ = common::wait_for_blocked(&db, 1) => {}
     }
     tx.commit().await.unwrap();
     let (st, _) = request.await;

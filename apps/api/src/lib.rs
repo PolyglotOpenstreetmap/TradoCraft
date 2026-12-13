@@ -534,6 +534,13 @@ pub async fn seed_if_empty(db: &sqlx::PgPool) -> anyhow::Result<bool> {
     sqlx::query("SELECT crm.seed_baseline_defaults(id) FROM core.companies")
         .execute(&mut *tx)
         .await?;
+    // A fresh database has run no extra seed file: mark the ledger as considered with the
+    // company, so a crash before `load_extra_seed` cannot make the next start adopt them unrun.
+    sqlx::query(
+        "INSERT INTO core.extra_seed_adopted (adopted) VALUES (true) ON CONFLICT DO NOTHING",
+    )
+    .execute(&mut *tx)
+    .await?;
     tx.commit().await?;
     seed_configurators(db).await?;
     Ok(true)
@@ -556,9 +563,15 @@ pub async fn seed_configurators(db: &sqlx::PgPool) -> anyhow::Result<()> {
 /// transaction together with its record in `core.extra_seed_files`, after the development seed
 /// (`EXTRA_SEED_DIR`). Meant for demo data that is kept outside this repository. Returns the
 /// file names that ran now; stops at the first failing file, which the next start retries.
+///
+/// `existing` is true when the development company was there before this start. The first time
+/// the ledger is considered, the files then present are recorded without running: an existing
+/// database already ran them before the ledger existed. A fresh database, and files added later,
+/// run.
 pub async fn load_extra_seed(
     db: &sqlx::PgPool,
     dir: &std::path::Path,
+    existing: bool,
 ) -> anyhow::Result<Vec<String>> {
     use anyhow::Context;
     let mut files: Vec<std::path::PathBuf> = Vec::new();
@@ -578,12 +591,29 @@ pub async fn load_extra_seed(
     }
     files.sort();
     let _guard = seed_lock(db).await?;
+    let first = sqlx::query(
+        "INSERT INTO core.extra_seed_adopted (adopted) VALUES (true) ON CONFLICT DO NOTHING",
+    )
+    .execute(db)
+    .await?
+    .rows_affected()
+        == 1;
+    let adopt = first && existing;
     let mut ran = Vec::new();
     for f in files {
         let name = f
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
+        if adopt {
+            sqlx::query(
+                "INSERT INTO core.extra_seed_files (file_name) VALUES ($1) ON CONFLICT DO NOTHING",
+            )
+            .bind(&name)
+            .execute(db)
+            .await?;
+            continue;
+        }
         let done: bool = sqlx::query_scalar(
             "SELECT EXISTS (SELECT 1 FROM core.extra_seed_files WHERE file_name = $1)",
         )

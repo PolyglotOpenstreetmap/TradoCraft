@@ -486,10 +486,13 @@ async fn create_admin_user(
     );
 
     let existing: Option<(Uuid, bool)> =
-        sqlx::query_as("SELECT id, active FROM core.users WHERE lower(email) = lower($1)")
-            .bind(&email)
-            .fetch_optional(&mut *tx)
-            .await?;
+        // Locked, so a rename of the shared name cannot overlap this enrolment.
+        sqlx::query_as(
+            "SELECT id, active FROM core.users WHERE lower(email) = lower($1) FOR NO KEY UPDATE",
+        )
+        .bind(&email)
+        .fetch_optional(&mut *tx)
+        .await?;
     let user_id = match existing {
         Some((id, active)) => {
             let member: bool = sqlx::query_scalar(
@@ -600,6 +603,11 @@ async fn update_admin_user(
     }
     if name != current_name {
         // The name lives on the shared account, so only a person in this company alone may be renamed.
+        // Locking the account first makes the check below see any enrolment that is in flight.
+        sqlx::query("SELECT 1 FROM core.users WHERE id = $1 FOR NO KEY UPDATE")
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
         let elsewhere: bool = sqlx::query_scalar(
             "SELECT EXISTS (SELECT 1 FROM core.user_companies WHERE user_id = $1 AND company_id <> $2)",
         )

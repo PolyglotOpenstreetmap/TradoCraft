@@ -21,7 +21,7 @@ The shared identity-provider fixture uses `include_str!` to load three RSA keys 
 - Level: remediation_recommended · Reliability
 - Location: `apps/api/src/main.rs:96-97`
 - Status: fixed (aa0e278)
-- Resolution: `seed_if_empty` tops the demo configurators up when the dev company already exists, `main` runs `load_extra_seed` on every start, and the files that ran are recorded in `core.extra_seed_files` (migration 20270318000001) so a failed file is retried and a finished one is not re-run.
+- Resolution: `seed_if_empty` tops the demo configurators up when the dev company already exists, `main` runs `load_extra_seed` on every start, a start with an existing company records the files already in `EXTRA_SEED_DIR` without running them the first time, and the files that ran are recorded in `core.extra_seed_files` (migration 20270318000001) so a failed file is retried and a finished one is not re-run.
 
 `seed_if_empty` commits the development company before calling `seed_configurators`, and `main` calls `load_extra_seed` only on the launch that creates the company, with the loader committing each file separately. If configurator loading or an extra seed file fails, startup exits with the company and any earlier successful files already committed, so the next launch skips the missing configurator or the failed file and all files after it, even after the error is corrected.
 
@@ -57,7 +57,7 @@ The shared identity-provider fixture uses `include_str!` to load three RSA keys 
 - Level: remediation_recommended · Reliability
 - Location: `apps/portal-api/src/main.rs:135-137`
 - Status: fixed (aa0e278)
-- Resolution: graceful shutdown now uses `tradocraft_core::environment::shutdown_signal()` like the staff server, so SIGTERM drains.
+- Resolution: graceful shutdown now uses `tradocraft_core::environment::shutdown_signal()` like the staff server, so SIGTERM drains on Unix (the helper also waits for SIGTERM there).
 
 The portal server's graceful-shutdown future listens only for Ctrl+C, unlike the staff server, which delegates to the shared shutdown helper. On Unix, stopping the portal with SIGTERM terminates the process without giving Axum a chance to drain in-flight requests.
 

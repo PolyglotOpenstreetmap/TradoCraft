@@ -43,6 +43,43 @@ async fn a_name_shared_across_companies_is_not_renamed_by_one_admin(db: PgPool) 
 }
 
 #[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
+async fn a_rename_waits_for_an_enrolment_in_flight(db: PgPool) {
+    let app = setup(db.clone()).await;
+    sqlx::query("INSERT INTO core.companies (id, name) VALUES ($1::uuid, 'Second BV')")
+        .bind(COMPANY2)
+        .execute(&db)
+        .await
+        .unwrap();
+    // Another company enrols the account: it holds the account row until it commits.
+    let mut tx = db.begin().await.unwrap();
+    sqlx::query("SELECT 1 FROM core.users WHERE id = $1::uuid FOR NO KEY UPDATE")
+        .bind(SALES_ID)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO core.user_companies (user_id, company_id, roles, is_default)
+         VALUES ($1::uuid, $2::uuid, '{sales}', false)",
+    )
+    .bind(SALES_ID)
+    .bind(COMPANY2)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    let uri = format!("/api/v1/admin/users/{SALES_ID}");
+    let body = json!({ "display_name": "Renamed", "roles": ["sales"], "disabled_modules": [], "active": true });
+    let request = call(&app, ADMIN, Method::PUT, &uri, Some(body));
+    tokio::pin!(request);
+    tokio::select! {
+        _ = &mut request => panic!("the rename must wait for the enrolment"),
+        _ = common::wait_for_blocked(&db, 1) => {}
+    }
+    tx.commit().await.unwrap();
+    let (status, _) = request.await;
+    assert_eq!(status, StatusCode::CONFLICT);
+}
+
+#[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
 async fn a_deactivated_default_membership_falls_back_to_another_active_company(db: PgPool) {
     let app = setup(db.clone()).await;
     second_company(&db).await;
