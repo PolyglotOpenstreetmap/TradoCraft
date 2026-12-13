@@ -458,11 +458,7 @@ async fn configured_quotation_pdf_renders(db: PgPool) {
     .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
 
-    if std::process::Command::new(std::env::var("TYPST_BIN").unwrap_or_else(|_| "typst".into()))
-        .arg("--version")
-        .output()
-        .is_err()
-    {
+    if !common::typst_available() {
         eprintln!("typst not installed; skipping the PDF part");
         return;
     }
@@ -498,7 +494,7 @@ async fn extra_seed_files_run_in_name_order(db: PgPool) {
     )
     .unwrap();
     std::fs::write(dir.path().join("notes.txt"), "not SQL").unwrap();
-    let ran = tradocraft_api::load_extra_seed(&db, dir.path())
+    let ran = tradocraft_api::load_extra_seed(&db, dir.path(), false)
         .await
         .unwrap();
     assert_eq!(ran, ["10_product.sql", "20_rename.sql"]);
@@ -511,9 +507,90 @@ async fn extra_seed_files_run_in_name_order(db: PgPool) {
     // A failing file is reported as an error.
     let bad = tempfile::tempdir().unwrap();
     std::fs::write(bad.path().join("bad.sql"), "SELECT * FROM no_such_table;").unwrap();
-    assert!(tradocraft_api::load_extra_seed(&db, bad.path())
+    assert!(tradocraft_api::load_extra_seed(&db, bad.path(), false)
         .await
         .is_err());
+    // A finished file does not run again, a failed one is retried once it is corrected.
+    assert!(tradocraft_api::load_extra_seed(&db, dir.path(), false)
+        .await
+        .unwrap()
+        .is_empty());
+    std::fs::write(
+        bad.path().join("bad.sql"),
+        "UPDATE products.products SET name = 'Fixed' WHERE code = 'EXTRA-1';",
+    )
+    .unwrap();
+    assert_eq!(
+        tradocraft_api::load_extra_seed(&db, bad.path(), false)
+            .await
+            .unwrap(),
+        ["bad.sql"]
+    );
+}
+
+#[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
+async fn extra_seed_files_of_an_existing_database_are_adopted_not_rerun(db: PgPool) {
+    let _app = setup(db.clone()).await;
+    let dir = tempfile::tempdir().unwrap();
+    // A fixed-id insert fails if it runs twice.
+    let insert = "INSERT INTO products.products (id, code, name, unit, product_type, vat_rate)
+         VALUES ('00000000-0000-7000-8000-0000000003f2', 'EXTRA-2', 'Extra', 'pcs', 'purchased', 21);";
+    sqlx::raw_sql(insert).execute(&db).await.unwrap();
+    std::fs::write(dir.path().join("10_product.sql"), insert).unwrap();
+    // The files already there were run before the ledger existed: recorded, not run.
+    assert!(tradocraft_api::load_extra_seed(&db, dir.path(), true)
+        .await
+        .unwrap()
+        .is_empty());
+    // A file added afterwards runs, even though the ledger was adopted.
+    std::fs::write(
+        dir.path().join("20_rename.sql"),
+        "UPDATE products.products SET name = 'Renamed' WHERE code = 'EXTRA-2';",
+    )
+    .unwrap();
+    assert_eq!(
+        tradocraft_api::load_extra_seed(&db, dir.path(), true)
+            .await
+            .unwrap(),
+        ["20_rename.sql"]
+    );
+}
+
+#[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
+async fn an_interrupted_adoption_leaves_no_marker_and_runs_nothing_later(db: PgPool) {
+    let _app = setup(db.clone()).await;
+    let dir = tempfile::tempdir().unwrap();
+    let insert = "INSERT INTO products.products (id, code, name, unit, product_type, vat_rate)
+         VALUES ('00000000-0000-7000-8000-0000000003f3', 'EXTRA-3', 'Extra', 'pcs', 'purchased', 21);";
+    sqlx::raw_sql(insert).execute(&db).await.unwrap();
+    std::fs::write(dir.path().join("10_product.sql"), insert).unwrap();
+    // The adoption stops while it records the files.
+    sqlx::raw_sql(
+        "CREATE FUNCTION public.stop_adoption() RETURNS trigger LANGUAGE plpgsql AS $$
+         BEGIN RAISE EXCEPTION 'stopped'; END $$;
+         CREATE TRIGGER stop_adoption BEFORE INSERT ON core.extra_seed_files
+             FOR EACH ROW EXECUTE FUNCTION public.stop_adoption();",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    assert!(tradocraft_api::load_extra_seed(&db, dir.path(), true)
+        .await
+        .is_err());
+    let marked: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM core.extra_seed_adopted)")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert!(!marked, "the marker is rolled back with the file records");
+    // The next start adopts again instead of running the file a second time.
+    sqlx::raw_sql("DROP TRIGGER stop_adoption ON core.extra_seed_files")
+        .execute(&db)
+        .await
+        .unwrap();
+    assert!(tradocraft_api::load_extra_seed(&db, dir.path(), true)
+        .await
+        .unwrap()
+        .is_empty());
 }
 
 #[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]

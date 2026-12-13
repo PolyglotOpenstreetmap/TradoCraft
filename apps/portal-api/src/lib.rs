@@ -143,6 +143,45 @@ fn is_login(method: &Method, path: &str) -> bool {
         )
 }
 
+/// A response body that fails once its deadline has passed, so a slow download cannot outlast
+/// the request timeout (`tokio::time::timeout` only covers the time until the headers are ready).
+struct DeadlineBody {
+    inner: axum::body::Body,
+    sleep: std::pin::Pin<Box<tokio::time::Sleep>>,
+}
+
+impl axum::body::HttpBody for DeadlineBody {
+    type Data = axum::body::Bytes;
+    type Error = axum::Error;
+
+    fn poll_frame(
+        mut self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Option<Result<http_body::Frame<Self::Data>, Self::Error>>> {
+        if std::future::Future::poll(self.sleep.as_mut(), cx).is_ready() {
+            return std::task::Poll::Ready(Some(Err(axum::Error::new(
+                "the response took too long",
+            ))));
+        }
+        std::pin::Pin::new(&mut self.inner).poll_frame(cx)
+    }
+
+    fn is_end_stream(&self) -> bool {
+        self.inner.is_end_stream()
+    }
+
+    fn size_hint(&self) -> http_body::SizeHint {
+        self.inner.size_hint()
+    }
+}
+
+/// `response` with its body bound to `limit` after `start`.
+fn with_body_deadline(response: Response, start: Instant, limit: Duration) -> Response {
+    let (parts, inner) = response.into_parts();
+    let sleep = Box::pin(tokio::time::sleep_until((start + limit).into()));
+    Response::from_parts(parts, axum::body::Body::new(DeadlineBody { inner, sleep }))
+}
+
 async fn protect(State(guard): State<Arc<Guard>>, request: Request, next: Next) -> Response {
     let peer = request
         .extensions()
@@ -170,7 +209,7 @@ async fn protect(State(guard): State<Arc<Guard>>, request: Request, next: Next) 
             too_many_requests(wait)
         }
         None => match tokio::time::timeout(guard.request_timeout, next.run(request)).await {
-            Ok(response) => response,
+            Ok(response) => with_body_deadline(response, now, guard.request_timeout),
             Err(_) => error(
                 StatusCode::SERVICE_UNAVAILABLE,
                 "timeout",
@@ -205,4 +244,43 @@ fn error(status: StatusCode, error: &'static str, message: &str) -> Response {
         }),
     )
         .into_response()
+}
+
+#[cfg(test)]
+mod body_deadline_tests {
+    use super::*;
+    use axum::body::Bytes;
+    use http_body_util::BodyExt;
+
+    /// A body that sends one frame and then never ends.
+    struct Stalled(bool);
+
+    impl axum::body::HttpBody for Stalled {
+        type Data = Bytes;
+        type Error = axum::Error;
+
+        fn poll_frame(
+            mut self: std::pin::Pin<&mut Self>,
+            _: &mut std::task::Context<'_>,
+        ) -> std::task::Poll<Option<Result<http_body::Frame<Bytes>, axum::Error>>> {
+            if self.0 {
+                return std::task::Poll::Pending;
+            }
+            self.0 = true;
+            std::task::Poll::Ready(Some(Ok(http_body::Frame::data(Bytes::from_static(
+                b"part",
+            )))))
+        }
+    }
+
+    /// A body that never ends is cut off at the deadline, not left streaming.
+    #[tokio::test]
+    async fn a_response_body_cannot_outlast_the_deadline() {
+        let response = Response::new(axum::body::Body::new(Stalled(false)));
+        let response = with_body_deadline(response, Instant::now(), Duration::from_millis(100));
+        let started = Instant::now();
+        let result = response.into_body().collect().await;
+        assert!(result.is_err(), "the unfinished body is cut off");
+        assert!(started.elapsed() < Duration::from_secs(5));
+    }
 }

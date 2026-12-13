@@ -833,6 +833,8 @@ pub struct IdentityProviders {
     settings: IdpSettings,
     env: Option<ProviderConfig>,
     runtimes: RwLock<Arc<Vec<Arc<Runtime>>>>,
+    /// Serialises reloads so a slower read cannot publish an older snapshot over a newer one.
+    reload_lock: tokio::sync::Mutex<()>,
 }
 
 impl IdentityProviders {
@@ -843,6 +845,7 @@ impl IdentityProviders {
             settings,
             env,
             runtimes: RwLock::new(Arc::new(vec![])),
+            reload_lock: tokio::sync::Mutex::new(()),
         };
         reg.set_database_providers(vec![]);
         reg
@@ -896,6 +899,7 @@ impl IdentityProviders {
 
     /// Loads the enabled providers from the database. On error the previous set stays.
     pub async fn reload(&self, db: &PgPool) -> Result<(), sqlx::Error> {
+        let _serial = self.reload_lock.lock().await;
         let rows: Vec<ProviderRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT {PROVIDER_COLUMNS} FROM core.identity_providers WHERE enabled ORDER BY created_at, id"
         )))
@@ -944,6 +948,9 @@ impl IdentityProviders {
             if (expired || unknown) && may {
                 c.last_attempt = Some(now);
                 true
+            } else if expired {
+                // Past the TTL and refresh is throttled: never serve a stale key.
+                return Ok(None);
             } else {
                 return Ok(c
                     .keys

@@ -105,7 +105,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   bool _userEdited = false;
 
   Future<void> _signIn() async {
-    final session = Session(
+    var session = Session(
       serverUrl: _server.text.trim(),
       devUser: _useToken ? null : _user.text.trim(),
       accessToken: _useToken ? _token.text.trim() : null,
@@ -120,7 +120,14 @@ class _LoginPageState extends ConsumerState<LoginPage> {
         overrides: [initialSessionProvider.overrideWithValue(session)],
       );
       try {
-        await probe.read(apiProvider).core.me();
+        final me = await probe.read(apiProvider).core.me();
+        // Pin the company the server chose; later requests name it explicitly.
+        session = Session(
+          serverUrl: session.serverUrl,
+          devUser: session.devUser,
+          accessToken: session.accessToken,
+          companyId: me.company.id,
+        );
       } finally {
         probe.dispose();
       }

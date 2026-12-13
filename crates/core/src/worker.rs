@@ -109,7 +109,7 @@ async fn notify_admins(conn: &mut PgConnection, outage: &Outage) -> Result<(), s
          FROM core.users u
          JOIN core.user_companies uc ON uc.user_id = u.id
          JOIN core.companies c ON c.id = uc.company_id
-         WHERE u.active AND 'admin' = ANY(uc.roles)
+         WHERE u.active AND uc.active AND 'admin' = ANY(uc.roles)
          ORDER BY uc.company_id, u.email",
     )
     .fetch_all(&mut *conn)

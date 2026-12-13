@@ -725,8 +725,12 @@ fn scan_ods_content(
                     if attrs.stored {
                         row_end = col;
                     }
-                    text +=
-                        u128::from(attrs.text) * u128::from(attrs.repeat) * u128::from(row_repeat);
+                    // Saturating: the file chooses the counts, and three u64 factors overflow u128.
+                    text = text.saturating_add(
+                        u128::from(attrs.text)
+                            .saturating_mul(u128::from(attrs.repeat))
+                            .saturating_mul(u128::from(row_repeat)),
+                    );
                     if text > u128::from(limits.unpacked_bytes) {
                         return Err(too_much_text());
                     }
@@ -738,7 +742,7 @@ fn scan_ods_content(
                 }
                 "text:s" if in_cell => {
                     let n = attr_u64(e, "text:c")?;
-                    text += u128::from(n) * cell_repeat;
+                    text = text.saturating_add(u128::from(n).saturating_mul(cell_repeat));
                     if text > u128::from(limits.unpacked_bytes) {
                         return Err(too_much_text());
                     }
@@ -747,7 +751,7 @@ fn scan_ods_content(
             }
         } else if let Event::Text(t) = &event {
             if in_cell {
-                text += t.len() as u128 * cell_repeat;
+                text = text.saturating_add((t.len() as u128).saturating_mul(cell_repeat));
                 if text > u128::from(limits.unpacked_bytes) {
                     return Err(too_much_text());
                 }
@@ -874,6 +878,19 @@ mod scan_tests {
             .repeat(200);
         let e = scan(&sheet(&unrepeated)).unwrap_err();
         assert!(e.contains("the workbook's sheets together"), "{e}");
+    }
+
+    #[test]
+    fn maximal_repeat_counts_are_refused_not_overflowed() {
+        let max = u64::MAX;
+        let cell = format!(
+            r#"<table:table-cell office:value-type="string" office:string-value="abc" table:number-columns-repeated="{max}"><text:p>a<text:s text:c="{max}"/></text:p></table:table-cell>"#
+        );
+        let row = format!(
+            r#"<table:table-row table:number-rows-repeated="{max}">{cell}</table:table-row>"#
+        );
+        let e = scan(&sheet(&row)).unwrap_err();
+        assert!(e.contains("too much text"), "{e}");
     }
 
     #[test]

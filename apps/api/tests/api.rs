@@ -251,11 +251,7 @@ async fn duplicate_customer_code_is_a_conflict(db: PgPool) {
 
 #[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
 async fn quotation_pdf_is_rendered(db: PgPool) {
-    if std::process::Command::new(std::env::var("TYPST_BIN").unwrap_or_else(|_| "typst".into()))
-        .arg("--version")
-        .output()
-        .is_err()
-    {
+    if !common::typst_available() {
         eprintln!("typst not installed; skipping PDF test");
         return;
     }

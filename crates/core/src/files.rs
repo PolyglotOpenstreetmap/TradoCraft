@@ -202,6 +202,7 @@ pub async fn store_media(
             max / 1024 / 1024
         )));
     }
+    crate::blob_store::lock_pending_reference(&mut *conn).await?;
     let storage_key = blobs.put(bytes).await?;
     record_staged_media(
         conn,
@@ -515,6 +516,7 @@ async fn store(
     {
         return Ok((existing, false));
     }
+    crate::blob_store::lock_pending_reference(&mut *conn).await?;
     let storage_key = blobs.put(bytes).await?;
     record_staged_media(
         conn,

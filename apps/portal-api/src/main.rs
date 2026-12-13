@@ -151,9 +151,7 @@ async fn main() -> anyhow::Result<()> {
         tradocraft_portal_api::app(state, config)
             .into_make_service_with_connect_info::<SocketAddr>(),
     )
-    .with_graceful_shutdown(async {
-        let _ = tokio::signal::ctrl_c().await;
-    })
+    .with_graceful_shutdown(tradocraft_core::environment::shutdown_signal())
     .await?;
     Ok(())
 }

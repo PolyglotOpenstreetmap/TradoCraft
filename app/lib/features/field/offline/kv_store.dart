@@ -64,6 +64,10 @@ class _Prefs implements KvStore {
   }
 }
 
+/// The device storage under [store]'s prefixes: two scoped stores of one device share it.
+KvStore rootStore(KvStore store) =>
+    store is ScopedKvStore ? rootStore(store._inner) : store;
+
 /// Prefixes every key, so that two people using the same device do not see (or send) each
 /// other's waiting changes and cached jobs.
 class ScopedKvStore implements KvStore {
@@ -94,4 +98,15 @@ final userKvStoreProvider = Provider<KvStore>((ref) {
       ? 'dev:${s.devUser}'
       : 'token:${s.companyId ?? ''}';
   return ScopedKvStore(ref.watch(kvStoreProvider), '${s.serverUrl}|$who');
+});
+
+/// For a token sign-in pinned to a company, the storage it used before the company was pinned
+/// (the same server, no company); null otherwise. Before the app pinned the company `/me`
+/// reports, a token sign-in kept its offline writes there, so the queue moves them over.
+/// That storage never recorded which token wrote them; it is the one any token sign-in on this
+/// server read before, so moving them changes nothing about who sends them.
+final unpinnedKvStoreProvider = Provider<KvStore?>((ref) {
+  final s = ref.watch(sessionProvider);
+  if ((s.devUser?.isNotEmpty ?? false) || s.companyId == null) return null;
+  return ScopedKvStore(ref.watch(kvStoreProvider), '${s.serverUrl}|token:');
 });

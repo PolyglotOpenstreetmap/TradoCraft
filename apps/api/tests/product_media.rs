@@ -380,11 +380,7 @@ async fn quotation_pdf(app: &axum::Router) -> Vec<u8> {
 
 #[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
 async fn the_default_picture_is_printed_on_the_quotation(db: PgPool) {
-    if std::process::Command::new(std::env::var("TYPST_BIN").unwrap_or_else(|_| "typst".into()))
-        .arg("--version")
-        .output()
-        .is_err()
-    {
+    if !common::typst_available() {
         eprintln!("typst not installed; skipping PDF test");
         return;
     }

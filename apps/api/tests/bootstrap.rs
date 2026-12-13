@@ -152,6 +152,16 @@ async fn bootstraps_an_empty_database_once(db: PgPool) {
         1
     );
 
+    // No staff actor: the new administrator did not do it.
+    assert_eq!(
+        count(
+            &db,
+            "SELECT count(*) FROM audit.events WHERE action = 'bootstrapped' AND user_id IS NULL"
+        )
+        .await,
+        1
+    );
+
     // The second call is refused and the status no longer asks for setup.
     let (st, _) = post(&app, body(None)).await;
     assert_eq!(st, StatusCode::CONFLICT);

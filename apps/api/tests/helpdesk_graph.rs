@@ -620,21 +620,25 @@ async fn immutable_ids_survive_a_move_between_listing_and_fetching(db: PgPool) {
 #[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
 async fn tokens_are_reused_renewed_and_replaced(db: PgPool) {
     let w = world(db, None).await;
-    // A token that lives 121 s is renewed 120 s before it expires: it is good for one second.
-    w.standin.state().expires_in = 121;
+    // A token that lives no longer than the renewal margin (120 s) is already due for renewal, so
+    // every pass asks for a new one: no waiting on the clock.
+    w.standin.state().expires_in = 120;
     w.unread("m1", "One", "t1@alpha.example");
     assert_eq!(w.pass().await, 1);
     w.unread("m2", "Two", "t2@alpha.example");
     assert_eq!(w.pass().await, 1);
-    assert_eq!(w.standin.state().token_requests, 1, "the token is reused");
-    tokio::time::sleep(Duration::from_millis(1_200)).await;
-    w.unread("m3", "Three", "t3@alpha.example");
-    assert_eq!(w.pass().await, 1);
     assert_eq!(
         w.standin.state().token_requests,
         2,
-        "and renewed when it runs out"
+        "renewed when it runs out"
     );
+    // A long-lived token is asked for once and reused.
+    w.standin.state().expires_in = 3599;
+    w.unread("m3", "Three", "t3@alpha.example");
+    assert_eq!(w.pass().await, 1);
+    w.unread("m3b", "Three b", "t3b@alpha.example");
+    assert_eq!(w.pass().await, 1);
+    assert_eq!(w.standin.state().token_requests, 3, "the token is reused");
 
     // A token Graph stops accepting (revoked, or the secret was rotated) is replaced.
     w.standin.state().expires_in = 3599;
@@ -643,7 +647,7 @@ async fn tokens_are_reused_renewed_and_replaced(db: PgPool) {
     assert_eq!(w.pass().await, 0);
     assert!(w.error().await.contains("HTTP 401"));
     assert_eq!(w.pass().await, 1);
-    assert_eq!(w.standin.state().token_requests, 3);
+    assert_eq!(w.standin.state().token_requests, 4);
     assert_eq!(w.error().await, "");
 
     // A busy sign-in service is reported as that.

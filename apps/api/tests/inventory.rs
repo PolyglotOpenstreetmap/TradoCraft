@@ -4,7 +4,7 @@
 mod common;
 
 use axum::http::{Method, StatusCode};
-use common::{call, dec, setup};
+use common::{call, dec, setup, wait_for_blocked};
 use rust_decimal::Decimal;
 use serde_json::{json, Value};
 use sqlx::PgPool;
@@ -1677,11 +1677,10 @@ async fn a_conversion_waits_for_a_posting_in_flight_and_then_sees_its_move(db: P
     let mut input = p.clone();
     input["product_type"] = json!("service");
     let (app, uri) = (e.app.clone(), format!("/products/{FRAME}"));
-    let mut update =
-        tokio::spawn(async move { api(&app, PM, Method::PUT, &uri, Some(input)).await });
+    let update = tokio::spawn(async move { api(&app, PM, Method::PUT, &uri, Some(input)).await });
     // The update cannot get past the row lock while the posting is open.
-    let early = tokio::time::timeout(std::time::Duration::from_millis(500), &mut update).await;
-    assert!(early.is_err(), "the update should be waiting");
+    wait_for_blocked(&e.db, 1).await;
+    assert!(!update.is_finished(), "the update should be waiting");
     tx.commit().await.unwrap();
     let (status, body) = update.await.unwrap();
     assert_eq!(status, StatusCode::CONFLICT, "{body}");

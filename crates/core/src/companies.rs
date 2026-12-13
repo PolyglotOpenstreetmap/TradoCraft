@@ -509,9 +509,9 @@ async fn bootstrap(
         ));
     }
     let done = provision(&mut tx, &spec).await?;
-    audit::record(
+    audit::record_system(
         &mut tx,
-        &done.admin,
+        done.company.id,
         "company",
         done.company.id,
         "bootstrapped",

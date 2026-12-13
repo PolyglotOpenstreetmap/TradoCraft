@@ -868,8 +868,8 @@ struct MembershipRow {
     active: bool,
 }
 
-/// The membership of a user in a company: the requested one, or the default one when `company_id`
-/// is None. The one place that reads roles and disabled modules, for a request and for a stored
+/// The membership of a user in a company: the requested one, or when `company_id` is None the
+/// default one, falling back to another active one if the default is deactivated. The one place that reads roles and disabled modules, for a request and for a stored
 /// user alike.
 async fn find_membership(
     db: &sqlx::PgPool,
@@ -880,7 +880,9 @@ async fn find_membership(
         "SELECT uc.company_id, uc.roles, c.disabled_modules,
                 uc.disabled_modules AS user_disabled_modules, uc.active
          FROM core.user_companies uc JOIN core.companies c ON c.id = uc.company_id
-         WHERE uc.user_id = $1 AND (uc.company_id = $2 OR ($2 IS NULL AND uc.is_default))",
+         WHERE uc.user_id = $1 AND (uc.company_id = $2 OR $2 IS NULL)
+         ORDER BY uc.active DESC, uc.is_default DESC, uc.company_id
+         LIMIT 1",
     )
     .bind(user_id)
     .bind(company_id)

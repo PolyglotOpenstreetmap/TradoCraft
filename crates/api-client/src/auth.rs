@@ -91,6 +91,14 @@ impl Session {
         self
     }
 
+    /// Pins the session to the company `/me` reported when none is chosen yet, so later requests
+    /// send `X-Company-Id` and a deactivated membership is rejected instead of silently falling
+    /// back to another company. An explicit choice is kept.
+    pub fn pinned_to(mut self, me: &Me) -> Self {
+        self.company_id.get_or_insert(me.company.id);
+        self
+    }
+
     /// Returns `true` when non-empty credentials are present.
     pub fn is_signed_in(&self) -> bool {
         self.auth.as_ref().is_some_and(Auth::is_non_empty)
@@ -399,6 +407,13 @@ mod tests {
         assert!(me.is_module_enabled("crm"));
         assert!(!me.is_module_enabled("production"));
         assert_eq!(me.company.autosave_minutes, 5);
+
+        // The session is pinned to the reported company; an explicit choice is kept.
+        let pinned = Session::dev("http://localhost:8080", "a@example.com").pinned_to(&me);
+        assert_eq!(pinned.company_id, Some(me.company.id));
+        let other = Uuid::from_u128(7);
+        let kept = pinned.with_company_id(Some(other)).pinned_to(&me);
+        assert_eq!(kept.company_id, Some(other));
     }
 
     #[test]

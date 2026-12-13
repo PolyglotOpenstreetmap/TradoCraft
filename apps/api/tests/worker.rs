@@ -84,14 +84,17 @@ async fn a_recent_beat_is_running_an_old_one_is_down(db: PgPool) {
 #[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
 async fn coming_back_after_a_gap_records_it_and_mails_the_administrators(db: PgPool) {
     let app = setup(db.clone()).await;
-    // A user's own language wins over the company's; an inactive admin gets nothing.
+    // A user's own language wins over the company's; an inactive account or membership gets nothing.
     sqlx::raw_sql(
         "INSERT INTO core.users (id, email, display_name, language, active) VALUES
              ('00000000-0000-7000-8000-00000000f001', 'admin.nl@example.com', 'NL admin', 'nl', true),
-             ('00000000-0000-7000-8000-00000000f002', 'gone@example.com', 'Former admin', NULL, false);
+             ('00000000-0000-7000-8000-00000000f002', 'gone@example.com', 'Former admin', NULL, false),
+             ('00000000-0000-7000-8000-00000000f003', 'removed@example.com', 'Removed admin', NULL, true);
          INSERT INTO core.user_companies (user_id, company_id, roles, is_default) VALUES
              ('00000000-0000-7000-8000-00000000f001', '00000000-0000-7000-8000-000000000001', '{admin}', true),
-             ('00000000-0000-7000-8000-00000000f002', '00000000-0000-7000-8000-000000000001', '{admin}', true);",
+             ('00000000-0000-7000-8000-00000000f002', '00000000-0000-7000-8000-000000000001', '{admin}', true);
+         INSERT INTO core.user_companies (user_id, company_id, roles, is_default, active) VALUES
+             ('00000000-0000-7000-8000-00000000f003', '00000000-0000-7000-8000-000000000001', '{admin}', true, false);",
     )
     .execute(&db)
     .await

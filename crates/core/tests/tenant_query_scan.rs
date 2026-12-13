@@ -14,7 +14,7 @@
 //!    itself is not scanned on its own when it is used that way). A local
 //!    `let NAME = "..."` is spliced the same way (nearest definition first).
 //! 3. A literal is **flagged** when it names a tenant table as `schema.table`, contains an
-//!    SQL keyword (`FROM`, `JOIN`, `INTO`, `UPDATE`, `DELETE`), and does not mention
+//!    SQL keyword (`FROM`, `JOIN`, `INTO`, `UPDATE`, `DELETE`, in any case), and does not mention
 //!    `company_id` anywhere. The rule is deliberately coarse: it does not check *which*
 //!    table the predicate belongs to, it only makes sure nobody touches tenant data
 //!    without thinking about the tenant.
@@ -461,7 +461,7 @@ struct Flagged {
 
 /// Flags the literals of one source file (`rel` is its workspace-relative path).
 fn scan_source(rel: &str, src: &str, tables: &BTreeSet<String>) -> Vec<Flagged> {
-    const KEYWORDS: [&str; 5] = ["FROM", "JOIN", "INTO", "UPDATE", "DELETE"];
+    const KEYWORDS: [&str; 5] = ["from", "join", "into", "update", "delete"];
     let lits = rust_literals(src);
     let mut expanded = Vec::new();
     let mut used_defs = BTreeSet::new();
@@ -479,7 +479,7 @@ fn scan_source(rel: &str, src: &str, tables: &BTreeSet<String>) -> Vec<Flagged> 
         let lower = value.to_lowercase();
         let names_tenant_table = tables.iter().any(|t| contains_word(&lower, t, false));
         if !names_tenant_table
-            || !KEYWORDS.iter().any(|k| contains_word(&value, k, false))
+            || !KEYWORDS.iter().any(|k| contains_word(&lower, k, false))
             || contains_word(&lower, "company_id", true)
         {
             continue;
@@ -629,7 +629,9 @@ async fn f() {
     sqlx::query("SELECT * FROM crm.customers WHERE id = $1");
     format!("{SELECT} WHERE o.id = $1");
     format!("{SELECT} WHERE o.company_id = $1");
-    let msg = "could not update sales.orders"; // no SQL keyword in upper case
+    let msg = "sales.orders is unavailable"; // no SQL keyword
+    sqlx::query("delete from sales.orders where id = $1");
+    sqlx::query("Select 1 From sales.orders Where id = $1 and Company_Id = $2");
     // sqlx::query("DELETE FROM sales.orders") in a comment
     let filter = "WHERE o.company_id = $1";
     format!("SELECT count(*) FROM sales.orders o {filter}");
@@ -647,6 +649,7 @@ mod tests {
             "UPDATE sales.orders SET status = $2 WHERE id = $1",
             "DELETE FROM sales.orders WHERE id = $1",
             "SELECT o.id, o.number FROM sales.orders o WHERE o.id = $1",
+            "delete from sales.orders where id = $1",
         ]
     );
     assert_eq!(flagged[0].line, 4);

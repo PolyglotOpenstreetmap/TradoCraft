@@ -5,7 +5,7 @@
 mod common;
 
 use axum::http::{Method, StatusCode};
-use common::{call, dec, setup};
+use common::{call, dec, setup, wait_for_blocked};
 use rust_decimal::Decimal;
 use serde_json::{json, Value};
 use sqlx::PgPool;
@@ -690,7 +690,7 @@ async fn a_conversion_waits_for_the_run_in_progress_and_finds_its_proposal_repla
             .await
         }
     });
-    tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+    wait_for_blocked(&db, 1).await;
     assert!(!convert.is_finished(), "the conversion waits for the run");
     // The run replaces the proposals and ends.
     sqlx::query("UPDATE mrp.proposals SET status = 'superseded' WHERE status = 'open'")
@@ -718,7 +718,7 @@ async fn a_conversion_waits_for_the_run_in_progress_and_finds_its_proposal_repla
         .unwrap();
     let app = e.app.clone();
     let run = tokio::spawn(async move { post(&app, PLANNER, "/mrp/runs", json!({})).await });
-    tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+    wait_for_blocked(&db, 1).await;
     assert!(!run.is_finished(), "the run waits for the lock");
     sqlx::query("SELECT pg_advisory_unlock(hashtextextended($1, 0))")
         .bind(format!("mrp:{COMPANY}"))

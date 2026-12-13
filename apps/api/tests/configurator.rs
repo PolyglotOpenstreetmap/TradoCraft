@@ -933,3 +933,24 @@ async fn range_attributes_do_not_change_evaluation(db: PgPool) {
     assert!(product.attributes.contains_key("kw"));
     assert!(!product.attributes.contains_key("dial_size"));
 }
+
+#[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
+async fn a_second_seed_repairs_a_missing_configurator_and_parallel_starts_seed_once(db: PgPool) {
+    let (a, b) = tokio::join!(
+        tradocraft_api::seed_if_empty(&db),
+        tradocraft_api::seed_if_empty(&db)
+    );
+    let (a, b) = (a.unwrap(), b.unwrap());
+    assert!(a != b, "exactly one start seeds the company ({a}, {b})");
+    // A start that died after the company was committed left no configurator behind.
+    sqlx::query("DELETE FROM configurator.models")
+        .execute(&db)
+        .await
+        .unwrap();
+    assert!(!tradocraft_api::seed_if_empty(&db).await.unwrap());
+    let n: i64 = sqlx::query_scalar("SELECT count(*) FROM configurator.models")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert!(n > 0, "the next start loads the configurators again");
+}

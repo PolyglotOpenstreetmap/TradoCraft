@@ -124,7 +124,14 @@ impl AppContext {
     }
 
     /// Makes `connection` the signed-in session and remembers it for the next page load.
+    ///
+    /// A live session is pinned to the company `/me` reported, so every later request names it and
+    /// a deactivated membership is rejected rather than falling back to another company.
     pub fn start_session(&self, connection: ConnectionMode, me: Me) {
+        let connection = match connection {
+            ConnectionMode::Live(session) => ConnectionMode::Live(session.pinned_to(&me)),
+            other => other,
+        };
         if let ConnectionMode::Live(session) = &connection {
             crate::session_store::save(session);
         }

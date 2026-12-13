@@ -21,6 +21,21 @@ use uuid::Uuid;
 
 use crate::{new_id, AppError, AppResult};
 
+/// Advisory lock key shared by the orphan sweep (exclusive) and blob writers (shared).
+const PENDING_REFERENCE_LOCK: i64 = 743_902_104;
+
+/// Takes the shared transaction lock that keeps [`BlobStore::sweep_orphans`] from running until
+/// the caller's transaction ends. Call it on the transaction before writing a blob that the same
+/// transaction then references (`core.files`, `core.mail_outbox`, ...). On a connection outside a
+/// transaction the lock ends with the statement and protects nothing.
+pub(crate) async fn lock_pending_reference(conn: &mut sqlx::PgConnection) -> AppResult<()> {
+    sqlx::query("SELECT pg_advisory_xact_lock_shared($1)")
+        .bind(PENDING_REFERENCE_LOCK)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
 #[derive(Debug, Clone)]
 pub struct BlobStore {
     root: PathBuf,
@@ -198,11 +213,14 @@ impl BlobStore {
         }
     }
 
-    /// Removes unreferenced files (and stale `.tmp` files) older than `min_age`.
+    /// Removes unreferenced files (and stale `.tmp` files) older than `min_age`. Writers take
+    /// `lock_pending_reference` before they publish a blob, so a blob whose reference is not
+    /// committed yet is never swept.
     pub async fn sweep_orphans(&self, db: &PgPool, min_age: Duration) -> anyhow::Result<usize> {
         // Ingest holds the shared transaction lock until its references commit or roll back.
         let mut tx = db.begin().await?;
-        let locked: bool = sqlx::query_scalar("SELECT pg_try_advisory_xact_lock(743902104)")
+        let locked: bool = sqlx::query_scalar("SELECT pg_try_advisory_xact_lock($1)")
+            .bind(PENDING_REFERENCE_LOCK)
             .fetch_one(&mut *tx)
             .await?;
         if !locked {
