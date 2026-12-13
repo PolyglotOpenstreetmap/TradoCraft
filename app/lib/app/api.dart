@@ -20,6 +20,11 @@ final dioProvider = Provider<Dio>((ref) {
       receiveTimeout: const Duration(seconds: 60),
     ),
   );
+  // A client kept by an open screen still names the company pinned after it was made.
+  final container = ref.container;
+  dio.interceptors.add(
+    CompanyPinInterceptor(session, () => container.read(sessionProvider)),
+  );
   // Tells the tutorial which calls finished; silent unless a mission is running.
   dio.interceptors.add(
     ApiEventInterceptor(
@@ -174,4 +179,36 @@ Future<List<int>> downloadBytes(
     options: Options(responseType: ResponseType.bytes),
   );
   return res.data ?? const [];
+}
+
+/// Sends the company pinned to the session at the moment a request goes out, not when the
+/// client was made: a screen that took its client before `/me` pinned the company would
+/// otherwise send no `X-Company-Id`, and the server could pick another company for its write.
+/// Only for the same sign-in, so a client from an earlier session never takes a later one's
+/// company.
+class CompanyPinInterceptor extends Interceptor {
+  CompanyPinInterceptor(this.built, this.current);
+
+  final Session built;
+  final Session Function() current;
+
+  @override
+  void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
+    if (built.companyId == null) {
+      Session? now;
+      try {
+        now = current();
+      } catch (_) {
+        // The provider container is gone; keep the request as it was made.
+      }
+      if (now != null &&
+          now.companyId != null &&
+          now.serverUrl == built.serverUrl &&
+          now.devUser == built.devUser &&
+          now.accessToken == built.accessToken) {
+        options.headers['X-Company-Id'] = now.companyId;
+      }
+    }
+    handler.next(options);
+  }
 }
