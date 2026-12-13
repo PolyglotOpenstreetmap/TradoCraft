@@ -132,6 +132,26 @@ void main() {
     await write;
     expect(sent['X-Company-Id'], 'co');
   });
+
+  test('a write is refused, not sent, when /me fails', () async {
+    final sent = <String, Object?>{};
+    final adapter = _Recording(sent);
+    final kept =
+        Dio(BaseOptions(baseUrl: 'http://x', headers: signedIn.headers))
+          ..httpClientAdapter = adapter
+          ..interceptors.add(
+            CompanyPinInterceptor(
+              signedIn,
+              () => signedIn,
+              pinned: () => Future<void>.error(Exception('offline')),
+            ),
+          );
+    await expectLater(
+      kept.post<void>('/api/v1/todos'),
+      throwsA(isA<DioException>()),
+    );
+    expect(adapter.calls, 0, reason: 'nothing reaches the server');
+  });
 }
 
 /// Records the headers of the last request and answers 204.
@@ -139,6 +159,7 @@ class _Recording implements HttpClientAdapter {
   _Recording(this.sent);
 
   final Map<String, Object?> sent;
+  var calls = 0;
 
   @override
   Future<ResponseBody> fetch(
@@ -146,6 +167,7 @@ class _Recording implements HttpClientAdapter {
     Stream<Uint8List>? body,
     Future<void>? cancel,
   ) async {
+    calls++;
     sent
       ..clear()
       ..addAll(o.headers);

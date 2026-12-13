@@ -193,7 +193,8 @@ Future<List<int>> downloadBytes(
 /// client was made: a screen that took its client before `/me` pinned the company would
 /// otherwise send no `X-Company-Id`, and the server could pick another company for its write.
 /// A write of a signed-in session with no company yet waits for [pinned] (the first `/me`)
-/// first; reads, including `/me` itself, go out at once. Only for the same sign-in, so a client
+/// first, and is refused if no company is pinned after it; reads, including `/me` itself, go
+/// out at once. Only for the same sign-in, so a client
 /// from an earlier session never takes a later one's company.
 class CompanyPinInterceptor extends Interceptor {
   CompanyPinInterceptor(this.built, this.current, {this.pinned});
@@ -219,9 +220,19 @@ class CompanyPinInterceptor extends Interceptor {
         try {
           await pinned!();
         } catch (_) {
-          // `/me` failed: the write goes out as made and meets the same error.
+          // `/me` failed: no company is known, so the write is not sent at all.
         }
         now = _now();
+        if (now?.companyId == null) {
+          handler.reject(
+            DioException(
+              requestOptions: options,
+              type: DioExceptionType.cancel,
+              error: StateError('no company is selected for this session'),
+            ),
+          );
+          return;
+        }
       }
       if (now != null &&
           now.companyId != null &&
