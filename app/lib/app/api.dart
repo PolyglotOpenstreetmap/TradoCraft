@@ -10,7 +10,7 @@ import '../l10n/l10n.dart' show companyLanguagesOf, setContentLanguages;
 // that imports this barrel; import it from api/generated/models/column.dart (prefixed) where needed.
 export '../api/generated/export.dart';
 
-final dioProvider = Provider<Dio>((ref) {
+final Provider<Dio> dioProvider = Provider<Dio>((ref) {
   final session = ref.watch(sessionProvider);
   final dio = Dio(
     BaseOptions(
@@ -23,7 +23,15 @@ final dioProvider = Provider<Dio>((ref) {
   // A client kept by an open screen still names the company pinned after it was made.
   final container = ref.container;
   dio.interceptors.add(
-    CompanyPinInterceptor(session, () => container.read(sessionProvider)),
+    CompanyPinInterceptor(
+      session,
+      () => container.read(sessionProvider),
+      pinned: () async {
+        await container.read(meProvider.future);
+        // `meProvider` pins in a microtask after it answers.
+        await Future<void>.delayed(Duration.zero);
+      },
+    ),
   );
   // Tells the tutorial which calls finished; silent unless a mission is running.
   dio.interceptors.add(
@@ -36,11 +44,11 @@ final dioProvider = Provider<Dio>((ref) {
 });
 
 /// Typed client generated from the backend's OpenAPI document.
-final apiProvider = Provider<TradocraftApi>(
+final Provider<TradocraftApi> apiProvider = Provider<TradocraftApi>(
   (ref) => TradocraftApi(ref.watch(dioProvider)),
 );
 
-final meProvider = FutureProvider<Me>((ref) async {
+final FutureProvider<Me> meProvider = FutureProvider<Me>((ref) async {
   final me = await ref.watch(apiProvider).core.me();
   // Language pickers offer the company's content languages (ADR 0101).
   setContentLanguages(companyLanguagesOf(me.company));
@@ -184,22 +192,36 @@ Future<List<int>> downloadBytes(
 /// Sends the company pinned to the session at the moment a request goes out, not when the
 /// client was made: a screen that took its client before `/me` pinned the company would
 /// otherwise send no `X-Company-Id`, and the server could pick another company for its write.
-/// Only for the same sign-in, so a client from an earlier session never takes a later one's
-/// company.
+/// A write of a signed-in session with no company yet waits for [pinned] (the first `/me`)
+/// first; reads, including `/me` itself, go out at once. Only for the same sign-in, so a client
+/// from an earlier session never takes a later one's company.
 class CompanyPinInterceptor extends Interceptor {
-  CompanyPinInterceptor(this.built, this.current);
+  CompanyPinInterceptor(this.built, this.current, {this.pinned});
 
   final Session built;
   final Session Function() current;
 
+  /// Completes once `/me` has answered and the session is pinned; null when nothing waits.
+  final Future<void> Function()? pinned;
+
+  static const _reads = {'GET', 'HEAD', 'OPTIONS'};
+
   @override
-  void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
-    if (built.companyId == null) {
-      Session? now;
-      try {
-        now = current();
-      } catch (_) {
-        // The provider container is gone; keep the request as it was made.
+  Future<void> onRequest(
+    RequestOptions options,
+    RequestInterceptorHandler handler,
+  ) async {
+    if (built.companyId == null && built.isSignedIn) {
+      var now = _now();
+      if (now?.companyId == null &&
+          pinned != null &&
+          !_reads.contains(options.method.toUpperCase())) {
+        try {
+          await pinned!();
+        } catch (_) {
+          // `/me` failed: the write goes out as made and meets the same error.
+        }
+        now = _now();
       }
       if (now != null &&
           now.companyId != null &&
@@ -210,5 +232,14 @@ class CompanyPinInterceptor extends Interceptor {
       }
     }
     handler.next(options);
+  }
+
+  Session? _now() {
+    try {
+      return current();
+    } catch (_) {
+      // The provider container is gone; keep the request as it was made.
+      return null;
+    }
   }
 }

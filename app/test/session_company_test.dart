@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
@@ -98,6 +99,38 @@ void main() {
           );
     await kept.post<void>('/api/v1/todos');
     expect(sent.containsKey('X-Company-Id'), isFalse);
+  });
+
+  test('a write sent before /me answers waits for the pin', () async {
+    final sent = <String, Object?>{};
+    var current = signedIn;
+    final me = Completer<void>();
+    final kept =
+        Dio(BaseOptions(baseUrl: 'http://x', headers: signedIn.headers))
+          ..httpClientAdapter = _Recording(sent)
+          ..interceptors.add(
+            CompanyPinInterceptor(
+              signedIn,
+              () => current,
+              pinned: () => me.future,
+            ),
+          );
+    var done = false;
+    final write = kept.post<void>('/api/v1/todos').then((_) => done = true);
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(done, isFalse, reason: 'the write waits for /me');
+    // A read is not held back.
+    await kept.get<void>('/api/v1/me');
+    expect(sent.containsKey('X-Company-Id'), isFalse);
+    // /me answers and pins the company; the write then goes out with it.
+    current = const Session(
+      serverUrl: 'http://x',
+      devUser: 'a@example.com',
+      companyId: 'co',
+    );
+    me.complete();
+    await write;
+    expect(sent['X-Company-Id'], 'co');
   });
 }
 
