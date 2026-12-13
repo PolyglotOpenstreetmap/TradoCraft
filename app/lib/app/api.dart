@@ -192,10 +192,10 @@ Future<List<int>> downloadBytes(
 /// Sends the company pinned to the session at the moment a request goes out, not when the
 /// client was made: a screen that took its client before `/me` pinned the company would
 /// otherwise send no `X-Company-Id`, and the server could pick another company for its write.
-/// A write of a signed-in session with no company yet waits for [pinned] (the first `/me`)
-/// first, and is refused if no company is pinned after it; reads, including `/me` itself, go
-/// out at once. Only for the same sign-in, so a client
-/// from an earlier session never takes a later one's company.
+/// Only a company pinned for the client's own sign-in counts, so a client from an earlier
+/// session never takes a later one's company. A write with no such company waits for [pinned]
+/// (the first `/me`) while its sign-in is still current, and is refused, not sent, if there is
+/// still none; reads, including `/me` itself, go out at once.
 class CompanyPinInterceptor extends Interceptor {
   CompanyPinInterceptor(this.built, this.current, {this.pinned});
 
@@ -213,17 +213,19 @@ class CompanyPinInterceptor extends Interceptor {
     RequestInterceptorHandler handler,
   ) async {
     if (built.companyId == null && built.isSignedIn) {
-      var now = _now();
-      if (now?.companyId == null &&
-          pinned != null &&
-          !_reads.contains(options.method.toUpperCase())) {
-        try {
-          await pinned!();
-        } catch (_) {
-          // `/me` failed: no company is known, so the write is not sent at all.
+      var company = _company();
+      if (company == null && !_reads.contains(options.method.toUpperCase())) {
+        if (pinned != null && _sameSignIn(_now())) {
+          try {
+            await pinned!();
+          } catch (_) {
+            // `/me` failed: no company is known, so the write is not sent at all.
+          }
+          company = _company();
         }
-        now = _now();
-        if (now?.companyId == null) {
+        if (company == null) {
+          // No company for this sign-in (or the session has moved on): the server would
+          // pick one for an unpinned write, so it is not sent.
           handler.reject(
             DioException(
               requestOptions: options,
@@ -234,16 +236,24 @@ class CompanyPinInterceptor extends Interceptor {
           return;
         }
       }
-      if (now != null &&
-          now.companyId != null &&
-          now.serverUrl == built.serverUrl &&
-          now.devUser == built.devUser &&
-          now.accessToken == built.accessToken) {
-        options.headers['X-Company-Id'] = now.companyId;
+      if (company != null) {
+        options.headers['X-Company-Id'] = company;
       }
     }
     handler.next(options);
   }
+
+  /// The company pinned for this client's sign-in, if the current session is still it.
+  String? _company() {
+    final now = _now();
+    return _sameSignIn(now) ? now!.companyId : null;
+  }
+
+  bool _sameSignIn(Session? now) =>
+      now != null &&
+      now.serverUrl == built.serverUrl &&
+      now.devUser == built.devUser &&
+      now.accessToken == built.accessToken;
 
   Session? _now() {
     try {

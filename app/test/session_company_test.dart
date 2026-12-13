@@ -97,8 +97,34 @@ void main() {
               ),
             ),
           );
-    await kept.post<void>('/api/v1/todos');
+    await kept.get<void>('/api/v1/todos');
     expect(sent.containsKey('X-Company-Id'), isFalse);
+  });
+
+  test('a write of an earlier sign-in is not sent after the session changes', () async {
+    final sent = <String, Object?>{};
+    final adapter = _Recording(sent);
+    var waited = false;
+    final kept =
+        Dio(BaseOptions(baseUrl: 'http://x', headers: signedIn.headers))
+          ..httpClientAdapter = adapter
+          ..interceptors.add(
+            CompanyPinInterceptor(
+              signedIn,
+              () => const Session(
+                serverUrl: 'http://x',
+                devUser: 'b@example.com',
+                companyId: 'co',
+              ),
+              pinned: () async => waited = true,
+            ),
+          );
+    await expectLater(
+      kept.post<void>('/api/v1/todos'),
+      throwsA(isA<DioException>()),
+    );
+    expect(adapter.calls, 0, reason: 'nothing reaches the server');
+    expect(waited, isFalse, reason: "the later sign-in's /me is not this client's");
   });
 
   test('a write sent before /me answers waits for the pin', () async {
