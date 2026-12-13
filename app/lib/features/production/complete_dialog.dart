@@ -21,11 +21,45 @@ class CompleteDialog extends ConsumerStatefulWidget {
   ConsumerState<CompleteDialog> createState() => _CompleteDialogState();
 }
 
+/// The share of a component's requirement that [built] of [ordered] units use: a short build
+/// uses only its part, rounded up to four decimals, as the API does when no actual quantity is
+/// given. The rounding works on the exact fraction, so a share just past a step goes up. A serial
+/// component is shared out evenly over the units built: the per-unit share rounded up to whole
+/// units, once per unit.
+String defaultConsumption(
+  ProductionComponent c,
+  Decimal built,
+  Decimal ordered,
+) {
+  final required = Decimal.tryParse(c.requiredQuantity);
+  if (required == null || ordered <= Decimal.zero || built >= ordered) {
+    return c.requiredQuantity;
+  }
+  if (c.tracking == 'serial') {
+    if (built > Decimal.zero && built.isInteger) {
+      final perUnit = Decimal.fromBigInt((required / ordered).ceil());
+      return (perUnit * built).toString();
+    }
+    return Decimal.fromBigInt((required * built / ordered).ceil()).toString();
+  }
+  final steps = (required * built * Decimal.fromInt(10000) / ordered).ceil();
+  return (Decimal.fromBigInt(steps) / Decimal.fromInt(10000))
+      .toDecimal()
+      .toString();
+}
+
 class _Actual {
   _Actual(ProductionComponent c)
     : consumed = DecimalInputController(text: c.requiredQuantity),
-      scrap = DecimalInputController(text: '0');
+      scrap = DecimalInputController(text: '0'),
+      prefilled = c.requiredQuantity;
   final DecimalInputController consumed;
+
+  /// What the dialog last filled in.
+  String prefilled;
+
+  /// The planner typed in the consumed field: that value is kept, even when it equals the share.
+  bool edited = false;
   final DecimalInputController scrap;
   String? extraLocation;
   List<ProductionSerialCandidate> units = [];
@@ -46,6 +80,7 @@ class _CompleteDialogState extends ConsumerState<CompleteDialog> {
   late final Map<String, _Actual> _actuals = {
     for (final c in widget.order.components) c.id: _Actual(c),
   };
+
   /// Operations that are not finished, with the minutes worked (the planned minutes to start
   /// with). A field left empty skips the operation.
   late final Map<String, TextEditingController> _opMinutes = {
@@ -58,7 +93,14 @@ class _CompleteDialogState extends ConsumerState<CompleteDialog> {
   bool _saving = false;
 
   @override
+  void initState() {
+    super.initState();
+    _quantity.addListener(_rescaleConsumption);
+  }
+
+  @override
   void dispose() {
+    _quantity.removeListener(_rescaleConsumption);
     for (final c in _opMinutes.values) {
       c.dispose();
     }
@@ -70,6 +112,26 @@ class _CompleteDialogState extends ConsumerState<CompleteDialog> {
       a.dispose();
     }
     super.dispose();
+  }
+
+  /// Follows the quantity built: components the planner has not touched show the share a short
+  /// build uses.
+  void _rescaleConsumption() {
+    final built = Decimal.tryParse(_quantity.decimal ?? '');
+    final ordered = Decimal.tryParse(widget.order.quantity);
+    if (built == null || ordered == null || !mounted) return;
+    // Rebuilt, so what depends on the consumption (the place for stock beyond the reservation)
+    // follows it.
+    setState(() {
+      for (final c in widget.order.components) {
+        final a = _actuals[c.id]!;
+        if (a.edited) continue;
+        final next = defaultConsumption(c, built, ordered);
+        if (next == a.prefilled) continue;
+        a.prefilled = next;
+        a.consumed.text = next;
+      }
+    });
   }
 
   Decimal _n(DecimalInputController field) =>
@@ -276,7 +338,8 @@ class _CompleteDialogState extends ConsumerState<CompleteDialog> {
                             child: DecimalField(
                               fieldKey: ValueKey('consumed-${c.id}'),
                               controller: _actuals[c.id]!.consumed,
-                              onChanged: (_) => setState(() {}),
+                              onChanged: (_) =>
+                                  setState(() => _actuals[c.id]!.edited = true),
                               decoration: InputDecoration(
                                 labelText:
                                     '${l.productionConsumed} (${c.unit})',

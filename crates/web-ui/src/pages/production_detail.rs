@@ -289,7 +289,7 @@ fn Completion(order: ProductionOrder, revision: RwSignal<u64>) -> impl IntoView 
             fields.push(Field::new("output","Finished output",FieldType::Group(output)));
             for c in &order.components {
                 let key=c.id.to_string();
-                let mut actual=vec![Field::text("consumed_quantity","Consumed quantity")];
+                let mut actual=vec![Field::owned("consumed_quantity".to_string(),format!("Consumed quantity (empty: {} {} for the full order, less for a short build)",c.required_quantity,c.unit),FieldType::Text)];
                 if c.tracking=="serial" {
                     let choices=serials.get(&c.id).into_iter().flatten().map(|s|(s.id,format!("{} · {}",s.serial_number,s.location))).collect::<Vec<_>>();
                     actual.push(Field::new("serial_units","Consumed serial units",FieldType::Rows(vec![
@@ -300,7 +300,8 @@ fn Completion(order: ProductionOrder, revision: RwSignal<u64>) -> impl IntoView 
                         Field::select("extra_location_id","Location for unreserved stock",locations.clone()),
                         Field::text("extra_lot_id","Unreserved lot ID (lot-tracked components)")]);
                 }
-                initial[&key]=json!({"consumed_quantity":c.required_quantity});
+                // Left empty, the API scales the requirement to the output (ADR 0036).
+                initial[&key]=json!({});
                 fields.push(Field::owned(key,format!("{} · {}",c.component_code,c.component_name),FieldType::Group(actual)));
             }
             if !order.operations.is_empty() {

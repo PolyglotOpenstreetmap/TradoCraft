@@ -1,3 +1,4 @@
+import 'package:decimal/decimal.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -5,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:tradocraft_app/app/api.dart';
 import 'package:tradocraft_app/features/field/offline/kv_store.dart';
 import 'package:tradocraft_app/features/production/capacity_page.dart';
+import 'package:tradocraft_app/features/production/complete_dialog.dart';
 import 'package:tradocraft_app/features/production/divisions_page.dart';
 import 'package:tradocraft_app/features/production/order_production.dart';
 import 'package:tradocraft_app/features/production/production_page.dart';
@@ -478,6 +480,108 @@ void main() {
       expect(find.byKey(ValueKey(k)), findsNothing, reason: k);
     }
     expect(find.textContaining('PROFILE-40'), findsOneWidget);
+  });
+
+  testWidgets('a short build pre-fills only its share of each component', (
+    tester,
+  ) async {
+    final http = _screenHttp(
+      _planner,
+      extra: {
+        'POST /api/v1/production-orders/po1/complete': (_) =>
+            _order(status: 'completed'),
+      },
+    );
+    await _pump(tester, http, const ProductionScreen(id: 'po1'));
+    await tester.tap(find.byKey(const ValueKey('complete-production')));
+    await tester.pumpAndSettle();
+    // One of the two ordered is built: 14.3 m for the order becomes 7.15 m.
+    await tester.enterText(find.byKey(const ValueKey('output-quantity')), '1');
+    await tester.pumpAndSettle();
+    final consumed = find.byKey(const ValueKey('consumed-c1'));
+    expect(
+      find.descendant(
+        of: consumed,
+        matching: find.text('7.15'),
+        matchRoot: true,
+      ),
+      findsOneWidget,
+    );
+    // What the planner typed is kept when the output changes again.
+    await tester.enterText(consumed, '8');
+    await tester.enterText(find.byKey(const ValueKey('output-quantity')), '2');
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: consumed, matching: find.text('8'), matchRoot: true),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('a typed use is kept even when it equals the pre-filled share', (
+    tester,
+  ) async {
+    final http = _screenHttp(_planner);
+    await _pump(tester, http, const ProductionScreen(id: 'po1'));
+    await tester.tap(find.byKey(const ValueKey('complete-production')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('output-quantity')), '1');
+    await tester.pumpAndSettle();
+    final consumed = find.byKey(const ValueKey('consumed-c1'));
+    // The planner confirms the share by typing it; a later output change leaves it alone.
+    await tester.enterText(consumed, '7.1');
+    await tester.enterText(consumed, '7.15');
+    await tester.enterText(find.byKey(const ValueKey('output-quantity')), '2');
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: consumed,
+        matching: find.text('7.15'),
+        matchRoot: true,
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('the place for extra stock follows the pre-filled share', (
+    tester,
+  ) async {
+    final http = _screenHttp(
+      _planner,
+      order: _order(components: [_component(reserved: '7.15')]),
+    );
+    await _pump(tester, http, const ProductionScreen(id: 'po1'));
+    await tester.tap(find.byKey(const ValueKey('complete-production')));
+    await tester.pumpAndSettle();
+    // One built uses the 7.15 m reserved; two use 14.3 m, more than is reserved.
+    await tester.enterText(find.byKey(const ValueKey('output-quantity')), '1');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('extra-c1')), findsNothing);
+    await tester.enterText(find.byKey(const ValueKey('output-quantity')), '2');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('extra-c1')), findsOneWidget);
+  });
+
+  test('a short build share rounds up from the exact fraction', () {
+    String share(
+      String required,
+      String built,
+      String ordered, {
+      String tracking = 'none',
+    }) => defaultConsumption(
+      ProductionComponent.fromJson(
+        _component(required: required, tracking: tracking),
+      ),
+      Decimal.parse(built),
+      Decimal.parse(ordered),
+    );
+    expect(share('14.3', '1', '2'), '7.15');
+    expect(share('1', '1', '3'), '0.3334');
+    // Just past 0.0001, further out than twelve decimals: still the next step up.
+    expect(share('10000', '1', '99999999.9999'), '0.0002');
+    // A serial component is shared out evenly over the units built.
+    expect(share('4', '1', '3', tracking: 'serial'), '2');
+    expect(share('6', '2', '4', tracking: 'serial'), '4');
+    expect(share('4', '3', '4', tracking: 'serial'), '3');
   });
 
   testWidgets('completing sends the output and the actual consumption', (

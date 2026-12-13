@@ -5,7 +5,7 @@
 use axum::extract::{Path, Query, State};
 use axum::Json;
 use chrono::NaiveDate;
-use rust_decimal::Decimal;
+use rust_decimal::{Decimal, RoundingStrategy};
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection};
 use tradocraft_core::{audit, new_id, AppError, AppResult, AppState, CurrentUser, Permission};
@@ -47,7 +47,8 @@ pub struct ProductionOutputInput {
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct ProductionComponentActual {
     pub component_id: Uuid,
-    /// What was really consumed; defaults to what the BOM required.
+    /// What was really consumed.
+    /// Without it, the BOM requirement is scaled to the output: a short build uses up only its share.
     #[schema(value_type = Option<String>, example = "4")]
     pub consumed_quantity: Option<Decimal>,
     /// Lost on top of the consumption (not for serial-tracked components).
@@ -82,6 +83,29 @@ struct CompRow {
     id: Uuid,
     component_product_id: Uuid,
     required_quantity: Decimal,
+}
+
+/// What a component is taken to have consumed when no actual quantity is given: the BOM
+/// requirement for the whole order, scaled down when fewer were built than ordered (ADR 0036:
+/// another production order covers the rest and reserves its own components). Rounded up to four
+/// decimals like the requirement itself. A serial-tracked component goes into the serial units
+/// built in equal numbers, so a short build of whole units takes the per-unit share rounded up to
+/// whole units, once per unit built.
+fn default_use(required: Decimal, built: Decimal, ordered: Decimal, whole_units: bool) -> Decimal {
+    if built >= ordered || ordered <= Decimal::ZERO {
+        return if whole_units {
+            required.ceil()
+        } else {
+            required
+        };
+    }
+    if whole_units {
+        if built > Decimal::ZERO && built.fract().is_zero() {
+            return (required / ordered).ceil() * built;
+        }
+        return (required * built / ordered).ceil();
+    }
+    (required * built / ordered).round_dp_with_strategy(4, RoundingStrategy::AwayFromZero)
 }
 
 /// Takes `quantity` of a component out of stock for a production order: first from what is
@@ -243,11 +267,17 @@ async fn complete_order(
     let mut built_in: Vec<Vec<Uuid>> = Vec::new();
     for comp in &components {
         let actual = input.components.iter().find(|a| a.component_id == comp.id);
-        let used = actual
-            .and_then(|a| a.consumed_quantity)
-            .unwrap_or(comp.required_quantity);
-        let lost = actual.map_or(Decimal::ZERO, |a| a.scrap_quantity);
         let cp = tradocraft_products::get_product(&mut *tx, comp.component_product_id).await?;
+        let used = match actual.and_then(|a| a.consumed_quantity) {
+            Some(q) => q,
+            None => default_use(
+                comp.required_quantity,
+                out.quantity,
+                po.quantity,
+                cp.tracking == "serial",
+            ),
+        };
+        let lost = actual.map_or(Decimal::ZERO, |a| a.scrap_quantity);
         if cp.tracking == "serial" {
             let units = actual
                 .map(|a| a.serial_unit_ids.clone())
@@ -520,4 +550,46 @@ pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(complete_order))
         .routes(routes!(serial_candidates))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::default_use;
+    use rust_decimal::Decimal;
+    use std::str::FromStr;
+
+    fn d(s: &str) -> Decimal {
+        Decimal::from_str(s).unwrap()
+    }
+
+    #[test]
+    fn a_full_build_uses_the_whole_requirement() {
+        assert_eq!(default_use(d("14.3"), d("2"), d("2"), false), d("14.3"));
+        assert_eq!(default_use(d("14.3"), d("3"), d("2"), false), d("14.3"));
+    }
+
+    #[test]
+    fn a_short_build_uses_its_share_rounded_up() {
+        assert_eq!(default_use(d("10"), d("5"), d("10"), false), d("5"));
+        assert_eq!(default_use(d("1"), d("1"), d("3"), false), d("0.3334"));
+        // Just past 0.0001: the next step up, as the app pre-fills it.
+        assert_eq!(
+            default_use(d("10000"), d("1"), d("99999999.9999"), false),
+            d("0.0002")
+        );
+    }
+
+    #[test]
+    fn serial_components_round_up_to_whole_units() {
+        assert_eq!(default_use(d("4"), d("1"), d("3"), true), d("2"));
+        assert_eq!(default_use(d("4"), d("2"), d("4"), true), d("2"));
+    }
+
+    #[test]
+    fn serial_components_divide_evenly_over_a_short_build() {
+        // 1.5 per unit: two units built take two each, not three in all.
+        assert_eq!(default_use(d("6"), d("2"), d("4"), true), d("4"));
+        assert_eq!(default_use(d("4"), d("3"), d("4"), true), d("3"));
+        assert_eq!(default_use(d("4"), d("4"), d("4"), true), d("4"));
+    }
 }

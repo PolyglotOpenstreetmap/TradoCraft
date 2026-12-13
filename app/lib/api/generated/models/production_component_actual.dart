@@ -22,7 +22,8 @@ class ProductionComponentActual {
   @JsonKey(name: 'component_id')
   final String componentId;
 
-  /// What was really consumed; defaults to what the BOM required.
+  /// What was really consumed.
+  /// Without it, the BOM requirement is scaled to the output: a short build uses up only its share.
   @JsonKey(includeIfNull: false,name: 'consumed_quantity')
   final String? consumedQuantity;
 

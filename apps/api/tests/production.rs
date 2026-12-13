@@ -467,6 +467,88 @@ async fn completion_consumes_the_reservation_and_puts_the_output_into_stock(db: 
 }
 
 #[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
+async fn a_short_build_uses_its_share_and_leaves_the_rest_to_release(db: PgPool) {
+    let e = env(db).await;
+    e.frame_parts().await;
+    let (order, line) = e.order(FRAME, "2").await;
+    let (_, po) = e.release(&order, &line, json!({})).await;
+
+    // One of two frames was built and no actual use was given: half the components are used up,
+    // and the rest of the reservation is released.
+    let (status, done) = e
+        .complete(
+            &id(&po),
+            json!({ "output": { "quantity": "1", "location_id": e.main } }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{done}");
+    assert_eq!(dec(&done["completed_quantity"]), q("1"));
+    assert_eq!(
+        dec(&component(&done, "PROFILE-40")["consumed_quantity"]),
+        q("7.15")
+    );
+    assert_eq!(
+        dec(&component(&done, "BOLT-M8")["consumed_quantity"]),
+        q("24.48")
+    );
+    assert_eq!(e.stock_of(PROFILE).await, (q("12.85"), q("0")));
+    assert_eq!(e.stock_of(BOLT).await, (q("75.52"), q("0")));
+
+    // The order is not ready to ship: the missing frame shows as to release again.
+    assert_eq!(e.order_status(&order).await, "in_production");
+    let (status, todo) = get(&e.app, PLANNER, "/production/to-release").await;
+    assert_eq!(status, StatusCode::OK, "{todo}");
+    let item = todo
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["order_line_id"] == line.as_str())
+        .unwrap_or_else(|| panic!("the short line is not listed: {todo}"));
+    assert_eq!(dec(&item["planned"]), q("1"));
+    assert_eq!(dec(&item["to_build"]), q("1"));
+
+    // Another production order covers the rest; once it is built the order is ready.
+    let (status, rest) = e.release(&order, &line, json!({})).await;
+    assert_eq!(status, StatusCode::CREATED, "{rest}");
+    assert_eq!(dec(&rest["quantity"]), q("1"));
+    let (status, done) = e
+        .complete(
+            &id(&rest),
+            json!({ "output": { "quantity": "1", "location_id": e.main } }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{done}");
+    assert_eq!(e.order_status(&order).await, "ready_for_shipping");
+    assert_eq!(e.stock_of(FRAME).await.0, q("2"));
+    e.integrity_ok().await;
+}
+
+#[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
+async fn a_build_completes_when_its_line_unit_lost_its_conversion(db: PgPool) {
+    let e = env(db).await;
+    e.frame_parts().await;
+    let (order, line) = e.order(FRAME, "2").await;
+    let (_, po) = e.release(&order, &line, json!({})).await;
+    // After the release, the line's unit no longer converts to the stock unit.
+    sqlx::query("UPDATE sales.order_lines SET unit = 'CRATE' WHERE id = $1::uuid")
+        .bind(&line)
+        .execute(&e.db)
+        .await
+        .unwrap();
+
+    let (status, done) = e
+        .complete(
+            &id(&po),
+            json!({ "output": { "quantity": "2", "location_id": e.main } }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{done}");
+    assert_eq!(e.stock_of(FRAME).await.0, q("2"));
+    // Without a known ordered quantity the order is not called ready to ship.
+    assert_eq!(e.order_status(&order).await, "in_production");
+}
+
+#[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
 async fn actual_consumption_scrap_and_extra_stock_are_booked(db: PgPool) {
     let e = env(db).await;
     e.frame_parts().await;
