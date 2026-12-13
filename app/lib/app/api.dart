@@ -39,6 +39,15 @@ final meProvider = FutureProvider<Me>((ref) async {
   final me = await ref.watch(apiProvider).core.me();
   // Language pickers offer the company's content languages (ADR 0101).
   setContentLanguages(companyLanguagesOf(me.company));
+  // Keep the company the server chose for a first request, so a later deactivation of it is
+  // rejected instead of redirecting writes to another company.
+  if (ref.read(sessionProvider).companyId == null) {
+    Future.microtask(() {
+      if (ref.mounted) {
+        ref.read(sessionProvider.notifier).pinCompany(me.company.id);
+      }
+    });
+  }
   return me;
 });
 

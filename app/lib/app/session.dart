@@ -86,6 +86,21 @@ class SessionNotifier extends Notifier<Session> {
     await SessionStore.save(s, ref.read(kvStoreProvider));
   }
 
+  /// Pins the session to [companyId] (the company `/me` reported) unless one is already chosen, so
+  /// later requests send `X-Company-Id` and a deactivated membership is rejected rather than
+  /// falling back to another company.
+  Future<void> pinCompany(String companyId) async {
+    final s = state;
+    if (!s.isSignedIn || s.companyId != null) return;
+    state = Session(
+      serverUrl: s.serverUrl,
+      devUser: s.devUser,
+      accessToken: s.accessToken,
+      companyId: companyId,
+    );
+    await SessionStore.save(state, ref.read(kvStoreProvider));
+  }
+
   Future<void> signOut() async {
     clearProductThumbCache();
     ShortcutBindings.setOverrides(const {});
