@@ -31,7 +31,7 @@
 - Level: remediation_recommended · Correctness
 - Location: `migrations/20261201000001_inventory.sql:220-222`
 - Status: fixed (26bee14)
-- Resolution: `20270315000001_inventory_integrity.sql` lets a closed reservation hold quantity 0 (active rows must still hold something); the application keeps the last quantity, so no code changed.
+- Resolution: `20270315000001_inventory_integrity.sql` lets a closed reservation hold quantity 0 (active rows must still hold something; added NOT VALID, validated by `20270315000005`); the application keeps the last quantity, so no code changed.
 
 `inventory.reservations.quantity` must be strictly positive even when the reservation is marked `consumed`. A full consumption using the documented rule of subtracting from the remaining quantity and closing the row at zero fails the check.
 
@@ -85,7 +85,7 @@
 - Level: remediation_recommended · Correctness
 - Location: `migrations/20261105000003_products_pricing.sql:33-34`
 - Status: fixed (26bee14)
-- Resolution: `20270315000004_company_scoped_zone_and_supplier.sql` adds composite (company_id, zone) keys (NOT VALID, validated unless old rows are bad).
+- Resolution: `20270315000004_company_scoped_zone_and_supplier.sql` adds composite (company_id, zone) keys (NOT VALID, validated by `20270315000005` unless old rows are bad).
 
 `zone_prices`, `customer_terms`, and `price_list_zones` reference a price zone by ID without matching its company. A company can store commercial terms or a printable list against another company’s zone, or occupy that zone’s unique price slot for a product and date.
 
@@ -94,7 +94,7 @@
 - Level: remediation_recommended · Correctness
 - Location: `migrations/20261201000001_inventory.sql:125-127`
 - Status: fixed (26bee14)
-- Resolution: `20270315000001_inventory_integrity.sql` adds composite (company_id, id) keys from locations, moves, balances, serial stock and reservations (NOT VALID, validated at once unless old rows are bad).
+- Resolution: `20270315000001_inventory_integrity.sql` adds composite (company_id, id) keys from locations, moves, balances, serial stock and reservations (NOT VALID, validated by `20270315000005` unless old rows are bad).
 
 `inventory.stock_moves` matches its endpoints and lot by ID alone, and locations likewise match their warehouse by ID alone. A move can be attributed to one company while using another company’s locations or lot, and the balance table accepts the same inconsistent location and company combination.
 

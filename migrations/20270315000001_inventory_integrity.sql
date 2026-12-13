@@ -7,9 +7,10 @@ ALTER TABLE inventory.locations  ADD CONSTRAINT locations_company_id_id_key  UNI
 ALTER TABLE inventory.lots       ADD CONSTRAINT lots_company_id_id_key       UNIQUE (company_id, id);
 
 -- The composite keys are added NOT VALID so that new and changed rows are checked at once without
--- failing the upgrade of an installation that already holds a mixed row. Each one is validated at
--- the end; one that finds old bad rows stays NOT VALID with a warning, to be validated after the
--- rows are corrected (ALTER TABLE ... VALIDATE CONSTRAINT ...). The single-column keys stay.
+-- failing the upgrade of an installation that already holds a mixed row. They are validated by
+-- 20270315000005 (a separate file, so that the locks taken here are released first); one that finds
+-- old bad rows stays NOT VALID with a warning, to be validated after the rows are corrected
+-- (ALTER TABLE ... VALIDATE CONSTRAINT ...). The single-column keys stay.
 ALTER TABLE inventory.locations
     ADD CONSTRAINT locations_company_warehouse_fkey
     FOREIGN KEY (company_id, warehouse_id) REFERENCES inventory.warehouses (company_id, id) NOT VALID;
@@ -33,23 +34,6 @@ ALTER TABLE inventory.reservations
     FOREIGN KEY (company_id, location_id) REFERENCES inventory.locations (company_id, id) NOT VALID,
     ADD CONSTRAINT reservations_company_lot_fkey
     FOREIGN KEY (company_id, lot_id) REFERENCES inventory.lots (company_id, id) NOT VALID;
-
-DO $$
-DECLARE
-    c record;
-BEGIN
-    FOR c IN
-        SELECT conrelid::regclass AS tbl, conname FROM pg_constraint
-        WHERE contype = 'f' AND NOT convalidated AND connamespace = 'inventory'::regnamespace
-    LOOP
-        BEGIN
-            EXECUTE format('ALTER TABLE %s VALIDATE CONSTRAINT %I', c.tbl, c.conname);
-        EXCEPTION WHEN foreign_key_violation THEN
-            RAISE WARNING '% on % holds rows of another company: left NOT VALID, correct the rows and validate it',
-                c.conname, c.tbl;
-        END;
-    END LOOP;
-END $$;
 
 -- A reversal undoes exactly the move it names: same company, product, quantity, lot and serial unit,
 -- from and to swapped. (Checked on insert only; the ledger is append-only.)
@@ -94,7 +78,7 @@ BEGIN
 END $$;
 
 -- A reservation consumed in full keeps the quantity it last held (the application never zeroes it),
--- but the comment on the table allows it to reach zero: only an active row must hold something.
+-- but the comment on the table allows it to reach zero: only an active row must hold something. Validated by 20270315000005.
 ALTER TABLE inventory.reservations DROP CONSTRAINT reservations_quantity_check;
 ALTER TABLE inventory.reservations
-    ADD CONSTRAINT reservations_quantity_check CHECK (quantity > 0 OR (quantity = 0 AND status <> 'active'));
+    ADD CONSTRAINT reservations_quantity_check CHECK (quantity > 0 OR (quantity = 0 AND status <> 'active')) NOT VALID;

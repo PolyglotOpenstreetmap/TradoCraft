@@ -184,6 +184,44 @@ async fn price_list_groups_cannot_loop(db: PgPool) {
 }
 
 #[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
+async fn one_insert_cannot_create_a_group_loop(db: PgPool) {
+    let (c1, _, _, _) = world(&db).await;
+    let list = Uuid::now_v7();
+    sqlx::query("INSERT INTO pricing.price_lists (id, company_id, code, name, valid_from) VALUES ($1, $2, 'l', 'l', '2027-01-01')")
+        .bind(list)
+        .bind(c1)
+        .execute(&db)
+        .await
+        .unwrap();
+    let (a, b) = (Uuid::now_v7(), Uuid::now_v7());
+    let two_rows =
+        "INSERT INTO pricing.price_list_groups (id, company_id, price_list_id, parent_id) \
+                    VALUES ($1, $3, $4, $2), ($2, $3, $4, $1)";
+    violation(
+        sqlx::query(two_rows)
+            .bind(a)
+            .bind(b)
+            .bind(c1)
+            .bind(list)
+            .execute(&db)
+            .await,
+        "23514",
+    );
+    // A parent inserted first in the same statement is fine.
+    sqlx::query(
+        "INSERT INTO pricing.price_list_groups (id, company_id, price_list_id, parent_id) \
+         VALUES ($1, $3, $4, NULL), ($2, $3, $4, $1)",
+    )
+    .bind(a)
+    .bind(b)
+    .bind(c1)
+    .bind(list)
+    .execute(&db)
+    .await
+    .unwrap();
+}
+
+#[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
 async fn stock_stays_in_one_company_and_a_reversal_matches_its_move(db: PgPool) {
     let (c1, c2, user, product) = world(&db).await;
     let wh = Uuid::now_v7();
