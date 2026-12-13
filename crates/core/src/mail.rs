@@ -61,6 +61,7 @@ pub async fn enqueue_with_attachment(
     body: &str,
     attachment: Attachment<'_>,
 ) -> AppResult<()> {
+    crate::blob_store::lock_pending_reference(&mut *conn).await?;
     let storage_key = blobs.put(attachment.data).await?;
     let res = sqlx::query(
         "INSERT INTO core.mail_outbox (id, company_id, to_address, subject, body,

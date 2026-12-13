@@ -42,6 +42,11 @@ pub fn quote_cell(value: &str) -> String {
     } else {
         value.to_string()
     };
+    escape_field(value)
+}
+
+/// CSV field escaping only: quoted when it holds a delimiter, quote or line break.
+fn escape_field(value: String) -> String {
     if value.contains([',', '"', '\n', '\r', ';']) {
         format!("\"{}\"", value.replace('"', "\"\""))
     } else {
@@ -67,7 +72,11 @@ pub(crate) fn unquote_formula(value: &str) -> &str {
 
 /// A CSV document: comma separated, CRLF lines, header row first, no byte order mark.
 pub fn write_csv(header: &[&str], rows: impl IntoIterator<Item = Vec<String>>) -> String {
-    let mut out = header.join(",");
+    let mut out = header
+        .iter()
+        .map(|h| escape_field((*h).to_string()))
+        .collect::<Vec<_>>()
+        .join(",");
     out.push_str("\r\n");
     for r in rows {
         out.push_str(
@@ -224,17 +233,35 @@ pub struct ImportParams {
 /// The delimiter of a file: `;` when the header line (the first non-blank record, as the parsers
 /// read it) has more semicolons than commas (Excel in many locales), else `,`.
 pub fn detect_delimiter(text: &str) -> char {
+    // `started` is true once the current record has content: a record that is empty or only an
+    // empty quoted field (`""`) is blank, and the parsers skip it.
     let (mut commas, mut semis, mut quoted, mut started) = (0, 0, false, false);
-    for c in text.chars() {
-        if !matches!(c, '\r' | '\n') {
-            started = true;
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        if quoted {
+            match c {
+                '"' if chars.peek() == Some(&'"') => {
+                    chars.next();
+                    started = true;
+                }
+                '"' => quoted = false,
+                _ => started = true,
+            }
+            continue;
         }
         match c {
-            '"' => quoted = !quoted,
-            '\n' if !quoted && started => break,
-            ',' if !quoted => commas += 1,
-            ';' if !quoted => semis += 1,
-            _ => {}
+            '"' => quoted = true,
+            '\n' if started => break,
+            '\r' | '\n' => {}
+            ',' => {
+                commas += 1;
+                started = true;
+            }
+            ';' => {
+                semis += 1;
+                started = true;
+            }
+            _ => started = true,
         }
     }
     if semis > commas {
@@ -314,6 +341,22 @@ pub fn format_decimal(d: Decimal) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn header_labels_are_escaped() {
+        let csv = write_csv(&["a,b", "say \"hi\"", "c"], [vec!["1".into(); 3]]);
+        assert!(csv.starts_with("\"a,b\",\"say \"\"hi\"\"\",c\r\n"), "{csv}");
+        let t = parse_table(csv.as_bytes(), &["a,b", "say \"hi\"", "c"], &[]).unwrap();
+        assert_eq!(t.rows.len(), 1);
+    }
+
+    #[test]
+    fn a_quoted_empty_first_record_does_not_hide_the_delimiter() {
+        assert_eq!(detect_delimiter("\"\"\na;b;c\n1;2;3\n"), ';');
+        assert_eq!(detect_delimiter("\"\"\r\n\r\na;b\n"), ';');
+        assert_eq!(detect_delimiter("\"a;b\",c,d\n"), ',');
+        assert_eq!(detect_delimiter("\"\"\"\";x;y\n"), ';');
+    }
 
     #[test]
     fn quoting_and_formula_guard_round_trip() {

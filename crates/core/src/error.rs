@@ -110,3 +110,57 @@ impl IntoResponse for AppError {
             .into_response()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sqlx::error::{DatabaseError, ErrorKind};
+    use std::borrow::Cow;
+
+    #[derive(Debug)]
+    struct Fake(Option<&'static str>);
+
+    impl std::fmt::Display for Fake {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str(self.message())
+        }
+    }
+    impl std::error::Error for Fake {}
+    impl DatabaseError for Fake {
+        fn message(&self) -> &str {
+            "new row for relation \"stock.moves\" violates check constraint \"moves_qty_check\""
+        }
+        fn code(&self) -> Option<Cow<'_, str>> {
+            Some("23514".into())
+        }
+        fn constraint(&self) -> Option<&str> {
+            self.0
+        }
+        fn as_error(&self) -> &(dyn std::error::Error + Send + Sync + 'static) {
+            self
+        }
+        fn as_error_mut(&mut self) -> &mut (dyn std::error::Error + Send + Sync + 'static) {
+            self
+        }
+        fn into_error(self: Box<Self>) -> Box<dyn std::error::Error + Send + Sync + 'static> {
+            self
+        }
+        fn kind(&self) -> ErrorKind {
+            ErrorKind::CheckViolation
+        }
+    }
+
+    #[test]
+    fn check_constraint_errors_do_not_name_the_schema() {
+        let e = AppError::from(sqlx::Error::Database(Box::new(Fake(Some(
+            "moves_qty_check",
+        )))));
+        let AppError::Validation(m) = e else {
+            panic!("not a validation error")
+        };
+        assert!(
+            !m.contains("stock.moves") && !m.contains("moves_qty_check"),
+            "{m}"
+        );
+    }
+}
