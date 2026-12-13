@@ -54951,7 +54951,7 @@
               "string",
               "null"
             ],
-            "description": "What was really consumed. Without it, the BOM requirement is scaled to the output: a\nshort build uses up only its share of the component.",
+            "description": "What was really consumed.\nWithout it, the BOM requirement is scaled to the output: a short build uses up only its share.",
             "example": "4"
           },
           "extra_location_id": {

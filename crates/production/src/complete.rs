@@ -47,8 +47,8 @@ pub struct ProductionOutputInput {
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct ProductionComponentActual {
     pub component_id: Uuid,
-    /// What was really consumed. Without it, the BOM requirement is scaled to the output: a
-    /// short build uses up only its share of the component.
+    /// What was really consumed.
+    /// Without it, the BOM requirement is scaled to the output: a short build uses up only its share.
     #[schema(value_type = Option<String>, example = "4")]
     pub consumed_quantity: Option<Decimal>,
     /// Lost on top of the consumption (not for serial-tracked components).
