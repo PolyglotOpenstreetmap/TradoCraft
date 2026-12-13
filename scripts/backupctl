@@ -506,7 +506,7 @@ cmd_verify() {
   if ((ok)); then
     local -a conn=(-h "$sock" -p 5432 -U "$user")
     q() { "$PG_BIN/psql" "${conn[@]}" -X -q -t -A -v ON_ERROR_STOP=1 -d "$1" -c "$2"; }
-    if [[ "$(q postgres "SELECT count(*) FROM pg_database WHERE datname = '$db'")" != 1 ]]; then
+    if [[ "$(q postgres "SELECT count(*) FROM pg_database WHERE datname = '${db//\'/\'\'}'")" != 1 ]]; then
       info "database '$db' is missing in the backup"; ok=0
     fi
     if ((ok)); then
@@ -521,11 +521,23 @@ cmd_verify() {
     if ((ok)); then
       # Reading every row of every database proves that the data, including the large bytea
       # values stored out of line, can be read back (a damaged page or TOAST chunk fails here).
-      local d
-      for d in $(q postgres "SELECT datname FROM pg_database WHERE datallowconn AND NOT datistemplate ORDER BY 1"); do
+      # One name per line: a name with a space stays one database, and the count check
+      # below means a database that was not read can never count as verified.
+      local d listed dumped=0
+      local -a dbs=()
+      listed="$(q postgres "SELECT count(*) FROM pg_database WHERE datallowconn AND NOT datistemplate" || echo -1)"
+      mapfile -t dbs < <(q postgres "SELECT datname FROM pg_database WHERE datallowconn AND NOT datistemplate ORDER BY 1" || true)
+      for d in "${dbs[@]}"; do
         info "reading every row of database $d"
-        "$PG_BIN/pg_dump" "${conn[@]}" -d "$d" -F custom -Z 0 --no-sync -f /dev/null || { info "reading database $d failed"; ok=0; }
+        if "$PG_BIN/pg_dump" "${conn[@]}" -d "$d" -F custom -Z 0 --no-sync -f /dev/null; then
+          dumped=$((dumped + 1))
+        else
+          info "reading database $d failed"; ok=0
+        fi
       done
+      if [[ "$dumped" != "$listed" ]]; then
+        info "read $dumped of $listed databases"; ok=0
+      fi
     fi
     if ((ok && amcheck)); then
       info "checking tables and indexes with pg_amcheck"

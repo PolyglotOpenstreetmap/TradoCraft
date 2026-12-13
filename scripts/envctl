@@ -134,18 +134,47 @@ parse_pg_url() {
   [[ -n "$port" ]] && export PGPORT="$port"
   [[ -n "$user" ]] && PGUSER="$(decode "$user")" && export PGUSER
   [[ -n "$pass" ]] && PGPASSWORD="$(decode "$pass")" && export PGPASSWORD
-  if [[ -n "$URL_QUERY" && "$URL_QUERY" == *sslmode=* ]]; then
-    local ssl="${URL_QUERY##*sslmode=}"
-    export PGSSLMODE="${ssl%%&*}"
-  fi
+  # SQLx lets `host`, `hostaddr`, `port`, `dbname`, `user` and `password` in the query
+  # override the URL's own parts, so the CLI tools follow them too and reach the server
+  # (and refuse to touch the database) the migration and the API use.
+  local key value pair
+  local -a pairs=()
+  IFS='&' read -r -a pairs <<<"$URL_QUERY"
+  for pair in "${pairs[@]}"; do
+    key="${pair%%=*}"
+    value=""
+    [[ "$pair" == *=* ]] && value="$(decode "${pair#*=}")"
+    case "$key" in
+      host) export PGHOST="$value" ;;
+      hostaddr) export PGHOSTADDR="$value" ;;
+      dbname) URL_DB="$value" ;;
+      port) export PGPORT="$value" ;;
+      user) export PGUSER="$value" ;;
+      password) export PGPASSWORD="$value" ;;
+      sslmode | ssl-mode) export PGSSLMODE="$value" ;;
+    esac
+  done
   return 0
+}
+
+# URL_QUERY without `dbname`, which SQLx would otherwise use over the database in the path.
+url_query_without_dbname() {
+  local pair out=""
+  local -a pairs=()
+  IFS='&' read -r -a pairs <<<"$URL_QUERY"
+  for pair in "${pairs[@]}"; do
+    [[ "${pair%%=*}" == dbname ]] && continue
+    out+="${out:+&}$pair"
+  done
+  printf '%s' "$out"
 }
 
 # DATABASE_URL pointing at another database of the same server (same credentials).
 url_for_db() {
-  local db="$1" auth=""
+  local db="$1" auth="" query
   [[ -n "$URL_USERINFO" ]] && auth="$URL_USERINFO@"
-  printf '%s://%s%s/%s%s' "$URL_SCHEME" "$auth" "$URL_HOSTPORT" "$db" "${URL_QUERY:+?$URL_QUERY}"
+  query="$(url_query_without_dbname)"
+  printf '%s://%s%s/%s%s' "$URL_SCHEME" "$auth" "$URL_HOSTPORT" "$db" "${query:+?$query}"
 }
 
 # psql against a database, quiet, stopping at the first error.

@@ -238,6 +238,24 @@ async fn create_session(
         return Err(AppError::Unauthorized);
     }
     let mut tx = state.db.begin().await?;
+    // Redemptions for one (company, contact) run one at a time, under the same lock as link
+    // requests: each voids the contact's other links, so two at once would wait on each
+    // other's link rows and one would fail with a deadlock instead of a clean 401.
+    let owner: Option<(Uuid, Uuid)> = sqlx::query_as(
+        "SELECT contact_id, company_id FROM portal.login_links WHERE token_hash = $1",
+    )
+    .bind(session::hash_token(&input.token))
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some((owner_contact, owner_company)) = owner else {
+        return Err(AppError::Unauthorized);
+    };
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(format!(
+            "portal.login_links:{owner_company}:{owner_contact}"
+        ))
+        .execute(&mut *tx)
+        .await?;
     // Marking it used and checking it is one statement: two requests cannot both succeed.
     let link: Option<(Uuid, Uuid)> = sqlx::query_as(
         "UPDATE portal.login_links SET used_at = now()

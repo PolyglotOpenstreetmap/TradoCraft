@@ -722,3 +722,43 @@ async fn concurrent_login_link_requests_only_queue_one_mail(db: PgPool) {
     assert_eq!(links, 1, "concurrent requests must not bypass 60s throttle");
     assert_eq!(mails, 1, "only one login mail should be queued");
 }
+
+#[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
+async fn two_valid_links_redeemed_at_once_sign_in_once_without_an_error(db: PgPool) {
+    let app = setup(db.clone()).await;
+    // Each round makes four sign-in calls; the limit is ten a minute.
+    for round in 0..2 {
+        sqlx::query("DELETE FROM portal.login_links")
+            .execute(&db)
+            .await
+            .unwrap();
+        let mut tokens = Vec::new();
+        for _ in 0..2 {
+            assert_eq!(request_link(&app, SOFIE).await, StatusCode::ACCEPTED);
+            tokens.push(login_mail(&db, SOFIE).await.unwrap().2);
+            // Past the 60-second throttle, so the next request sends a second link.
+            sqlx::query(
+                "UPDATE portal.login_links SET created_at = created_at - interval '2 minutes'",
+            )
+            .execute(&db)
+            .await
+            .unwrap();
+        }
+        assert_ne!(tokens[0], tokens[1]);
+        let mut tasks = Vec::new();
+        for token in tokens {
+            let app = app.clone();
+            tasks.push(tokio::spawn(async move { exchange(&app, &token).await.0 }));
+        }
+        let mut statuses = Vec::new();
+        for t in tasks {
+            statuses.push(t.await.unwrap());
+        }
+        statuses.sort_by_key(|s| s.as_u16());
+        assert_eq!(
+            statuses,
+            [StatusCode::CREATED, StatusCode::UNAUTHORIZED],
+            "round {round}: one link signs in, the other is void"
+        );
+    }
+}

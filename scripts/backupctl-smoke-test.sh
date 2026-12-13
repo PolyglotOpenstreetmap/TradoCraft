@@ -50,6 +50,8 @@ pg_ctl -D "$SRC" -l "$WORK/src.log" -w -o "-c listen_addresses=127.0.0.1 -c port
 export PGPASSWORD=s3cret-Pw9
 q() { psql -X -q -t -A -v ON_ERROR_STOP=1 -h 127.0.0.1 -p "$PORT" -U tradocraft -d "$1" -c "$2"; }
 q postgres "CREATE DATABASE tradocraft"
+# Names that only stay apart when the list is read one name per line.
+q postgres 'CREATE DATABASE "a"' && q postgres 'CREATE DATABASE "b"' && q postgres 'CREATE DATABASE "a b"'
 q tradocraft "CREATE TABLE _sqlx_migrations (version bigint PRIMARY KEY, success boolean NOT NULL);
   INSERT INTO _sqlx_migrations VALUES (20270126000001, true);
   CREATE SCHEMA core;
@@ -108,6 +110,8 @@ PGPASSWORD=s3cret-Pw9 q tradocraft "INSERT INTO files (body) VALUES ('\\x00'); I
 # --- verify ---
 OUT="$("$BACKUPCTL" verify latest 2>&1)" && pass "verify succeeds" || { fail "verify succeeds"; echo "$OUT" >&2; }
 check "verify reads every row" grep -q "reading every row of database tradocraft" <<<"$OUT"
+check "verify reads a database whose name has a space" grep -qx ".*reading every row of database a b" <<<"$OUT"
+check "verify reads each database once" test "$(grep -c "reading every row of database a$" <<<"$OUT")" = 1
 check "verify reports the point in time (2 users, not 3)" grep -q "companies 1, users 2" <<<"$OUT"
 check "verification recorded" grep -qx "verify_result=ok" "$BACKUP_DIR/$ID/backup.info"
 check "list shows the verification" bash -c "'$BACKUPCTL' list | grep '$ID' | grep -q ok"
