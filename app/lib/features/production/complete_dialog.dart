@@ -22,8 +22,10 @@ class CompleteDialog extends ConsumerStatefulWidget {
 }
 
 /// The share of a component's requirement that [built] of [ordered] units use: a short build
-/// uses only its part, rounded up to four decimals (whole units for a serial component), as the
-/// API does when no actual quantity is given.
+/// uses only its part, rounded up to four decimals, as the API does when no actual quantity is
+/// given. The rounding works on the exact fraction, so a share just past a step goes up. A serial
+/// component is shared out evenly over the units built: the per-unit share rounded up to whole
+/// units, once per unit.
 String defaultConsumption(
   ProductionComponent c,
   Decimal built,
@@ -33,13 +35,17 @@ String defaultConsumption(
   if (required == null || ordered <= Decimal.zero || built >= ordered) {
     return c.requiredQuantity;
   }
-  final share = (required * built / ordered).toDecimal(
-    scaleOnInfinitePrecision: 12,
-  );
-  final step = c.tracking == 'serial' ? Decimal.one : Decimal.parse('0.0001');
-  final rounded =
-      (share / step).toDecimal(scaleOnInfinitePrecision: 12).ceil() * step;
-  return rounded.toString();
+  if (c.tracking == 'serial') {
+    if (built > Decimal.zero && built.isInteger) {
+      final perUnit = Decimal.fromBigInt((required / ordered).ceil());
+      return (perUnit * built).toString();
+    }
+    return Decimal.fromBigInt((required * built / ordered).ceil()).toString();
+  }
+  final steps = (required * built * Decimal.fromInt(10000) / ordered).ceil();
+  return (Decimal.fromBigInt(steps) / Decimal.fromInt(10000))
+      .toDecimal()
+      .toString();
 }
 
 class _Actual {
@@ -49,8 +55,11 @@ class _Actual {
       prefilled = c.requiredQuantity;
   final DecimalInputController consumed;
 
-  /// What the dialog last filled in; a value the planner typed is left alone.
+  /// What the dialog last filled in.
   String prefilled;
+
+  /// The planner typed in the consumed field: that value is kept, even when it equals the share.
+  bool edited = false;
   final DecimalInputController scrap;
   String? extraLocation;
   List<ProductionSerialCandidate> units = [];
@@ -110,15 +119,19 @@ class _CompleteDialogState extends ConsumerState<CompleteDialog> {
   void _rescaleConsumption() {
     final built = Decimal.tryParse(_quantity.decimal ?? '');
     final ordered = Decimal.tryParse(widget.order.quantity);
-    if (built == null || ordered == null) return;
-    for (final c in widget.order.components) {
-      final a = _actuals[c.id]!;
-      if (a.consumed.text != a.prefilled) continue;
-      final next = defaultConsumption(c, built, ordered);
-      if (next == a.prefilled) continue;
-      a.prefilled = next;
-      a.consumed.text = next;
-    }
+    if (built == null || ordered == null || !mounted) return;
+    // Rebuilt, so what depends on the consumption (the place for stock beyond the reservation)
+    // follows it.
+    setState(() {
+      for (final c in widget.order.components) {
+        final a = _actuals[c.id]!;
+        if (a.edited) continue;
+        final next = defaultConsumption(c, built, ordered);
+        if (next == a.prefilled) continue;
+        a.prefilled = next;
+        a.consumed.text = next;
+      }
+    });
   }
 
   Decimal _n(DecimalInputController field) =>
@@ -325,7 +338,8 @@ class _CompleteDialogState extends ConsumerState<CompleteDialog> {
                             child: DecimalField(
                               fieldKey: ValueKey('consumed-${c.id}'),
                               controller: _actuals[c.id]!.consumed,
-                              onChanged: (_) => setState(() {}),
+                              onChanged: (_) =>
+                                  setState(() => _actuals[c.id]!.edited = true),
                               decoration: InputDecoration(
                                 labelText:
                                     '${l.productionConsumed} (${c.unit})',

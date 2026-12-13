@@ -438,12 +438,14 @@ async fn short_line(conn: &mut PgConnection, company_id: Uuid, order_id: Uuid) -
     .fetch_all(&mut *conn)
     .await?;
     for (line_id, covered) in lines {
-        if line_reservation(conn, company_id, line_id, false)
-            .await?
-            .ordered
-            > covered
-        {
-            return Ok(true);
+        // A line whose unit no longer converts to the stock unit has no known ordered quantity.
+        // Completing its production must still work, so it counts as short: the order stays in
+        // production rather than being called ready on a guess, until the unit is put right.
+        match line_reservation(conn, company_id, line_id, false).await {
+            Ok(r) if r.ordered > covered => return Ok(true),
+            Ok(_) => {}
+            Err(AppError::Validation(_)) => return Ok(true),
+            Err(e) => return Err(e),
         }
     }
     Ok(false)

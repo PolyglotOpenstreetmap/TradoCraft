@@ -524,6 +524,31 @@ async fn a_short_build_uses_its_share_and_leaves_the_rest_to_release(db: PgPool)
 }
 
 #[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
+async fn a_build_completes_when_its_line_unit_lost_its_conversion(db: PgPool) {
+    let e = env(db).await;
+    e.frame_parts().await;
+    let (order, line) = e.order(FRAME, "2").await;
+    let (_, po) = e.release(&order, &line, json!({})).await;
+    // After the release, the line's unit no longer converts to the stock unit.
+    sqlx::query("UPDATE sales.order_lines SET unit = 'CRATE' WHERE id = $1::uuid")
+        .bind(&line)
+        .execute(&e.db)
+        .await
+        .unwrap();
+
+    let (status, done) = e
+        .complete(
+            &id(&po),
+            json!({ "output": { "quantity": "2", "location_id": e.main } }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{done}");
+    assert_eq!(e.stock_of(FRAME).await.0, q("2"));
+    // Without a known ordered quantity the order is not called ready to ship.
+    assert_eq!(e.order_status(&order).await, "in_production");
+}
+
+#[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
 async fn actual_consumption_scrap_and_extra_stock_are_booked(db: PgPool) {
     let e = env(db).await;
     e.frame_parts().await;
