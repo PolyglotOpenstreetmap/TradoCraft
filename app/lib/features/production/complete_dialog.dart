@@ -21,11 +21,36 @@ class CompleteDialog extends ConsumerStatefulWidget {
   ConsumerState<CompleteDialog> createState() => _CompleteDialogState();
 }
 
+/// The share of a component's requirement that [built] of [ordered] units use: a short build
+/// uses only its part, rounded up to four decimals (whole units for a serial component), as the
+/// API does when no actual quantity is given.
+String defaultConsumption(
+  ProductionComponent c,
+  Decimal built,
+  Decimal ordered,
+) {
+  final required = Decimal.tryParse(c.requiredQuantity);
+  if (required == null || ordered <= Decimal.zero || built >= ordered) {
+    return c.requiredQuantity;
+  }
+  final share = (required * built / ordered).toDecimal(
+    scaleOnInfinitePrecision: 12,
+  );
+  final step = c.tracking == 'serial' ? Decimal.one : Decimal.parse('0.0001');
+  final rounded =
+      (share / step).toDecimal(scaleOnInfinitePrecision: 12).ceil() * step;
+  return rounded.toString();
+}
+
 class _Actual {
   _Actual(ProductionComponent c)
     : consumed = DecimalInputController(text: c.requiredQuantity),
-      scrap = DecimalInputController(text: '0');
+      scrap = DecimalInputController(text: '0'),
+      prefilled = c.requiredQuantity;
   final DecimalInputController consumed;
+
+  /// What the dialog last filled in; a value the planner typed is left alone.
+  String prefilled;
   final DecimalInputController scrap;
   String? extraLocation;
   List<ProductionSerialCandidate> units = [];
@@ -46,6 +71,7 @@ class _CompleteDialogState extends ConsumerState<CompleteDialog> {
   late final Map<String, _Actual> _actuals = {
     for (final c in widget.order.components) c.id: _Actual(c),
   };
+
   /// Operations that are not finished, with the minutes worked (the planned minutes to start
   /// with). A field left empty skips the operation.
   late final Map<String, TextEditingController> _opMinutes = {
@@ -58,7 +84,14 @@ class _CompleteDialogState extends ConsumerState<CompleteDialog> {
   bool _saving = false;
 
   @override
+  void initState() {
+    super.initState();
+    _quantity.addListener(_rescaleConsumption);
+  }
+
+  @override
   void dispose() {
+    _quantity.removeListener(_rescaleConsumption);
     for (final c in _opMinutes.values) {
       c.dispose();
     }
@@ -70,6 +103,22 @@ class _CompleteDialogState extends ConsumerState<CompleteDialog> {
       a.dispose();
     }
     super.dispose();
+  }
+
+  /// Follows the quantity built: components the planner has not touched show the share a short
+  /// build uses.
+  void _rescaleConsumption() {
+    final built = Decimal.tryParse(_quantity.decimal ?? '');
+    final ordered = Decimal.tryParse(widget.order.quantity);
+    if (built == null || ordered == null) return;
+    for (final c in widget.order.components) {
+      final a = _actuals[c.id]!;
+      if (a.consumed.text != a.prefilled) continue;
+      final next = defaultConsumption(c, built, ordered);
+      if (next == a.prefilled) continue;
+      a.prefilled = next;
+      a.consumed.text = next;
+    }
   }
 
   Decimal _n(DecimalInputController field) =>

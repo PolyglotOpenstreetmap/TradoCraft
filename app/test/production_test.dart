@@ -480,6 +480,41 @@ void main() {
     expect(find.textContaining('PROFILE-40'), findsOneWidget);
   });
 
+  testWidgets('a short build pre-fills only its share of each component', (
+    tester,
+  ) async {
+    final http = _screenHttp(
+      _planner,
+      extra: {
+        'POST /api/v1/production-orders/po1/complete': (_) =>
+            _order(status: 'completed'),
+      },
+    );
+    await _pump(tester, http, const ProductionScreen(id: 'po1'));
+    await tester.tap(find.byKey(const ValueKey('complete-production')));
+    await tester.pumpAndSettle();
+    // One of the two ordered is built: 14.3 m for the order becomes 7.15 m.
+    await tester.enterText(find.byKey(const ValueKey('output-quantity')), '1');
+    await tester.pumpAndSettle();
+    final consumed = find.byKey(const ValueKey('consumed-c1'));
+    expect(
+      find.descendant(
+        of: consumed,
+        matching: find.text('7.15'),
+        matchRoot: true,
+      ),
+      findsOneWidget,
+    );
+    // What the planner typed is kept when the output changes again.
+    await tester.enterText(consumed, '8');
+    await tester.enterText(find.byKey(const ValueKey('output-quantity')), '2');
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: consumed, matching: find.text('8'), matchRoot: true),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('completing sends the output and the actual consumption', (
     tester,
   ) async {

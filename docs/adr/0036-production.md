@@ -41,11 +41,15 @@ Production never writes `sales.*`, `inventory.*` or `engineering.*` directly.
   attached to the units that were built (`engineering::serials::attach_component_in`, extracted from
   the HTTP handler), evenly, so the as-built genealogy ([ADR 0011](0011-bom-revisions-and-serial-genealogy.md))
   exists from the start. Whatever is still reserved is released. Completing less than ordered closes the
-  order with the shortfall visible; another production order covers the rest. Output is booked at the
+  order with the shortfall visible; another production order covers the rest. A component without an
+  actual quantity is taken to have used its share of the requirement (requirement × built ÷ ordered,
+  rounded up to four decimals, whole units for serial components), not the full requirement. Output is booked at the
   standard cost for now.
 * **The sales order follows** (`sync_order_status`, after every change): all production orders
   planned-ready dated → `planned`, otherwise `in_planning`; any started → `in_production`; all
-  completed → `ready_for_shipping`, which is what delivery waits for. The order never goes back, and
+  completed with every line built in full → `ready_for_shipping`, which is what delivery waits for.
+  A short build keeps the order `in_production`: release and the to-release list count what
+  completed production orders really built, so the rest of the line can be released again. The order never goes back, and
   the promised date (`sales.orders.promised_date`, shown on the order screen) is the latest
   planned-ready date once every open production order has one.
   `sales::orders::set_production_status` is the only way production touches the order. A sales order

@@ -29,6 +29,10 @@ use uuid::Uuid;
 
 type ErrorBody = tradocraft_core::error::ErrorBody;
 
+/// How much of an order line production covers: what open production orders will build, and what
+/// completed ones really built. A short build leaves the rest to be released again (ADR 0036).
+const COVERED: &str = "COALESCE(sum(CASE WHEN status = 'completed' THEN COALESCE(completed_quantity, quantity) ELSE quantity END), 0)";
+
 /// Order statuses in which a sales order can still be released to production.
 const RELEASABLE: [&str; 4] = ["confirmed", "in_planning", "planned", "in_production"];
 
@@ -420,11 +424,34 @@ const BY_RANK: [&str; 5] = [
     "ready_for_shipping",
 ];
 
-/// Brings the sales order in line with its production orders (ADR 0036). All of them completed:
-/// `ready_for_shipping`; any started or completed: `in_production`; all planned: `planned`;
-/// otherwise `in_planning`. The promised date is the latest planned-ready date once every open
-/// production order has one. The order only moves forward, and a cancelled or shipped order is left
-/// alone.
+/// Whether completed production left a line of the order short: fewer built than ordered. The
+/// order then stays in production, so the rest can be released (ADR 0036).
+async fn short_line(conn: &mut PgConnection, company_id: Uuid, order_id: Uuid) -> AppResult<bool> {
+    let lines: Vec<(Uuid, Decimal)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT order_line_id, {COVERED} FROM production.production_orders
+         WHERE order_id = $1 AND order_line_id IS NOT NULL AND status <> 'cancelled'
+         GROUP BY order_line_id"
+    )))
+    .bind(order_id)
+    .fetch_all(&mut *conn)
+    .await?;
+    for (line_id, covered) in lines {
+        if line_reservation(conn, company_id, line_id, false)
+            .await?
+            .ordered
+            > covered
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// Brings the sales order in line with its production orders (ADR 0036). All of them completed,
+/// with every line built in full: `ready_for_shipping`; any started or completed:
+/// `in_production`; all planned: `planned`; otherwise `in_planning`. The promised date is the
+/// latest planned-ready date once every open production order has one. The order only moves
+/// forward, and a cancelled or shipped order is left alone.
 pub async fn sync_order_status(
     conn: &mut PgConnection,
     user: &CurrentUser,
@@ -444,7 +471,8 @@ pub async fn sync_order_status(
     if rows.is_empty() {
         return Ok(());
     }
-    let all_completed = rows.iter().all(|(s, _)| s == "completed");
+    let all_completed = rows.iter().all(|(s, _)| s == "completed")
+        && !short_line(conn, user.company_id, order_id).await?;
     let any_started = rows.iter().any(|(s, _)| s != "released");
     let all_dated = rows.iter().all(|(_, d)| d.is_some());
     let wanted = if all_completed {
@@ -834,10 +862,10 @@ async fn release(
             let ordered = line_reservation(&mut tx, user.company_id, line_id, false)
                 .await?
                 .ordered;
-            let planned: Decimal = sqlx::query_scalar(
-                "SELECT COALESCE(sum(quantity), 0) FROM production.production_orders
-                 WHERE order_line_id = $1 AND status <> 'cancelled'",
-            )
+            let planned: Decimal = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+                "SELECT {COVERED} FROM production.production_orders
+                     WHERE order_line_id = $1 AND status <> 'cancelled'"
+            )))
             .bind(line_id)
             .fetch_one(&mut *tx)
             .await?;
@@ -1445,10 +1473,10 @@ async fn to_release(
             let ordered = line_reservation(&mut conn, user.company_id, line.id, false)
                 .await?
                 .ordered;
-            let planned: Decimal = sqlx::query_scalar(
-                "SELECT COALESCE(sum(quantity), 0) FROM production.production_orders
-                 WHERE order_line_id = $1 AND status <> 'cancelled'",
-            )
+            let planned: Decimal = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+                "SELECT {COVERED} FROM production.production_orders
+                     WHERE order_line_id = $1 AND status <> 'cancelled'"
+            )))
             .bind(line.id)
             .fetch_one(&mut *conn)
             .await?;
