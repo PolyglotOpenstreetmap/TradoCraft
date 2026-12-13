@@ -124,9 +124,11 @@ The backend and web images are referenced by version tag only, while the Postgre
 
 - Level: remediation_recommended · Correctness
 - Location: `scripts/backupctl:525-527`
-- Status: open
+- Status: fixed (02759cc)
 
-The database list is split on whitespace by `for d in $(...)`, so a database name with a space becomes several bogus dump targets and fails verification. The recorded application database is also put into a SQL literal unquoted (`scripts/backupctl:509`), so a name with an apostrophe breaks the existence check. Both are rare names, but reading the list line by line (as `protect_blobs` does at `scripts/backupctl:221`) and passing the name as a psql variable avoids it.
+The database list is split on whitespace by `for d in $(...)`, so a database name with a space becomes several dump targets. If those names also exist, verification can pass without reading the database at all: with databases `a`, `b` and `a b`, the loop reads `a` and `b` twice, never reads `a b`, and still records `verify_result=ok` (`scripts/backupctl:546-548`). Otherwise the bogus names fail verification. The recorded application database is also put into a SQL literal unquoted (`scripts/backupctl:509`), so a name with an apostrophe breaks the existence check. Both are rare names, but reading the list line by line (as `protect_blobs` does at `scripts/backupctl:221`) and passing the name as a psql variable avoids it.
+
+Resolution: the list is read one name per line, verification fails unless the number of databases read equals the number listed, and the application database name is quoted as a SQL literal. `scripts/backupctl-smoke-test.sh` now creates `a`, `b` and `a b` and checks that each is read once.
 
 ### Web rebuilds can change toolchains
 
@@ -164,9 +166,13 @@ The `app/` Flutter tree is present in the full repository. The root `.dockerigno
 
 - Level: action_required · Correctness
 - Location: `scripts/envctl:129-134`
-- Status: dismissed (the API and migration also honour the inherited `PGPORT`)
+- Status: fixed (11a6c75)
 
-An inherited `PGPORT` stays in the environment of every child process; envctl does not unset it. The API and worker connect through sqlx (`apps/api/src/main.rs:55`, `apps/api/src/main.rs:78`), and sqlx-postgres 0.9.1 starts from `PGPORT` and only overrides it with the URL's port when one is given (`sqlx-postgres/src/options/mod.rs:68`, `sqlx-postgres/src/options/parse.rs:10-20`). So the CLI tools, the migration and the API all reach the same port.
+An inherited `PGPORT` stays in the environment of every child process; envctl does not unset it. The API and worker connect through sqlx (`apps/api/src/main.rs:55`, `apps/api/src/main.rs:78`), and sqlx-postgres 0.9.1 starts from `PGPORT` and only overrides it with the URL's port when one is given (`sqlx-postgres/src/options/mod.rs:68`, `sqlx-postgres/src/options/parse.rs:10-20`). So for a port in the URL's host part, the CLI tools, the migration and the API all reach the same port.
+
+That does not cover a port given as a query parameter. sqlx also reads `host`, `hostaddr`, `port`, `dbname`, `user` and `password` from the query (`sqlx-postgres/src/options/parse.rs:69-87`), while `parse_pg_url` read only `sslmode` there. With `DATABASE_URL=postgresql://u:p@127.0.0.1/tradocraft?port=5433` and no `PGPORT`, the clone tools used port 5432, but `url_for_db` keeps the query, so the clone's migration ran on 5433. If that server has a database of the same name, the migration changes it instead of the clone.
+
+Resolution: `parse_pg_url` exports those query settings for the CLI tools as well, a query `dbname` is the source database envctl refuses to touch, and `url_for_db` drops `dbname` from the clone's URL.
 
 ### Fresh databases cannot serve orders
 

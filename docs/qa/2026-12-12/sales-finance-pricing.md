@@ -100,9 +100,9 @@ The workflow requirement is that a person sets the freight price before the cust
 
 - Level: remediation_recommended · Correctness
 - Location: `crates/sales/src/shipping.rs:461-461`
-- Status: dismissed (deliberate; each call is audited)
+- Status: open
 
-Accepting `requested` as well as `open` is explicit at `shipping.rs:461`, so logistics can record that they asked another carrier. The row holds the latest outreach, and every call writes an audit entry with the carrier (`shipping.rs:477-485`), so earlier outreach is not lost.
+Accepting `requested` as well as `open` is explicit at `shipping.rs:461`, so logistics can record that they asked another carrier. But the call overwrites the row's `carrier`, `notes`, `requested_at` and `requested_by` (`shipping.rs:467-475`), and its audit entry records only the carrier (`shipping.rs:477-485`). The notes of an earlier request, such as the price or delivery terms a carrier gave, are therefore lost when logistics asks the next carrier, and the audit log cannot bring them back. Recording the notes in the audit entry, or keeping one row per outreach, would preserve them.
 
 ### Order product sets repeat products
 

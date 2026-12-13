@@ -126,9 +126,11 @@ The query for preferred suppliers reads `purchasing.supplier_products` and never
 
 - Level: remediation_recommended · Correctness
 - Location: `crates/purchasing/src/orders.rs:438-441`
-- Status: dismissed (only drafts can be edited, and every price on them was typed in by the buyer)
+- Status: open
 
-`orders::update` only works on drafts (`orders.rs:425-437`). Every line price on a purchase order is a number the client sends (`NewPoLineInput.unit_price`), not one converted from another currency, so changing the draft's currency is the buyer saying what currency those amounts are in. The code has no exchange-rate conversion that it could skip, and the receipt reads the order's currency at the time of receipt, so the stored data stays consistent.
+`orders::update` only works on drafts (`orders.rs:425-437`). It changes the currency and keeps every line amount as it is; there is no exchange-rate conversion. For a draft the buyer typed in, that is the buyer saying what currency those amounts are in.
+
+Drafts created by MRP are different. `convert_proposal` copies each line price from the supplier product or, without one, from the product's standard cost (`crates/mrp/src/routes.rs:359-392`); the buyer never typed those amounts. If the buyer then changes the draft's currency without re-sending the lines, the amounts stay as they were, now labelled with the new currency, and the goods receipt values the stock with them (`crates/purchasing/src/receipts.rs:355-356`). This is separate from "Planning mislabels supplier prices" above, which covers the currency MRP gives the draft when it creates it, not later edits. A currency change on a draft whose lines are not re-sent should re-price or reject those lines, or at least warn the buyer.
 
 ### Missing build plans prompt purchases
 

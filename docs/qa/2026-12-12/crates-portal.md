@@ -20,9 +20,11 @@ The session extractor only filters out a session while the contact or customer i
 
 - Level: remediation_recommended · Reliability
 - Location: `crates/portal/src/lib.rs:261-264`
-- Status: open
+- Status: fixed (fba797e)
 
-`create_session` first marks the submitted link used (row lock on that link), then marks all other unused links of the same contact and company used (`crates/portal/src/lib.rs:232-264`). If a contact has two valid links (sent more than 60 seconds apart) and both are redeemed at the same time, each transaction holds its own link and waits for the other's, and PostgreSQL aborts one with a deadlock error. The loser gets a server error instead of a clean 401; impact is small, but locking all the contact's links in a fixed order (or voiding the others first) would avoid it.
+`create_session` first marks the submitted link used (row lock on that link), then marks all other unused links of the same contact and company used (`crates/portal/src/lib.rs:232-264`). If a contact has two valid links (sent more than 60 seconds apart) and both are redeemed at the same time, each transaction holds its own link and waits for the other's, and PostgreSQL aborts one with a deadlock error. The loser gets a server error instead of a clean 401; impact is small. Voiding the other links first would not help: each transaction could then lock the other's link and wait for its own. The links have to be locked in one fixed order, or the redemptions serialised before either updates a link.
+
+Resolution: `create_session` now takes the contact's login-link advisory lock (the one link requests already use) before it marks any link used, so a second redemption waits and then finds its link void (401). Test: `two_valid_links_redeemed_at_once_sign_in_once_without_an_error`.
 
 ### Login replies reveal portal membership
 
