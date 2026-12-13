@@ -1216,6 +1216,38 @@ async fn concurrent_make_primary_calls_cannot_both_win(db: PgPool) {
 }
 
 #[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
+async fn moving_the_primary_flag_does_not_wait_for_a_new_membership(db: PgPool) {
+    let app = common::setup(db.clone()).await;
+    let (b, _) = add_company_with_admin(&db, "B BV", "boss-b@example.com").await;
+    let person = uuid::Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO core.users (id, email, display_name) VALUES ($1, 'new@example.com', 'New')",
+    )
+    .bind(person)
+    .execute(&db)
+    .await
+    .unwrap();
+    // An enrolment into B, not yet committed: its foreign key holds a KEY SHARE lock on B.
+    let mut enrol = db.begin().await.unwrap();
+    sqlx::query("INSERT INTO core.user_companies (user_id, company_id, roles, is_default) VALUES ($1, $2, '{}', true)")
+        .bind(person)
+        .bind(b)
+        .execute(&mut *enrol)
+        .await
+        .unwrap();
+    let url = format!("/api/v1/admin/companies/{b}/make-primary");
+    let moved = tokio::time::timeout(
+        Duration::from_secs(10),
+        call(&app, "admin@example.com", Method::POST, &url, None),
+    )
+    .await
+    .expect("the primary switch must not wait for the enrolment");
+    assert_eq!(moved.0, StatusCode::OK, "{moved:?}");
+    enrol.commit().await.unwrap();
+    assert_eq!(primary_ids(&db).await, vec![b]);
+}
+
+#[sqlx::test(migrator = "tradocraft_api::MIGRATOR")]
 async fn concurrent_disables_of_the_last_two_providers_cannot_both_win(db: PgPool) {
     let a = MockIdp::start("a", "ka", 0).await;
     let b = MockIdp::start("b", "kb", 1).await;

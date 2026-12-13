@@ -902,9 +902,12 @@ async fn make_primary(
 ) -> AppResult<Json<MakePrimaryResult>> {
     guard(&state, &user).await?;
     let mut tx = state.db.begin().await?;
-    // Serialise swaps by locking the current primary row first.
+    // Serialise swaps by locking the current primary row first. NO KEY UPDATE is enough (the
+    // flag's unique index is partial, so the updates below take no stronger lock) and, unlike
+    // FOR UPDATE, it lets a membership insert take its foreign-key lock on these rows, so an
+    // enrolment that already locked its account cannot close a deadlock with a rename.
     let current: Option<Uuid> =
-        sqlx::query_scalar("SELECT id FROM core.companies WHERE is_primary FOR UPDATE")
+        sqlx::query_scalar("SELECT id FROM core.companies WHERE is_primary FOR NO KEY UPDATE")
             .fetch_optional(&mut *tx)
             .await?;
     // The guard above read the flag before the lock; a concurrent swap may have committed since.
@@ -922,7 +925,7 @@ async fn make_primary(
         return Err(AppError::Forbidden(NOT_PRIMARY_ADMIN.into()));
     }
     let target: Option<(Uuid, String)> =
-        sqlx::query_as("SELECT id, name FROM core.companies WHERE id = $1 FOR UPDATE")
+        sqlx::query_as("SELECT id, name FROM core.companies WHERE id = $1 FOR NO KEY UPDATE")
             .bind(id)
             .fetch_optional(&mut *tx)
             .await?;
